@@ -1049,3 +1049,34 @@ Stella analysis are not saved. Everything is kept in this browser only.
 
 Run `node scripts/test-practice-sections.cjs` for section ranges, loop snapping,
 storage, saved preferences, the EWI instrument, section cards and board dimming.
+
+### Spiral spectrogram
+
+`/spiral`, linked from the home page, shows live sound on a spiral: one turn per
+octave, low frequencies at the centre, the 1:1 reference at twelve o'clock, rising
+clockwise. It follows IRCAM's The Snail (Hélie and Picasso, DAFx-17). Each mark's
+thickness and brightness follow level. Its color is the MusicalityVR Tonnegg color
+of that frequency's interval from the reference, so 1:1 is red in every octave.
+
+The analysis sharpens the ordinary Fourier spectrum with the paper's phase
+constancy index: a partial shows only while its frequency holds steady within
+the **Tolerance**. The Tuner preset is ±1.5 Hz and the Music preset is ±6 Hz.
+**Show** switches between the focused partials, the focused partials with the
+rejected energy in grey, and the plain spectrum.
+
+Other settings: sensitivity, dynamic range, contrast, line thickness, A-weighting,
+the 1:1 pitch class and A4, the octave range, and the analysis window. Landmarks
+around the circumference are 12-TET spokes with dozenal, jazz, or no labels, a
+JI tuning system entered as ratios (`3/2 7:4 ...`) or chosen from presets, or both.
+The readout at the top left names the strongest focused partial, its nearest
+12-TET note, and its nearest JI landmark, with cents. Settings are saved in the
+browser.
+
+**Input** is the microphone or a built-in test tone: harmonic tones at the listed
+ratios above the reference, silent unless **Hear the test tone** is on.
+
+Code is in `src/spiral/`: `analyzer.ts` (the analysis, with its differences from
+the paper noted at the top), `engine.ts` (audio graph and sample capture),
+`settings.ts` (settings, landmarks, color), and `SpiralSpectrogram.tsx` (the
+canvas component). `src/SpiralSpectrogramPage.tsx` is the page and its controls.
+It has been checked with the test tone only, not yet with a microphone.

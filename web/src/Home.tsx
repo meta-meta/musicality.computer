@@ -267,6 +267,17 @@ export function Home() {
           </Card.Root>
         </GridItem>
 
+        <GridItem>
+          <Card.Root h="full">
+            <Card.Header>Spiral Spectrogram</Card.Header>
+            <Card.Body>
+              <Link asChild textDecoration="underline">
+                <RouterLink to="/spiral">See live tones and partials around the octave</RouterLink>
+              </Link>
+            </Card.Body>
+          </Card.Root>
+        </GridItem>
+
       </Grid>
     </Stack>
 
