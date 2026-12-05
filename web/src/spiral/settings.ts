@@ -132,11 +132,19 @@ export function tetLandmarks(settings: Pick<SpiralSettings, 'tonic' | 'labels12'
 // MusicalityVR's Tonnegg color (IntervalVizRetained.cs): OKHSL hue = position in the
 // octave + 0.08333 turns so that 1:1 is red, full saturation, lightness 0.5 + 0.1 per
 // octave from the reference. Lightness is clamped here so hue stays visible on a dark
-// canvas across eight or more octaves; Tonneggs clamp only at 0 and 1.
-export function tonneggRgb(octavesFromReference: number, lightnessPerOctave = 0.1, saturation = 1): [number, number, number] {
+// canvas across eight or more octaves; Tonneggs clamp only at 0 and 1. A light canvas
+// uses a darker range, so the top octaves do not fade into the background.
+export type CanvasTheme = 'dark' | 'light';
+export const LIGHTNESS_RANGE: Record<CanvasTheme, [number, number]> = {dark: [0.28, 0.9], light: [0.2, 0.68]};
+
+export function tonneggRgb(
+  octavesFromReference: number,
+  lightnessPerOctave = 0.1,
+  [minLightness, maxLightness]: [number, number] = LIGHTNESS_RANGE.dark,
+): [number, number, number] {
   const hue = fraction(fraction(octavesFromReference) + 0.08333) * 360;
-  const lightness = Math.max(0.28, Math.min(0.9, 0.5 + lightnessPerOctave * octavesFromReference));
-  const {coords} = new Color('okhsl', [hue, saturation, lightness]).to('srgb');
+  const lightness = Math.max(minLightness, Math.min(maxLightness, 0.5 + lightnessPerOctave * octavesFromReference));
+  const {coords} = new Color('okhsl', [hue, 1, lightness]).to('srgb');
   return coords.map(c => Math.round(255 * Math.max(0, Math.min(1, c ?? 0)))) as [number, number, number];
 }
 

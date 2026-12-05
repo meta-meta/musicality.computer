@@ -1070,7 +1070,8 @@ around the circumference are 12-TET spokes with dozenal, jazz, or no labels, a
 JI tuning system entered as ratios (`3/2 7:4 ...`) or chosen from presets, or both.
 The readout at the top left names the strongest focused partial, its nearest
 12-TET note, and its nearest JI landmark, with cents. Settings are saved in the
-browser.
+browser. The canvas follows the site's light or dark theme; on a light background
+the color lightness range is darker so the top octaves stay visible.
 
 **Input** is the microphone or a built-in test tone: harmonic tones at the listed
 ratios above the reference, silent unless **Hear the test tone** is on.
