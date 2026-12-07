@@ -1054,7 +1054,7 @@ storage, saved preferences, the EWI instrument, section cards and board dimming.
 
 `/spiral`, linked from the home page, shows live sound on a spiral: one turn per
 octave, low frequencies at the centre, the 1:1 reference at twelve o'clock, rising
-clockwise. It follows IRCAM's The Snail (Hélie and Picasso, DAFx-17). Each mark's
+clockwise (or counterclockwise, a setting under Reference and range). It follows IRCAM's The Snail (Hélie and Picasso, DAFx-17). Each mark's
 thickness and brightness follow level. Its color is the MusicalityVR Tonnegg color
 of that frequency's interval from the reference, so 1:1 is red in every octave.
 
@@ -1065,11 +1065,24 @@ the **Tolerance**. The Tuner preset is ±1.5 Hz and the Music preset is ±6 Hz.
 rejected energy in grey, and the plain spectrum.
 
 Other settings: sensitivity, dynamic range, contrast, line thickness, A-weighting,
-the 1:1 pitch class and A4, the octave range, and the analysis window. Landmarks
+the 1:1 reference and A4, the octave range, and the analysis window. The 1:1
+reference is a frequency (27.5 to 1760 Hz) set on the site's radial rate picker
+(`components/ratePicker`, wrapped by `spiral/ReferencePicker.tsx`), which snaps to
+12-TET from A4 by default and can be pulled outward or typed for other values. The
+picker's mapping and landmark settings are its own, saved under
+`spiralSpectrogram.referencePicker.v1`; A4 is shared with the page, and moving A4
+moves the reference with it so it stays the same note. The 12-TET spokes are equal
+steps from the reference and are named after the nearest 12-TET notes, so with an
+off-grid reference the names are approximate. Settings saved by earlier versions,
+which kept a pitch class in octave 4, are converted on load. Landmarks
 around the circumference are 12-TET spokes with dozenal, jazz, or no labels, a
-JI tuning system entered as ratios (`3/2 7:4 ...`) or chosen from presets, or both.
+JI tuning system entered as ratios (`3/2 7:4 ...`) or chosen from presets, the
+harmonic series of the 1:1 pitch up to a chosen highest harmonic (1 to 64), or any
+combination. Harmonic landmarks are by octave class, as all landmarks are: ×3, ×6,
+and ×12 share one spoke, labelled ×3, so harmonics 1 to 16 give eight spokes.
 The readout at the top left names the strongest focused partial, its nearest
-12-TET note, and its nearest JI landmark, with cents. All settings, including the
+12-TET note, its nearest JI landmark, and, when it is within the chosen range, its
+nearest harmonic of 1:1 (the harmonic itself, such as ×6), each with cents. All settings, including the
 input choice, test tone ratios, and whether the sidebar is open, are saved in
 localStorage under `spiralSpectrogram.settings.v1`. Press `]` or use **Hide ]** to
 collapse the settings sidebar and give the view the whole window. The canvas follows the site's light or dark theme; on a light background
@@ -1101,6 +1114,46 @@ inversions for X (left and right), Y (up and down), and Z (in and out), and unde
 **Rotate** a speed and inversions for tilt, roll, and yaw. **Reset view** puts the spiral and
 the camera back where they started. `src/spiral/spaceMouse.ts` holds the device code.
 Default axis directions are not settled; use the reversals to match your device.
+
+`/spiral/stereo` shows the 3D view alone, drawn side by side for a stereo panel: the
+left half of the window is the left eye's image, the right half the right eye's. It is
+meant for MusicalityVR's stereo web panel (`StereoWebViewEyes` on a spatial-webview
+panel), which calls `window.xrStereo.setEyes(...)` with both eye positions in panel
+space, in metres. Each eye gets an off-axis projection, so the spiral's front face lies
+in the panel plane and the trail runs back behind it. Without a host, the pointer moves
+a stand-in head. The page has no controls, since page elements would land in one eye
+only; it uses the settings saved by `/spiral` in the same browser, with overrides from
+the address: `?source=tone|mic`, `?display=trail|particles`, `?audible=1`. It starts by
+itself, or on the first press where the browser wants a gesture. `src/visualizer/stereo.tsx`
+holds the projection and the host bridge; the same contract is in musicality.meta,
+`web/src/stereo`. Checked in a desktop browser with the test tone. In the headset's
+WebView the microphone works only if the host app allows this page's origin
+(`WebPanelMicrophone` in MusicalityVR, which needs the `allowAudioCaptureOrigin`
+addition to spatial-webview); stock spatial-webview refuses it.
+
+**Controls beside a stereo view.** The stereo page cannot hold controls, so the two
+can run as separate pages of one browser: `/spiral?panel=controls` shows only the
+control panel (its dropdowns become rows of buttons, since a headset web panel cannot
+show a native select), and `/spiral/stereo?remote=1` draws what it says. Start, Stop,
+Freeze, and every settings change apply in the view as they happen, and the view's
+status and errors show in the controls. They talk through localStorage `storage`
+events (`src/spiral/remote.ts`), so both pages must share an origin and a browser
+profile. The controls page runs no audio and draws nothing; the readout of the
+strongest tone is not shown in this arrangement. The controls page is only the
+settings column, at the full width of its window, so it suits a narrow one.
+MusicalityVR shows the two as a narrow 2D panel beside the stereo panel. Checked in two tabs of a desktop browser
+with the test tone.
+
+**Host tones.** A host that knows exactly what it is sounding can push tones into
+either spiral page: `window.xrTones.set(name, [frequencyHz, amplitude, ...])`, with
+linear amplitudes from 0 to 1. Each name is one instrument; its latest list replaces
+the previous one, and an instrument not heard from for half a second is dropped.
+Amplitude becomes mark thickness over the page's dynamic range setting. The tones are
+a third source beside the audio input and MIDI, and show without Start.
+MusicalityVR's `ThereminWebTones` sends the theremin's fundamental and harmonics this
+way: the values given to its synth, not a measurement of the sound.
+`src/visualizer/hostTones.ts` holds the bridge. Checked in a desktop browser by calling
+`xrTones.set` from the console.
 
 **Input** is the microphone or a built-in test tone: harmonic tones at the listed
 ratios above the reference, silent unless **Hear the test tone** is on.

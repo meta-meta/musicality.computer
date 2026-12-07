@@ -69,7 +69,7 @@ export function SpiralFlat(props: SpiralVisualizerProps) {
       const radius = new Float32Array(count);
       for (let k = 0; k < count; k++) {
         const octave = offset + k / frames.binsPerOctave;
-        sin[k] = Math.sin(2 * Math.PI * octave);
+        sin[k] = (p.counterclockwise ? -1 : 1) * Math.sin(2 * Math.PI * octave);
         cos[k] = Math.cos(2 * Math.PI * octave);
         radius[k] = outerRadius() * (INNER + (1 - INNER) * octave / p.range.octaves);
       }
@@ -90,9 +90,9 @@ export function SpiralFlat(props: SpiralVisualizerProps) {
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
       const p = live.current;
-      const key = `${guidesKey(p.range, p.landmarks, p.theme)}|${size}`;
+      const key = `${guidesKey(p.range, p.landmarks, p.theme, p.counterclockwise)}|${size}`;
       if (key !== drawnGuides) {
-        drawGuides(guides.getContext('2d')!, size, scale(), p.range, p.landmarks, p.theme);
+        drawGuides(guides.getContext('2d')!, size, scale(), p.range, p.landmarks, p.theme, false, p.counterclockwise);
         drawnGuides = key;
       }
       context.setTransform(1, 0, 0, 1, 0, 0);

@@ -101,6 +101,8 @@ export type TrailConfig = {
   timeSteps: number;
   particleSize: number;
   particleOpacity: number;
+  /** Older sound moves toward the viewer instead of away. */
+  towardViewer?: boolean;
 };
 
 export type Mouse3dConfig = {
@@ -126,6 +128,8 @@ export type VisualizerMode = 'flat' | 'trail' | 'particles';
 export type VisualizerConfig = {
   mode: VisualizerMode;
   range: FrequencyRange;
+  /** Pitch rises counterclockwise instead of clockwise. */
+  counterclockwise?: boolean;
   landmarks: LandmarkSet[];
   level: LevelConfig;
   trail: TrailConfig;
@@ -140,4 +144,6 @@ export type SpiralVisualizerProps = VisualizerConfig & {
   sources: VisualizerSource[];
   frozen: boolean;
   theme: Theme;
+  /** Draw the 3D views side by side, one half per eye, for a stereo panel (see ./stereo.tsx). */
+  stereo?: boolean;
 };
