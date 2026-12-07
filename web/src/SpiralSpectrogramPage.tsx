@@ -9,22 +9,28 @@ import type {SourceKind} from './visualizer/audioSource.ts';
 import {jiLandmarks} from './visualizer/landmarks.ts';
 import {useSpiralSources} from './spiral/useSpiralEngine.ts';
 import type {SpiralStatus} from './spiral/useSpiralEngine.ts';
+import {CONTROLS_ONLY, sendCommand, watchStatus} from './spiral/remote.ts';
 import {focusPluginAvailable} from './spiral/focusPlugin.ts';
 import {
   defaultSettings,
   JI_PRESETS,
   loadSettings,
+  MAX_HARMONIC_LIMIT,
   minFrequency,
   MUSIC_TOLERANCE_HZ,
   referenceFrequency,
+  referencePitchClass,
   saveSettings,
   TUNER_TOLERANCE_HZ,
   visualizerConfig,
+  withA4,
 } from './spiral/settings.ts';
+import {ReferencePicker} from './spiral/ReferencePicker.tsx';
 import type {SpaceMouseMode, SpiralDisplay, SpiralSettings, SpiralView, TetLabels} from './spiral/settings.ts';
 import {pitchLabel} from './lumatone/leadSheet/labels.ts';
 import {Slider} from './components/chakra-ui/slider.tsx';
 import {Switch} from './components/chakra-ui/switch.tsx';
+import {StepperInput} from './components/chakra-ui/stepper-input.tsx';
 import {NativeSelectField, NativeSelectRoot} from './components/chakra-ui/native-select.tsx';
 import {useColorMode} from './components/chakra-ui/color-mode.tsx';
 import {useTitle} from './useTitle.tsx';
@@ -67,6 +73,29 @@ type ChoiceProps<T extends string> = {
 };
 
 function Choice<T extends string>({label, value, options, onChange}: ChoiceProps<T>) {
+  // On a headset web panel a native select would open a system dialog that the panel
+  // cannot show, so the controls-only panel lists the options as buttons.
+  if (CONTROLS_ONLY) {
+    return (
+      <Stack gap={1} fontSize="sm">
+        <Text>{label}</Text>
+        <Flex wrap="wrap" gap={1} role="radiogroup" aria-label={label}>
+          {options.map(option => (
+            <Button
+              key={option.value}
+              size="xs"
+              role="radio"
+              aria-checked={option.value === value}
+              variant={option.value === value ? 'solid' : 'outline'}
+              onClick={() => onChange(option.value)}
+            >
+              {option.label}
+            </Button>
+          ))}
+        </Flex>
+      </Stack>
+    );
+  }
   return (
     <Flex alignItems="center" justifyContent="space-between" gap={2} fontSize="sm">
       <Text flexShrink={0}>{label}</Text>
@@ -88,6 +117,8 @@ function Group({title, children}: {title: string; children: ReactNode}) {
   );
 }
 
+const MIN_A4 = 415;
+const MAX_A4 = 466;
 const hz = (value: number) => `${value.toFixed(value < 100 ? 1 : 0)} Hz`;
 const count = (value: number) => value >= 1e6 ? `${(value / 1e6).toFixed(1)} million` : `${Math.round(value / 1e3)} thousand`;
 
@@ -129,33 +160,45 @@ export default function SpiralSpectrogramPage() {
     }
   }, []);
 
-  const {sources, focusLoaded, midiReady, midiInputCount} = useSpiralSources({settings, running, frozen, onStatus});
+  // As a controls-only panel this page draws and listens to nothing itself: a view page
+  // (/spiral/stereo?remote=1) follows the saved settings and these commands, and reports back.
+  const {sources, focusLoaded, midiReady, midiInputCount} = useSpiralSources({settings, running: running && !CONTROLS_ONLY, frozen, onStatus});
+  useEffect(() => {
+    if (CONTROLS_ONLY) sendCommand({running, frozen});
+  }, [running, frozen]);
+  useEffect(() => CONTROLS_ONLY ? watchStatus(({status: next, error: message}) => onStatus(next, message || undefined)) : undefined, [onStatus]);
   const theme = useColorMode().colorMode === 'light' ? 'light' : 'dark';
   const config = useMemo(() => visualizerConfig(settings, focusLoaded), [settings, focusLoaded]);
 
   const reference = referenceFrequency(settings);
   const low = minFrequency(settings);
   const tonicMode = settings.labels12 === 'none' ? 'jazz' : settings.labels12;
+  // Retuning A4 carries the reference with it, so it stays the same note.
+  const setA4 = (a4: number) => setSettings(current => withA4(current, Math.min(MAX_A4, Math.max(MIN_A4, a4))));
+  const referenceMidi = 69 + 12 * Math.log2(reference / settings.a4);
+  const referenceCents = Math.round((referenceMidi - Math.round(referenceMidi)) * 100);
   const jiCount = jiLandmarks(settings.jiText).length;
+  const harmonicSpokes = Math.ceil(settings.harmonicLimit / 2);
   const jiPreset = JI_PRESETS.find(preset => preset.ratios === settings.jiText)?.name ?? 'Custom';
   const trailCells = Math.ceil(settings.octaves * BINS_PER_OCTAVE / Math.max(1, Math.round(settings.pitchStepCents * BINS_PER_OCTAVE / 1200))) * settings.timeSteps;
 
   return (
     <Flex direction={{base: 'column', lg: 'row'}} h={{lg: '100vh'}} minH="100vh">
-      <Box position="relative" flex="1" minW={0} h={settings.sidebar ? {base: '100vw', lg: 'full'} : '100vh'} maxH="100vh">
-        {!settings.sidebar && (
+      {/* A controls-only page is just the settings column; the view is another page, on its own panel. */}
+      <Box position="relative" display={CONTROLS_ONLY ? 'none' : undefined} flex="1" minW={0} h={settings.sidebar ? {base: '100vw', lg: 'full'} : '100vh'} maxH="100vh">
+        {!settings.sidebar && !CONTROLS_ONLY && (
           <Button size="xs" variant="surface" position="absolute" top={12} right={3} zIndex={1} title="Show settings ( ] )" onClick={() => set('sidebar', true)}>
             Settings ]
           </Button>
         )}
-        <SpiralVisualizer sources={sources} frozen={frozen} theme={theme} {...config}/>
+        {!CONTROLS_ONLY && <SpiralVisualizer sources={sources} frozen={frozen} theme={theme} {...config}/>}
       </Box>
 
-      <Stack id="spiral-settings" display={settings.sidebar ? 'flex' : 'none'} w={{base: 'full', lg: '23rem'}} flexShrink={0} p={3} pt={12} gap={3} overflowY="auto" textAlign="left">
+      <Stack id="spiral-settings" display={settings.sidebar || CONTROLS_ONLY ? 'flex' : 'none'} w={CONTROLS_ONLY ? 'full' : {base: 'full', lg: '23rem'}} flexShrink={0} p={3} pt={12} gap={3} overflowY="auto" textAlign="left">
         <Box>
           <Flex alignItems="center" justifyContent="space-between" gap={2}>
             <Heading as="h1" size="md">Spiral spectrogram</Heading>
-            <Button size="xs" variant="outline" title="Hide settings ( ] )" aria-controls="spiral-settings" aria-expanded={settings.sidebar} onClick={() => set('sidebar', false)}>
+            <Button size="xs" variant="outline" display={CONTROLS_ONLY ? 'none' : undefined} title="Hide settings ( ] )" aria-controls="spiral-settings" aria-expanded={settings.sidebar} onClick={() => set('sidebar', false)}>
               Hide ]
             </Button>
           </Flex>
@@ -234,6 +277,9 @@ export default function SpiralSpectrogramPage() {
           {settings.display !== 'flat' && (
             <>
               <Range label="Trail length" display={`${settings.trailSeconds.toFixed(1)} s`} min={2} max={30} step={0.1} value={settings.trailSeconds} onChange={value => set('trailSeconds', value)}/>
+              <Switch size="sm" checked={settings.trailTowardViewer} onCheckedChange={event => set('trailTowardViewer', event.checked)}>
+                Trail comes toward you
+              </Switch>
               <Range label="Pitch step" display={`${settings.pitchStepCents}¢`} min={2} max={24} step={2} value={settings.pitchStepCents} onChange={value => set('pitchStepCents', value)}/>
               <Range
                 label="Time steps"
@@ -364,15 +410,18 @@ export default function SpiralSpectrogramPage() {
         </Group>
 
         <Group title="Reference and range">
-          <Choice
-            label="1:1 at"
-            value={String(settings.tonic)}
-            onChange={value => set('tonic', Number(value))}
-            options={Array.from({length: 12}, (_, pc) => ({value: String(pc), label: `${pitchLabel(pc, tonicMode)}  (${hz(settings.a4 * 2 ** ((pc - 9) / 12))})`}))}
+          <ReferencePicker
+            value={reference}
+            a4={settings.a4}
+            onChange={value => set('referenceHz', value)}
+            onA4Change={setA4}
           />
-          <Range label="A4" display={`${settings.a4.toFixed(1)} Hz`} min={415} max={466} step={0.1} value={settings.a4} onChange={value => set('a4', value)}/>
+          <Range label="A4" display={`${settings.a4.toFixed(1)} Hz`} min={MIN_A4} max={MAX_A4} step={0.1} value={settings.a4} onChange={setA4}/>
           <Range label="Octaves below 1:1" display={`from ${hz(low)}`} min={1} max={4} step={1} value={settings.octavesBelow} onChange={value => set('octavesBelow', value)}/>
           <Range label="Octaves shown" display={`to ${hz(low * 2 ** settings.octaves)}`} min={3} max={9} step={1} value={settings.octaves} onChange={value => set('octaves', value)}/>
+          <Switch size="sm" checked={settings.counterclockwise} onCheckedChange={event => set('counterclockwise', event.checked)}>
+            Pitch rises counterclockwise
+          </Switch>
           <Choice
             label="Window"
             value={String(settings.fftSize)}
@@ -380,7 +429,7 @@ export default function SpiralSpectrogramPage() {
             options={[2048, 4096, 8192, 16384].map(size => ({value: String(size), label: `${size} samples (~${Math.round(size / 48)} ms)`}))}
           />
           <Text fontSize="xs" color="fg.muted">
-            1:1 is {hz(reference)}. A longer window separates close low partials but responds more slowly.
+            1:1 is {hz(reference)}: 12-TET note {pitchLabel(referencePitchClass(settings), tonicMode)}{referenceCents ? ` ${referenceCents > 0 ? '+' : '−'}${Math.abs(referenceCents)}¢` : ''} with A4 at {settings.a4.toFixed(1)} Hz. Moving A4 moves 1:1 with it. A longer window separates close low partials but responds more slowly.
           </Text>
         </Group>
 
@@ -415,6 +464,24 @@ export default function SpiralSpectrogramPage() {
           />
           <Text fontSize="xs" color="fg.muted">
             Ratios above 1:1, such as 3/2 or 7:4, separated by spaces. {jiCount} octave {jiCount === 1 ? 'class' : 'classes'} shown.
+          </Text>
+          <Switch size="sm" checked={settings.showHarmonics} onCheckedChange={event => set('showHarmonics', event.checked)}>
+            Harmonic series of 1:1
+          </Switch>
+          <Flex alignItems="center" justifyContent="space-between" gap={2} fontSize="sm">
+            <Text>Highest harmonic</Text>
+            <StepperInput
+              aria-label="Highest harmonic"
+              min={1}
+              max={MAX_HARMONIC_LIMIT}
+              value={String(settings.harmonicLimit)}
+              onValueChange={event => {
+                if (Number.isFinite(event.valueAsNumber)) setSettings(current => ({...current, harmonicLimit: event.valueAsNumber, showHarmonics: true}));
+              }}
+            />
+          </Flex>
+          <Text fontSize="xs" color="fg.muted">
+            Harmonics 1 to {settings.harmonicLimit} of {hz(reference)}. A harmonic and its octaves share a spoke (×3, ×6, ×12), so {harmonicSpokes} {harmonicSpokes === 1 ? 'spoke is' : 'spokes are'} shown, named by the odd harmonic.
           </Text>
           <Range label="Lightness per octave" display={settings.lightnessPerOctave.toFixed(3)} min={0} max={0.15} step={0.001} value={settings.lightnessPerOctave} onChange={value => set('lightnessPerOctave', value)}/>
         </Group>

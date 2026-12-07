@@ -6,6 +6,7 @@ import type {AnalysisParams} from '../visualizer/audioSource.ts';
 import type {FocusPlugin, VisualizerSource} from '../visualizer/frame.ts';
 import {parseRatios} from '../visualizer/landmarks.ts';
 import {MidiTones, ToneSource} from '../visualizer/toneSource.ts';
+import {installHostTones} from '../visualizer/hostTones.ts';
 import {focusPluginAvailable, loadFocusPlugin} from './focusPlugin.ts';
 import {minFrequency, referenceFrequency} from './settings.ts';
 import type {SpiralSettings} from './settings.ts';
@@ -34,7 +35,7 @@ const toneFrequencies = (settings: SpiralSettings) =>
 
 /**
  * The page's sources: one audio source (microphone or test tone) with the focus plugin
- * when this build has it, and held MIDI notes. Device handles stay out of React state.
+ * when this build has it, held MIDI notes, and tones pushed in by a host. Device handles stay out of React state.
  */
 export function useSpiralSources({settings, running, frozen, onStatus}: EngineOptions) {
   const audio = useRef<AudioSpectrumSource>();
@@ -42,7 +43,13 @@ export function useSpiralSources({settings, running, frozen, onStatus}: EngineOp
   const notes = useRef<ToneSource>();
   if (!notes.current) notes.current = new ToneSource();
   const sources = useRef<VisualizerSource[]>();
-  if (!sources.current) sources.current = [audio.current, notes.current];
+  // Tones a host pushes in through window.xrTones (MusicalityVR's theremin, on its web panel).
+  const host = useRef<ToneSource>();
+  if (!host.current) host.current = new ToneSource();
+  if (!sources.current) sources.current = [audio.current, notes.current, host.current];
+  const rangeDb = useRef(settings.rangeDb);
+  rangeDb.current = settings.rangeDb;
+  useEffect(() => installHostTones(host.current!, () => rangeDb.current), []);
   const statusCallback = useRef(onStatus);
   statusCallback.current = onStatus;
 
@@ -57,11 +64,13 @@ export function useSpiralSources({settings, running, frozen, onStatus}: EngineOp
 
   useEffect(() => {
     audio.current!.configure(params(settings, focus));
-    notes.current!.configure({
+    const grid = {
       minFrequency: minFrequency(settings),
       binsPerOctave: BINS_PER_OCTAVE,
       binCount: settings.octaves * BINS_PER_OCTAVE + 1,
-    });
+    };
+    notes.current!.configure(grid);
+    host.current!.configure(grid);
   }, [settings, focus]);
 
   useEffect(() => {

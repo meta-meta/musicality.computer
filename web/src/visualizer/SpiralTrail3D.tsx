@@ -7,6 +7,7 @@ import {computeThickness, describeHz, drawGuides, emptyFrames, guidesKey, HALF_R
 import type {Frames} from './display.ts';
 import type {ColorFunction, SpiralVisualizerProps} from './frame.ts';
 import {consumeViewReset, readSpaceMouse, resumeSpaceMouse} from './spaceMouse.ts';
+import {StereoView} from './stereo.tsx';
 
 // The flat spiral at z = 0, with its recent past extruded behind it. Each mark keeps
 // its angle, radius, thickness, and color, so a held note draws a straight fin and a
@@ -32,6 +33,7 @@ const shared = /* glsl */ `
   uniform float uOctaves;
   uniform float uOffset;
   uniform float uInner;
+  uniform float uTurn;
   uniform float uHalf;
   uniform float uDepth;
   varying float vThickness;
@@ -54,7 +56,7 @@ const shared = /* glsl */ `
     float angle = 6.28318530718 * octave;
     float radius = uInner + (1.0 - uInner) * octave / uOctaves + offset;
     float z = -max(0.0, age - 1.0 + uFraction) / uRows * uDepth;
-    return modelViewMatrix * vec4(radius * sin(angle), radius * cos(angle), z, 1.0);
+    return modelViewMatrix * vec4(uTurn * radius * sin(angle), radius * cos(angle), z, 1.0);
   }
 `;
 
@@ -257,6 +259,7 @@ function buildTrail(frames: Frames, p: Live): Trail {
       uOctaves: {value: 8},
       uOffset: {value: 0},
       uInner: {value: INNER},
+      uTurn: {value: 1},
       uHalf: {value: 0},
       uDepth: {value: DEPTH},
       uBackground: {value: new THREE.Vector3()},
@@ -403,7 +406,7 @@ function Scene({live, readout}: {live: MutableRefObject<Live>; readout: RefObjec
       new THREE.MeshBasicMaterial({map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false}),
     );
     mesh.position.z = -0.002; // just behind the front face, so marks cover spokes as in the flat view
-    return {canvas, texture, mesh, key: ''};
+    return {canvas, texture, mesh, key: '', size};
   }, []);
 
   useEffect(() => () => {
@@ -414,7 +417,7 @@ function Scene({live, readout}: {live: MutableRefObject<Live>; readout: RefObjec
     trail.current = undefined;
   }, [guides]);
 
-  useFrame(({clock, size, viewport}, delta) => {
+  useFrame(({clock, size, viewport, camera}, delta) => {
     const p = live.current;
     const {frozen, theme} = p;
     const palette = PALETTE[theme];
@@ -423,9 +426,9 @@ function Scene({live, readout}: {live: MutableRefObject<Live>; readout: RefObjec
       background.current = palette.background;
     }
 
-    const key = guidesKey(p.range, p.landmarks, theme);
+    const key = guidesKey(p.range, p.landmarks, theme, p.counterclockwise);
     if (key !== guides.key) {
-      drawGuides(guides.canvas.getContext('2d')!, GUIDE_PIXELS, GUIDE_SCALE, p.range, p.landmarks, theme, true);
+      drawGuides(guides.canvas.getContext('2d')!, GUIDE_PIXELS, GUIDE_SCALE, p.range, p.landmarks, theme, true, p.counterclockwise);
       guides.texture.needsUpdate = true;
       guides.key = key;
     }
@@ -506,12 +509,16 @@ function Scene({live, readout}: {live: MutableRefObject<Live>; readout: RefObjec
       uniforms.uPigment.value = pigment ? 1 : 0;
       // Scaled by cell size, so a finer grid of more particles keeps the same overall weight.
       uniforms.uOpacity.value = p.trail.particleOpacity * (p.trail.pitchStepCents / 6) * (180 / rows);
-      uniforms.uPointSize.value = (1 - INNER) / p.range.octaves * 0.6 * p.trail.particleSize;
-      uniforms.uPointScale.value = size.height * viewport.dpr / (2 * Math.tan(FOV * Math.PI / 360));
+      // Times the group's scale, which is 1 except in stereo, where the spiral is sized in metres.
+      uniforms.uPointSize.value = (1 - INNER) / p.range.octaves * 0.6 * p.trail.particleSize * group.current!.scale.x;
+      // From the projection itself (1 / tan(fov / 2) for the ordinary camera), so it also holds in stereo.
+      uniforms.uPointScale.value = size.height * viewport.dpr * camera.projectionMatrix.elements[5] / 2;
     }
     uniforms.uHead.value = t.head;
     uniforms.uFraction.value = Math.min(1, t.sinceStep / (p.trail.seconds / rows));
     uniforms.uOctaves.value = p.range.octaves;
+    uniforms.uTurn.value = p.counterclockwise ? -1 : 1;
+    uniforms.uDepth.value = p.trail.towardViewer ? -DEPTH : DEPTH;
     uniforms.uOffset.value = offset;
     uniforms.uHalf.value = (1 - INNER) / p.range.octaves * HALF_RING * p.level.thickness;
     uniforms.uBackground.value.copy(srgb(palette.background));
@@ -525,7 +532,7 @@ function Scene({live, readout}: {live: MutableRefObject<Live>; readout: RefObjec
       <group ref={group}>
         <primitive object={guides.mesh}/>
       </group>
-      <Controls live={live} spiral={group}/>
+      {live.current.stereo ? <StereoView spiral={group} extent={guides.size}/> : <Controls live={live} spiral={group}/>}
     </>
   );
 }
@@ -548,14 +555,15 @@ export default function SpiralTrail3D(props: SpiralVisualizerProps) {
       >
         <Scene live={live} readout={readout}/>
       </Canvas>
-      <div
+      {/* Page text would land in one eye only, so stereo shows the canvas alone. */}
+      {!props.stereo && <div
         ref={readout}
         aria-label="Strongest focused tone"
         style={{position: 'absolute', left: 12, top: 8, color: palette.readout, fontSize: 14, pointerEvents: 'none', whiteSpace: 'pre'}}
-      />
-      <div style={{position: 'absolute', left: 12, bottom: 8, color: palette.readout, fontSize: 12, opacity: 0.6, pointerEvents: 'none'}}>
+      />}
+      {!props.stereo && <div style={{position: 'absolute', left: 12, bottom: 8, color: palette.readout, fontSize: 12, opacity: 0.6, pointerEvents: 'none'}}>
         Drag to orbit · scroll to zoom · right-drag to pan
-      </div>
+      </div>}
     </div>
   );
 }

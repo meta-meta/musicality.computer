@@ -23,8 +23,8 @@ export const PALETTE: Record<Theme, {background: string; track: string; grey: nu
 export const minFrequency = (range: FrequencyRange) => range.referenceFrequency * 2 ** -range.octavesBelow;
 
 /** Everything the guide drawing depends on, for cache keys. */
-export const guidesKey = (range: FrequencyRange, landmarks: LandmarkSet[], theme: Theme) =>
-  JSON.stringify([theme, range.octaves, landmarks]);
+export const guidesKey = (range: FrequencyRange, landmarks: LandmarkSet[], theme: Theme, counterclockwise = false) =>
+  JSON.stringify([theme, range.octaves, landmarks, counterclockwise]);
 
 /**
  * Draw the spiral track, landmark spokes, and labels on a square canvas of `size`
@@ -33,8 +33,9 @@ export const guidesKey = (range: FrequencyRange, landmarks: LandmarkSet[], theme
  */
 export function drawGuides(
   g: CanvasRenderingContext2D, size: number, px: number,
-  range: FrequencyRange, sets: LandmarkSet[], theme: Theme, transparent = false,
+  range: FrequencyRange, sets: LandmarkSet[], theme: Theme, transparent = false, counterclockwise = false,
 ) {
+  const turn = counterclockwise ? -1 : 1;
   const centre = size / 2;
   const outer = size / 2 - MARGIN * px;
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -51,7 +52,7 @@ export function drawGuides(
     const octave = i / 120;
     const angle = 2 * Math.PI * octave;
     const r = outer * (INNER + (1 - INNER) * octave / range.octaves);
-    g.lineTo(centre + r * Math.sin(angle), centre - r * Math.cos(angle));
+    g.lineTo(centre + turn * r * Math.sin(angle), centre - r * Math.cos(angle));
   }
   g.strokeStyle = PALETTE[theme].track;
   g.lineWidth = px;
@@ -65,7 +66,7 @@ export function drawGuides(
     g.font = `${set.fontSize * px}px ${FONT}`;
     for (const landmark of set.landmarks) {
       const angle = 2 * Math.PI * landmark.turn;
-      const dx = Math.sin(angle);
+      const dx = turn * Math.sin(angle);
       const dy = -Math.cos(angle);
       g.strokeStyle = css(tonneggRgb(landmark.turn, 0, theme === 'light' ? [0.45, 0.45] : [0.5, 0.5]));
       g.globalAlpha = Math.min(1, set.opacity * strength);

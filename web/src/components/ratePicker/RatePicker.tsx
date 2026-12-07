@@ -168,7 +168,9 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
   const readout = detailedRate(value, unit)
   const precisionText = precisionLabel(settings, precision)
   const portalTarget = dialRef.current?.closest('dialog') ?? (typeof document !== 'undefined' ? document.body : null)
-  const dragLength = pointer ? Math.max(1, Math.hypot(pointer.x - pointer.centerX, pointer.y - pointer.centerY)) : 1
+  // The drag line runs from the handle, which sits at the snapped or clamped value, not from the
+  // track under the pointer: the two part whenever the pointer is between landmarks or past a limit.
+  const handleScale = pointer ? pointer.trackRadius / RADIUS : 1
 
   return <div className={`frequency-picker ${disabled ? 'frequency-picker-disabled' : ''}`}>
     <div className="frequency-picker-heading"><span>{label}</span><span className="frequency-scale">log₂</span></div>
@@ -220,7 +222,7 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
     <PickerConfiguration settings={settings} kind={kind} unit={unit} label={label} disabled={disabled} landmarkRootHz={landmarkRootHz} onChange={next => { setPrecision(0); onSettingsChange(next) }}/>
     {error && <p className="frequency-error" role="alert">{error}</p>}
     {pointer && portalTarget && createPortal(<div className="rate-drag-overlay" aria-hidden="true">
-      <svg><line x1={pointer.centerX + (pointer.x - pointer.centerX) / dragLength * pointer.trackRadius} y1={pointer.centerY + (pointer.y - pointer.centerY) / dragLength * pointer.trackRadius} x2={pointer.x} y2={pointer.y}/><circle cx={pointer.x} cy={pointer.y} r="6"/></svg>
+      <svg><line x1={pointer.centerX + (handle.x - CENTER) * handleScale} y1={pointer.centerY + (handle.y - CENTER) * handleScale} x2={pointer.x} y2={pointer.y}/><circle cx={pointer.x} cy={pointer.y} r="6"/></svg>
       <div className="rate-drag-caption" style={{ left: Math.max(8, Math.min(window.innerWidth - 210, pointer.x + 18)), top: Math.max(8, Math.min(window.innerHeight - 75, pointer.y + 18)) }}><strong>{precisionText}</strong><span>{readout} {unit}</span></div>
     </div>, portalTarget)}
   </div>
