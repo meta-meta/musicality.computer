@@ -1069,15 +1069,91 @@ the 1:1 pitch class and A4, the octave range, and the analysis window. Landmarks
 around the circumference are 12-TET spokes with dozenal, jazz, or no labels, a
 JI tuning system entered as ratios (`3/2 7:4 ...`) or chosen from presets, or both.
 The readout at the top left names the strongest focused partial, its nearest
-12-TET note, and its nearest JI landmark, with cents. Settings are saved in the
-browser. The canvas follows the site's light or dark theme; on a light background
+12-TET note, and its nearest JI landmark, with cents. All settings, including the
+input choice, test tone ratios, and whether the sidebar is open, are saved in
+localStorage under `spiralSpectrogram.settings.v1`. Press `]` or use **Hide ]** to
+collapse the settings sidebar and give the view the whole window. The canvas follows the site's light or dark theme; on a light background
 the color lightness range is darker so the top octaves stay visible.
+
+**View** switches between the flat spiral and two **3D trails over time**, drawn
+with react-three-fiber. Both keep the flat spiral's layout at the front and carry
+each mark's recent past straight back behind it, so a held note draws a straight
+line and a glide or vibrato draws a curve. **Ribbons** extrude each mark as a solid
+fin. **Particles** scatter one soft point per pitch step and time step across the
+mark's thickness; they add as light on the dark theme and multiply as pigment on
+the light theme. **Trail length** sets how many seconds the trail holds, **Pitch
+step** the width of a trail column (2 to 24 cents; each column keeps its strongest
+analysis bin), and **Time steps** how many moments the trail keeps (30 to 480).
+Finer settings cost more to draw, and changing either clears the trail. Particles
+also have **size** and **opacity**; opacity is scaled by cell size so a finer grid
+keeps about the same overall weight. Drag to orbit, scroll to zoom, right-drag to
+pan. three.js loads only when a 3D view is chosen.
+
+A 3Dconnexion SpaceNavigator or SpaceMouse also works in the 3D views, on all six
+axes. **3D mouse moves** chooses what it controls: **The spiral**, which follows the
+puck as if held in the hand and turns about its own centre, or **The camera**, which
+flies and looks around (drawn as the opposite motion of the spiral, since nothing
+else is in the scene). The page reads the device through the Gamepad API where the
+browser lists it, or through WebHID after **Connect 3D mouse** (Chromium browsers;
+the choice is remembered). The settings are inertia (how long motion takes to build up
+and to coast to a stop after release; 0 is off), then under **Move** a speed and
+inversions for X (left and right), Y (up and down), and Z (in and out), and under
+**Rotate** a speed and inversions for tilt, roll, and yaw. **Reset view** puts the spiral and
+the camera back where they started. `src/spiral/spaceMouse.ts` holds the device code.
+Default axis directions are not settled; use the reversals to match your device.
 
 **Input** is the microphone or a built-in test tone: harmonic tones at the listed
 ratios above the reference, silent unless **Hear the test tone** is on.
 
-Code is in `src/spiral/`: `analyzer.ts` (the analysis, with its differences from
-the paper noted at the top), `engine.ts` (audio graph and sample capture),
-`settings.ts` (settings, landmarks, color), and `SpiralSpectrogram.tsx` (the
-canvas component). `src/SpiralSpectrogramPage.tsx` is the page and its controls.
-It has been checked with the test tone only, not yet with a microphone.
+**Show MIDI notes** draws held notes from every MIDI input as marks at their 12-TET
+pitch from A4, with pitch bend, and with breath or velocity as thickness. They are
+layered over the audio and show without Start. Only fundamentals are drawn: a MIDI
+stream does not say what partials the receiving synthesizer makes.
+
+#### Structure: visualizer, sources, focus plugin
+
+The page is built from three parts with one contract between them
+(`src/visualizer/frame.ts`):
+
+- **Sources** produce a *frame* each animation frame: levels on a log-frequency
+  grid, as linear amplitude or as ready-to-draw thickness, plus an optional
+  per-bin *focus* (0 to 1).
+  - `AudioSpectrumSource` (`audioSource.ts`, with `spectrum.ts` and `fft.ts`):
+    microphone or test tone through a Hann FFT interpolated onto the grid.
+    Magnitude only; ordinary Fourier analysis.
+  - `ToneSource` (`toneSource.ts`): tones whose frequencies are known rather than
+    measured. `MidiTones` turns raw MIDI messages into such tones. A synthesizer
+    that knows its own partials, such as an additive organ, can call `setTones`
+    with all of them.
+- **`SpiralVisualizer`** (`SpiralVisualizer.tsx`) draws any list of sources. It
+  takes props only: `sources`, `mode` (flat, ribbons, particles), `range`
+  (reference frequency and octaves), `landmarks` (sets of `{turn, label}` with
+  styling), `level`, `trail`, `mouse3d`, `color` (a function; `tonneggColor` is
+  the default scheme), `theme`, and `describe` for the readout. Where sources
+  overlap, the stronger wins. `landmarks.ts` has helpers for equal divisions and
+  JI ratio lists. The folder imports nothing from the rest of the app.
+- **The focus plugin** (`src/visualizer-focus/`) is the paper's phase-constancy
+  stage. It receives the complex grid spectrum from the audio source and returns
+  the focus values. It is kept apart because the method appears to be covered by
+  patents FR3022391 and EP3155609 (see musicality.meta,
+  `docs/spiral-spectrogram.md`). The visualizer runs without it and then shows
+  the plain spectrum, with the Focus controls hidden.
+
+To build without the focus plugin, either delete `src/visualizer-focus/` or set
+the environment variable:
+
+```sh
+VITE_SPIRAL_FOCUS=off npm run build
+```
+
+With the variable set, no code from the plugin is emitted into `dist/`. The
+default build includes it as a separate chunk.
+
+`src/spiral/` holds what belongs to this page rather than to the visualizer:
+`settings.ts` (the saved settings and their mapping to visualizer props, the two
+landmark sets, the readout text), `useSpiralEngine.ts` (the page's sources and
+MIDI listening), and `focusPlugin.ts` (the optional plugin loader).
+`src/SpiralSpectrogramPage.tsx` is the page and its controls.
+
+It has been checked with the test tone only, not yet with a microphone or a MIDI
+device.

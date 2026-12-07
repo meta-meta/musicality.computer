@@ -1,13 +1,21 @@
-import {SpiralAnalyzer} from './analyzer.ts';
+import {SpectrumAnalyzer} from './spectrum.ts';
+import type {FocusPlugin, SourceFrame, VisualizerSource} from './frame.ts';
 
 export type SourceKind = 'mic' | 'tone';
-export type AnalysisParams = {fftSize: number; minFrequency: number; octaves: number; toleranceHz: number};
+export type AnalysisParams = {
+  fftSize: number;
+  minFrequency: number;
+  octaves: number;
+  /** Passed to the focus plugin, when there is one. */
+  toleranceHz: number;
+  focus?: FocusPlugin;
+};
 export type Tone = {frequencies: number[]; audible: boolean};
 
 export const BINS_PER_OCTAVE = 600;
 
-// Posts exact, gap-free blocks of input samples. An AnalyserNode polled per animation
-// frame cannot give the fixed hop that phase demodulation needs.
+// Posts exact, gap-free blocks of input samples, so successive analysis frames are a
+// fixed hop apart. An AnalyserNode polled per animation frame cannot give that.
 const TAP = `
 class SpiralTap extends AudioWorkletProcessor {
   constructor() { super(); this.block = new Float32Array(1024); this.fill = 0; }
@@ -35,9 +43,10 @@ type Graph = {
   oscillators: OscillatorNode[];
 };
 
-// Owns the audio graph and the analyzer. Kept out of React state and Redux.
-export class SpiralEngine {
-  analyzer: SpiralAnalyzer | null = null;
+// A visualizer source fed by the microphone or a built-in test tone. Owns the audio
+// graph and the spectrum analyzer; keep it out of React state and Redux.
+export class AudioSpectrumSource implements VisualizerSource {
+  analyzer: SpectrumAnalyzer | null = null;
   frozen = false;
   onEnded?: () => void;
 
@@ -53,6 +62,10 @@ export class SpiralEngine {
     this.params = params;
   }
 
+  read(): SourceFrame | undefined {
+    return this.analyzer?.frame;
+  }
+
   get sampleRate() {
     return this.graph?.context.sampleRate ?? 0;
   }
@@ -61,8 +74,8 @@ export class SpiralEngine {
     const previous = this.params;
     this.params = params;
     if (!this.graph) return;
-    if (previous.fftSize === params.fftSize && previous.minFrequency === params.minFrequency && previous.octaves === params.octaves) {
-      this.analyzer?.setTolerance(params.toleranceHz);
+    if (previous.fftSize === params.fftSize && previous.minFrequency === params.minFrequency && previous.octaves === params.octaves && previous.focus === params.focus) {
+      this.analyzer?.focus?.setTolerance(params.toleranceHz);
     } else {
       this.build();
     }
@@ -149,7 +162,7 @@ export class SpiralEngine {
 
   private build() {
     if (!this.graph) return;
-    this.analyzer = new SpiralAnalyzer({
+    this.analyzer = new SpectrumAnalyzer({
       ...this.params,
       sampleRate: this.graph.context.sampleRate,
       binsPerOctave: BINS_PER_OCTAVE,

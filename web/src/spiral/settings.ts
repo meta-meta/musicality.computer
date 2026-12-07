@@ -1,9 +1,15 @@
-import Color from 'colorjs.io';
-import {pitchLabel} from '../lumatone/leadSheet/labels.ts';
+import {noteName, pitchLabel} from '../lumatone/leadSheet/labels.ts';
 import type {LabelMode} from '../lumatone/leadSheet/labels.ts';
+import type {SourceKind} from '../visualizer/audioSource.ts';
+import {tonneggColor} from '../visualizer/color.ts';
+import {equalLandmarks, jiLandmarks} from '../visualizer/landmarks.ts';
+import type {RatioLandmark} from '../visualizer/landmarks.ts';
+import type {LandmarkSet, VisualizerConfig} from '../visualizer/frame.ts';
 
 export type SpiralView = 'focused' | 'both' | 'magnitude';
 export type TetLabels = LabelMode | 'none';
+export type SpiralDisplay = 'flat' | 'trail' | 'particles';
+export type SpaceMouseMode = 'spiral' | 'camera';
 
 export type SpiralSettings = {
   /** 12-TET tuning reference for A4, in Hz. */
@@ -16,6 +22,40 @@ export type SpiralSettings = {
   /** Phase-constancy tolerance in Hz: how far a partial may sit from a grid frequency and still show. */
   toleranceHz: number;
   view: SpiralView;
+  /** Flat spiral, or the same spiral in 3D with its recent past trailing behind it as ribbons or particles. */
+  display: SpiralDisplay;
+  /** Seconds of history the 3D trail holds. */
+  trailSeconds: number;
+  /** Pitch width of one 3D trail column, in cents. Each column keeps its strongest analysis bin. */
+  pitchStepCents: number;
+  /** Time steps the 3D trail keeps along z. */
+  timeSteps: number;
+  /** Particle diameter, relative to the spacing between turns. */
+  particleSize: number;
+  particleOpacity: number;
+  /** Whether a 3D mouse (SpaceNavigator) moves the spiral, as if held in the hand, or the camera. */
+  spaceMouseMode: SpaceMouseMode;
+  spaceMouseMoveSpeed: number;
+  spaceMouseRotateSpeed: number;
+  /** Seconds the 3D mouse's motion takes to build up and to coast down. 0 turns inertia off. */
+  spaceMouseInertia: number;
+  /** Reversals for a 3D mouse's movement, in screen axes: X left and right, Y up and down, Z in and out. */
+  spaceMouseInvertX: boolean;
+  spaceMouseInvertY: boolean;
+  spaceMouseInvertZ: boolean;
+  /** Reversals for its rotation: tilt about X, yaw about Y, roll about Z. */
+  spaceMouseInvertTilt: boolean;
+  spaceMouseInvertRoll: boolean;
+  spaceMouseInvertYaw: boolean;
+  source: SourceKind;
+  toneRatios: string;
+  toneAudible: boolean;
+  /** Draw held notes from MIDI inputs on the spiral. */
+  midi: boolean;
+  /** Pitch bend range of the MIDI instrument, in semitones each way. */
+  midiBendRange: number;
+  /** Whether the settings sidebar is open. */
+  sidebar: boolean;
   gainDb: number;
   rangeDb: number;
   contrast: number;
@@ -48,6 +88,28 @@ export const defaultSettings: SpiralSettings = {
   fftSize: 4096,
   toleranceHz: MUSIC_TOLERANCE_HZ,
   view: 'focused',
+  display: 'flat',
+  trailSeconds: 6,
+  pitchStepCents: 6,
+  timeSteps: 180,
+  particleSize: 1,
+  particleOpacity: 0.35,
+  spaceMouseMoveSpeed: 1,
+  spaceMouseRotateSpeed: 1,
+  spaceMouseMode: 'spiral',
+  spaceMouseInertia: 0.5,
+  spaceMouseInvertX: false,
+  spaceMouseInvertY: false,
+  spaceMouseInvertZ: false,
+  spaceMouseInvertTilt: false,
+  spaceMouseInvertRoll: false,
+  spaceMouseInvertYaw: false,
+  source: 'mic',
+  toneRatios: '1/1 5/4 3/2',
+  toneAudible: false,
+  midi: false,
+  midiBendRange: 2,
+  sidebar: true,
   gainDb: 20,
   rangeDb: 60,
   contrast: 1,
@@ -90,62 +152,92 @@ export const referenceFrequency = (settings: Pick<SpiralSettings, 'a4' | 'tonic'
 export const minFrequency = (settings: SpiralSettings) =>
   referenceFrequency(settings) * 2 ** -settings.octavesBelow;
 
-export type Ratio = {numerator: number; denominator: number};
-export type Landmark = {label: string; turn: number; ratio?: Ratio};
-
-const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-const fraction = (value: number) => value - Math.floor(value);
-
-/** Parse "3/2 5:4 2" into reduced ratios. Entries that are not positive integer ratios are skipped. */
-export function parseRatios(text: string): Ratio[] {
-  const ratios: Ratio[] = [];
-  for (const token of text.split(/[\s,;]+/)) {
-    const match = /^(\d+)(?:[/:](\d+))?$/.exec(token);
-    if (!match) continue;
-    const numerator = Number(match[1]);
-    const denominator = Number(match[2] ?? 1);
-    if (!numerator || !denominator) continue;
-    const divisor = gcd(numerator, denominator);
-    ratios.push({numerator: numerator / divisor, denominator: denominator / divisor});
+/** The landmark sets the page shows: 12-TET and a JI tuning system, styled so both can show at once. */
+export function landmarkSets(settings: SpiralSettings): LandmarkSet[] {
+  const sets: LandmarkSet[] = [];
+  if (settings.show12) {
+    const {labels12, tonic} = settings;
+    sets.push({
+      landmarks: equalLandmarks(12, step => labels12 === 'none' ? '' : pitchLabel(tonic + step, labels12)),
+      opacity: settings.showJi ? 0.22 : 0.4,
+      labelOffset: 15,
+      fontSize: 14,
+      tick: 5,
+    });
   }
-  return ratios;
-}
-
-/** JI landmarks by octave class: 3:1 and 3:2 share one angle and keep the first label. */
-export function jiLandmarks(text: string): Landmark[] {
-  const landmarks: Landmark[] = [];
-  for (const ratio of parseRatios(text)) {
-    const turn = fraction(Math.log2(ratio.numerator / ratio.denominator));
-    if (landmarks.some(other => Math.abs(other.turn - turn) < 1e-9)) continue;
-    landmarks.push({label: `${ratio.numerator}:${ratio.denominator}`, turn, ratio});
+  if (settings.showJi) {
+    sets.push({
+      landmarks: jiLandmarks(settings.jiText),
+      opacity: 0.6,
+      labelOffset: settings.show12 ? 40 : 20,
+      fontSize: 11,
+      tick: settings.show12 ? 26 : 6,
+    });
   }
-  return landmarks.sort((a, b) => a.turn - b.turn);
+  return sets;
 }
 
-export function tetLandmarks(settings: Pick<SpiralSettings, 'tonic' | 'labels12'>): Landmark[] {
-  return Array.from({length: 12}, (_, step) => ({
-    label: settings.labels12 === 'none' ? '' : pitchLabel(settings.tonic + step, settings.labels12),
-    turn: step / 12,
-  }));
+const signedCents = (cents: number) => `${cents >= 0 ? '+' : '−'}${Math.abs(cents).toFixed(0)}¢`;
+
+/** Readout text: frequency, nearest 12-TET note, and nearest JI landmark, with cents. */
+export function describeFrequency(settings: SpiralSettings, frequency: number) {
+  const midi = 69 + 12 * Math.log2(frequency / settings.a4);
+  const note = Math.round(midi);
+  const parts = [
+    `${frequency.toFixed(frequency < 1000 ? 1 : 0)} Hz`,
+    `${noteName(note, settings.labels12 === 'none' ? 'jazz' : settings.labels12)} ${signedCents((midi - note) * 100)}`,
+  ];
+  if (settings.showJi) {
+    const turn = Math.log2(frequency / referenceFrequency(settings));
+    let best: RatioLandmark | undefined;
+    let bestCents = Infinity;
+    for (const landmark of jiLandmarks(settings.jiText)) {
+      const difference = turn - landmark.turn;
+      const cents = (difference - Math.round(difference)) * 1200;
+      if (Math.abs(cents) < Math.abs(bestCents)) {
+        best = landmark;
+        bestCents = cents;
+      }
+    }
+    if (best) parts.push(`${best.label} ${signedCents(bestCents)}`);
+  }
+  return parts.join('  ·  ');
 }
 
-// MusicalityVR's Tonnegg color (IntervalVizRetained.cs): OKHSL hue = position in the
-// octave + 0.08333 turns so that 1:1 is red, full saturation, lightness 0.5 + 0.1 per
-// octave from the reference. Lightness is clamped here so hue stays visible on a dark
-// canvas across eight or more octaves; Tonneggs clamp only at 0 and 1. A light canvas
-// uses a darker range, so the top octaves do not fade into the background.
-export type CanvasTheme = 'dark' | 'light';
-export const LIGHTNESS_RANGE: Record<CanvasTheme, [number, number]> = {dark: [0.28, 0.9], light: [0.2, 0.68]};
-
-export function tonneggRgb(
-  octavesFromReference: number,
-  lightnessPerOctave = 0.1,
-  [minLightness, maxLightness]: [number, number] = LIGHTNESS_RANGE.dark,
-): [number, number, number] {
-  const hue = fraction(fraction(octavesFromReference) + 0.08333) * 360;
-  const lightness = Math.max(minLightness, Math.min(maxLightness, 0.5 + lightnessPerOctave * octavesFromReference));
-  const {coords} = new Color('okhsl', [hue, 1, lightness]).to('srgb');
-  return coords.map(c => Math.round(255 * Math.max(0, Math.min(1, c ?? 0)))) as [number, number, number];
+/** The page's settings as visualizer props. `focus` says whether a focus plugin is loaded. */
+export function visualizerConfig(settings: SpiralSettings, focus: boolean): VisualizerConfig {
+  return {
+    mode: settings.display,
+    range: {referenceFrequency: referenceFrequency(settings), octavesBelow: settings.octavesBelow, octaves: settings.octaves},
+    landmarks: landmarkSets(settings),
+    level: {
+      show: focus ? settings.view : 'magnitude',
+      gainDb: settings.gainDb,
+      rangeDb: settings.rangeDb,
+      contrast: settings.contrast,
+      thickness: settings.thickness,
+      aWeighting: settings.aWeighting,
+    },
+    trail: {
+      seconds: settings.trailSeconds,
+      pitchStepCents: settings.pitchStepCents,
+      timeSteps: settings.timeSteps,
+      particleSize: settings.particleSize,
+      particleOpacity: settings.particleOpacity,
+    },
+    mouse3d: {
+      mode: settings.spaceMouseMode,
+      inertia: settings.spaceMouseInertia,
+      moveSpeed: settings.spaceMouseMoveSpeed,
+      rotateSpeed: settings.spaceMouseRotateSpeed,
+      invertX: settings.spaceMouseInvertX,
+      invertY: settings.spaceMouseInvertY,
+      invertZ: settings.spaceMouseInvertZ,
+      invertTilt: settings.spaceMouseInvertTilt,
+      invertRoll: settings.spaceMouseInvertRoll,
+      invertYaw: settings.spaceMouseInvertYaw,
+    },
+    color: tonneggColor(settings.lightnessPerOctave),
+    describe: frequency => describeFrequency(settings, frequency),
+  };
 }
-
-export const css = ([r, g, b]: [number, number, number]) => `rgb(${r},${g},${b})`;
