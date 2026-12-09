@@ -43,6 +43,7 @@ export function ReferencePicker({value, a4, onChange, onA4Change}: Props) {
       <RatePicker
         label="1:1 reference"
         kind="frequency"
+        showPrecision={false}
         value={value}
         min={MIN_REFERENCE_HZ}
         max={MAX_REFERENCE_HZ}

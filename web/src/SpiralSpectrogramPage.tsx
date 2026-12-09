@@ -34,6 +34,9 @@ import {StepperInput} from './components/chakra-ui/stepper-input.tsx';
 import {NativeSelectField, NativeSelectRoot} from './components/chakra-ui/native-select.tsx';
 import {useColorMode} from './components/chakra-ui/color-mode.tsx';
 import {useTitle} from './useTitle.tsx';
+import {IoChevronDown, IoChevronForward} from 'react-icons/io5';
+import {css, tonneggRgb} from './visualizer/color.ts';
+import type {Theme} from './visualizer/frame.ts';
 
 type RangeProps = {
   label: string;
@@ -108,11 +111,64 @@ function Choice<T extends string>({label, value, options, onChange}: ChoiceProps
   );
 }
 
-function Group({title, children}: {title: string; children: ReactNode}) {
+// The settings sections, in order. Each takes the Tonnegg colour of one step of a major scale on
+// 1:1 (step is in twelfths of an octave), so the colours run down the column in the order they
+// run round the spiral. The assignment is this page's own; Tonnegg colours name intervals, not menus.
+const SECTIONS = [
+  {id: 'source', emoji: '🎤', title: 'Source', step: 0},
+  {id: 'reference', emoji: '🎯', title: 'Reference and range', step: 2},
+  {id: 'view', emoji: '👁️', title: 'View', step: 4},
+  {id: 'level', emoji: '🎚️', title: 'Level', step: 5},
+  {id: 'landmarks', emoji: '📍', title: 'Landmarks', step: 7},
+  {id: 'analysis', emoji: '🔬', title: 'Analysis', step: 9},
+  {id: 'mouse3d', emoji: '🕹️', title: '3D mouse', step: 11},
+] as const;
+type SectionId = typeof SECTIONS[number]['id'];
+
+// Heading lightness: lighter than the spiral's middle octave (0.5) on the dark theme and darker on
+// the light one, so that every hue reads as text.
+const SECTION_LIGHTNESS: Record<Theme, number> = {dark: 0.72, light: 0.45};
+const sectionColor = (step: number, theme: Theme) => {
+  const lightness = SECTION_LIGHTNESS[theme];
+  return css(tonneggRgb(step / 12, 0, [lightness, lightness]));
+};
+
+type SectionProps = {
+  id: SectionId;
+  emoji: string;
+  title: string;
+  color: string;
+  open: boolean;
+  onToggle: () => void;
+  children?: ReactNode;
+};
+
+function Section({id, emoji, title, color, open, onToggle, children}: SectionProps) {
   return (
-    <Stack gap={2} borderTopWidth="1px" pt={3}>
-      <Heading as="h2" size="sm">{title}</Heading>
-      {children}
+    <Stack gap={2} borderTopWidth="1px" pt={2}>
+      <Heading as="h2" size="sm" color={color}>
+        <Flex
+          as="button"
+          w="full"
+          alignItems="center"
+          gap={2}
+          py={1}
+          textAlign="left"
+          cursor="pointer"
+          aria-expanded={open}
+          aria-controls={`spiral-section-${id}`}
+          onClick={onToggle}
+        >
+          <span aria-hidden="true">{emoji}</span>
+          <Box flex="1">{title}</Box>
+          {open ? <IoChevronDown aria-hidden="true"/> : <IoChevronForward aria-hidden="true"/>}
+        </Flex>
+      </Heading>
+      {open && (
+        <Stack id={`spiral-section-${id}`} gap={2} pl={3} pb={1} borderLeftWidth="2px" borderLeftColor={color}>
+          {children}
+        </Stack>
+      )}
     </Stack>
   );
 }
@@ -168,6 +224,21 @@ export default function SpiralSpectrogramPage() {
   }, [running, frozen]);
   useEffect(() => CONTROLS_ONLY ? watchStatus(({status: next, error: message}) => onStatus(next, message || undefined)) : undefined, [onStatus]);
   const theme = useColorMode().colorMode === 'light' ? 'light' : 'dark';
+  const openSections = settings.openSections.split(',');
+  const section = (id: SectionId) => {
+    const {emoji, title, step} = SECTIONS.find(candidate => candidate.id === id)!;
+    return {
+      id,
+      emoji,
+      title,
+      color: sectionColor(step, theme),
+      open: openSections.includes(id),
+      onToggle: () => setSettings(current => {
+        const open = current.openSections.split(',').filter(Boolean);
+        return {...current, openSections: (open.includes(id) ? open.filter(other => other !== id) : [...open, id]).join(',')};
+      }),
+    };
+  };
   const config = useMemo(() => visualizerConfig(settings, focusLoaded), [settings, focusLoaded]);
 
   const reference = referenceFrequency(settings);
@@ -183,18 +254,23 @@ export default function SpiralSpectrogramPage() {
   const trailCells = Math.ceil(settings.octaves * BINS_PER_OCTAVE / Math.max(1, Math.round(settings.pitchStepCents * BINS_PER_OCTAVE / 1200))) * settings.timeSteps;
 
   return (
-    <Flex direction={{base: 'column', lg: 'row'}} h={{lg: '100vh'}} minH="100vh">
+    // The app's colour-mode bar (56px tall, with a -40px bottom margin) leaves 16px above every
+    // page, which made a page one window tall scroll. Adjoining negative margins collapse to the
+    // larger one, so the margin here has to cover the bar's whole height to start at the top.
+    // A controls-only page is one window tall at any width, so its settings column scrolls
+    // rather than the page.
+    <Flex direction={{base: 'column', lg: 'row'}} mt={-14} h={CONTROLS_ONLY ? '100vh' : {lg: '100vh'}} minH="100vh">
       {/* A controls-only page is just the settings column; the view is another page, on its own panel. */}
       <Box position="relative" display={CONTROLS_ONLY ? 'none' : undefined} flex="1" minW={0} h={settings.sidebar ? {base: '100vw', lg: 'full'} : '100vh'} maxH="100vh">
         {!settings.sidebar && !CONTROLS_ONLY && (
-          <Button size="xs" variant="surface" position="absolute" top={12} right={3} zIndex={1} title="Show settings ( ] )" onClick={() => set('sidebar', true)}>
+          <Button size="xs" variant="surface" position="absolute" top={16} right={3} zIndex={1} title="Show settings ( ] )" onClick={() => set('sidebar', true)}>
             Settings ]
           </Button>
         )}
         {!CONTROLS_ONLY && <SpiralVisualizer sources={sources} frozen={frozen} theme={theme} {...config}/>}
       </Box>
 
-      <Stack id="spiral-settings" display={settings.sidebar || CONTROLS_ONLY ? 'flex' : 'none'} w={CONTROLS_ONLY ? 'full' : {base: 'full', lg: '23rem'}} flexShrink={0} p={3} pt={12} gap={3} overflowY="auto" textAlign="left">
+      <Stack id="spiral-settings" display={settings.sidebar || CONTROLS_ONLY ? 'flex' : 'none'} w={CONTROLS_ONLY ? 'full' : {base: 'full', lg: '23rem'}} flexShrink={CONTROLS_ONLY ? 1 : 0} minH={0} p={3} pt={16} gap={3} overflowY="auto" textAlign="left">
         <Box>
           <Flex alignItems="center" justifyContent="space-between" gap={2}>
             <Heading as="h1" size="md">Spiral spectrogram</Heading>
@@ -208,7 +284,7 @@ export default function SpiralSpectrogramPage() {
           </Text>
         </Box>
 
-        <Stack gap={2}>
+        <Section {...section('source')}>
           <Choice
             label="Input"
             value={source}
@@ -261,9 +337,27 @@ export default function SpiralSpectrogramPage() {
               <Range label="MIDI bend range" display={`±${settings.midiBendRange} semitones`} min={0} max={24} step={1} value={settings.midiBendRange} onChange={value => set('midiBendRange', value)}/>
             </>
           )}
-        </Stack>
+        </Section>
 
-        <Group title="Display">
+        <Section {...section('reference')}>
+          <ReferencePicker
+            value={reference}
+            a4={settings.a4}
+            onChange={value => set('referenceHz', value)}
+            onA4Change={setA4}
+          />
+          <Range label="A4" display={`${settings.a4.toFixed(1)} Hz`} min={MIN_A4} max={MAX_A4} step={0.1} value={settings.a4} onChange={setA4}/>
+          <Text fontSize="xs" color="fg.muted">
+            1:1 is {hz(reference)}: 12-TET note {pitchLabel(referencePitchClass(settings), tonicMode)}{referenceCents ? ` ${referenceCents > 0 ? '+' : '−'}${Math.abs(referenceCents)}¢` : ''} with A4 at {settings.a4.toFixed(1)} Hz. Moving A4 moves 1:1 with it.
+          </Text>
+          <Range label="Octaves below 1:1" display={`from ${hz(low)}`} min={1} max={4} step={1} value={settings.octavesBelow} onChange={value => set('octavesBelow', value)}/>
+          <Range label="Octaves shown" display={`to ${hz(low * 2 ** settings.octaves)}`} min={3} max={9} step={1} value={settings.octaves} onChange={value => set('octaves', value)}/>
+          <Switch size="sm" checked={settings.counterclockwise} onCheckedChange={event => set('counterclockwise', event.checked)}>
+            Pitch rises counterclockwise
+          </Switch>
+        </Section>
+
+        <Section {...section('view')}>
           <Choice<SpiralDisplay>
             label="View"
             value={settings.display}
@@ -275,11 +369,31 @@ export default function SpiralSpectrogramPage() {
             ]}
           />
           {settings.display !== 'flat' && (
+            <Button size="xs" variant="outline" alignSelf="flex-start" onClick={requestViewReset}>
+              Reset view
+            </Button>
+          )}
+          {/* The camera is the web 3D view's; a controls-only panel drives views that set their own. */}
+          {settings.display !== 'flat' && !CONTROLS_ONLY && (
+            <Range label="Field of view" display={`${settings.cameraFov.toFixed(0)}°`} min={10} max={120} step={1} value={settings.cameraFov} onChange={value => set('cameraFov', value)}/>
+          )}
+          <Range label="Line thickness" display={`${settings.thickness.toFixed(2)}×`} min={0.3} max={3} step={0.01} value={settings.thickness} onChange={value => set('thickness', value)}/>
+          <Range label="Lightness per octave" display={settings.lightnessPerOctave.toFixed(3)} min={0} max={0.15} step={0.001} value={settings.lightnessPerOctave} onChange={value => set('lightnessPerOctave', value)}/>
+          {settings.display !== 'flat' && (
             <>
+              <Heading as="h3" size="xs">Trail</Heading>
               <Range label="Trail length" display={`${settings.trailSeconds.toFixed(1)} s`} min={2} max={30} step={0.1} value={settings.trailSeconds} onChange={value => set('trailSeconds', value)}/>
+              <Range
+                label="Time to depth"
+                display={`${settings.trailDepthPerSecond.toFixed(2)} radii/s (${(settings.trailDepthPerSecond * settings.trailSeconds).toFixed(1)} in all)`}
+                min={0.02} max={2} step={0.01}
+                value={settings.trailDepthPerSecond}
+                onChange={value => set('trailDepthPerSecond', value)}
+              />
               <Switch size="sm" checked={settings.trailTowardViewer} onCheckedChange={event => set('trailTowardViewer', event.checked)}>
                 Trail comes toward you
               </Switch>
+              <Heading as="h3" size="xs">Trail detail</Heading>
               <Range label="Pitch step" display={`${settings.pitchStepCents}¢`} min={2} max={24} step={2} value={settings.pitchStepCents} onChange={value => set('pitchStepCents', value)}/>
               <Range
                 label="Time steps"
@@ -290,150 +404,33 @@ export default function SpiralSpectrogramPage() {
                 value={settings.timeSteps}
                 onChange={value => set('timeSteps', value)}
               />
-              {settings.display === 'particles' && (
-                <>
-                  <Range label="Particle size" display={`${settings.particleSize.toFixed(2)}×`} min={0.2} max={4} step={0.01} value={settings.particleSize} onChange={value => set('particleSize', value)}/>
-                  <Range label="Particle opacity" display={settings.particleOpacity.toFixed(3)} min={0.01} max={1} step={0.005} value={settings.particleOpacity} onChange={value => set('particleOpacity', value)}/>
-                </>
-              )}
               <Text fontSize="xs" color="fg.muted">
                 {settings.display === 'particles'
                   ? `Up to ${count(trailCells)} particles, blended as light on the dark theme and as pigment on the light one.`
                   : `About ${count(trailCells * 4)} triangles.`}
                 {' '}Smaller pitch steps and more time steps are finer but cost more to draw; changing either clears the trail.
               </Text>
-              <HStack>
-                {spaceMouseCanConnect && !spaceMouse && (
-                  <Button size="xs" variant="outline" onClick={async () => setSpaceMouseError(await connectSpaceMouse())}>
-                    Connect 3D mouse
-                  </Button>
-                )}
-                <Text fontSize="xs" color="fg.muted">
-                  {spaceMouse ? `3D mouse: ${spaceMouse}` : 'A SpaceNavigator can move the spiral or the camera.'}
-                </Text>
-                <Button size="xs" variant="outline" ml="auto" onClick={requestViewReset}>
-                  Reset view
-                </Button>
-              </HStack>
-              {spaceMouseError && <Text fontSize="xs" color="red.500" role="alert">{spaceMouseError}</Text>}
-              {spaceMouse && (
+              {settings.display === 'particles' && (
                 <>
-                  <Choice<SpaceMouseMode>
-                    label="3D mouse moves"
-                    value={settings.spaceMouseMode}
-                    onChange={value => set('spaceMouseMode', value)}
-                    options={[{value: 'spiral', label: 'The spiral'}, {value: 'camera', label: 'The camera'}]}
-                  />
-                  <Range label="Inertia" display={settings.spaceMouseInertia ? `${settings.spaceMouseInertia.toFixed(2)} s` : 'off'} min={0} max={3} step={0.01} value={settings.spaceMouseInertia} onChange={value => set('spaceMouseInertia', value)}/>
-                  <Heading as="h3" size="xs">Move</Heading>
-                  <Range label="Speed" display={`${settings.spaceMouseMoveSpeed.toFixed(2)}×`} min={0.05} max={4} step={0.01} value={settings.spaceMouseMoveSpeed} onChange={value => set('spaceMouseMoveSpeed', value)}/>
-                  <Flex gap={3} wrap="wrap" alignItems="center" fontSize="sm">
-                    <Text>Invert</Text>
-                    <Switch size="sm" title="Left and right" checked={settings.spaceMouseInvertX} onCheckedChange={event => set('spaceMouseInvertX', event.checked)}>
-                      X
-                    </Switch>
-                    <Switch size="sm" title="Up and down" checked={settings.spaceMouseInvertY} onCheckedChange={event => set('spaceMouseInvertY', event.checked)}>
-                      Y
-                    </Switch>
-                    <Switch size="sm" title="In and out" checked={settings.spaceMouseInvertZ} onCheckedChange={event => set('spaceMouseInvertZ', event.checked)}>
-                      Z
-                    </Switch>
-                  </Flex>
-                  <Heading as="h3" size="xs">Rotate</Heading>
-                  <Range label="Speed" display={`${settings.spaceMouseRotateSpeed.toFixed(2)}×`} min={0.05} max={4} step={0.01} value={settings.spaceMouseRotateSpeed} onChange={value => set('spaceMouseRotateSpeed', value)}/>
-                  <Flex gap={3} wrap="wrap" alignItems="center" fontSize="sm">
-                    <Text>Invert</Text>
-                    <Switch size="sm" checked={settings.spaceMouseInvertTilt} onCheckedChange={event => set('spaceMouseInvertTilt', event.checked)}>
-                      Tilt
-                    </Switch>
-                    <Switch size="sm" checked={settings.spaceMouseInvertRoll} onCheckedChange={event => set('spaceMouseInvertRoll', event.checked)}>
-                      Roll
-                    </Switch>
-                    <Switch size="sm" checked={settings.spaceMouseInvertYaw} onCheckedChange={event => set('spaceMouseInvertYaw', event.checked)}>
-                      Yaw
-                    </Switch>
-                  </Flex>
+                  <Heading as="h3" size="xs">Particles</Heading>
+                  <Range label="Particle size" display={`${settings.particleSize.toFixed(2)}×`} min={0.2} max={4} step={0.01} value={settings.particleSize} onChange={value => set('particleSize', value)}/>
+                  <Range label="Particle opacity" display={settings.particleOpacity.toFixed(3)} min={0.01} max={1} step={0.005} value={settings.particleOpacity} onChange={value => set('particleOpacity', value)}/>
                 </>
               )}
             </>
           )}
-        </Group>
+        </Section>
 
-        <Group title="Focus">
-          {!focusPluginAvailable && (
-            <Text fontSize="xs" color="fg.muted">
-              This build does not include the focus plugin, so the spiral shows the plain spectrum.
-            </Text>
-          )}
-          {focusPluginAvailable && (<>
-          <HStack>
-            <Button size="xs" variant={settings.toleranceHz === TUNER_TOLERANCE_HZ ? 'solid' : 'outline'} onClick={() => set('toleranceHz', TUNER_TOLERANCE_HZ)}>
-              Tuner
-            </Button>
-            <Button size="xs" variant={settings.toleranceHz === MUSIC_TOLERANCE_HZ ? 'solid' : 'outline'} onClick={() => set('toleranceHz', MUSIC_TOLERANCE_HZ)}>
-              Music
-            </Button>
-          </HStack>
-          <Range
-            label="Tolerance"
-            display={`±${settings.toleranceHz.toFixed(2)} Hz`}
-            min={-2}
-            max={4.3}
-            step={0.005}
-            value={Math.log2(settings.toleranceHz)}
-            onChange={value => set('toleranceHz', Number((2 ** value).toPrecision(4)))}
-          />
-          <Text fontSize="xs" color="fg.muted">
-            A partial shows only while its frequency holds steady within this tolerance. Narrow it to tune; widen it for vibrato and moving lines.
-          </Text>
-          <Choice<SpiralView>
-            label="Show"
-            value={settings.view}
-            onChange={value => set('view', value)}
-            options={[
-              {value: 'focused', label: 'Focused partials'},
-              {value: 'both', label: 'Focused, rest in grey'},
-              {value: 'magnitude', label: 'Plain spectrum'},
-            ]}
-          />
-          </>)}
-        </Group>
-
-        <Group title="Level">
+        <Section {...section('level')}>
           <Range label="Sensitivity" display={`${settings.gainDb > 0 ? '+' : ''}${settings.gainDb.toFixed(1)} dB`} min={-20} max={70} step={0.1} value={settings.gainDb} onChange={value => set('gainDb', value)}/>
           <Range label="Dynamic range" display={`${settings.rangeDb.toFixed(1)} dB`} min={20} max={100} step={0.1} value={settings.rangeDb} onChange={value => set('rangeDb', value)}/>
           <Range label="Contrast" display={settings.contrast.toFixed(2)} min={0.5} max={4} step={0.01} value={settings.contrast} onChange={value => set('contrast', value)}/>
-          <Range label="Line thickness" display={`${settings.thickness.toFixed(2)}×`} min={0.3} max={3} step={0.01} value={settings.thickness} onChange={value => set('thickness', value)}/>
           <Switch size="sm" checked={settings.aWeighting} onCheckedChange={event => set('aWeighting', event.checked)}>
             A-weighting (quieter lows, as heard)
           </Switch>
-        </Group>
+        </Section>
 
-        <Group title="Reference and range">
-          <ReferencePicker
-            value={reference}
-            a4={settings.a4}
-            onChange={value => set('referenceHz', value)}
-            onA4Change={setA4}
-          />
-          <Range label="A4" display={`${settings.a4.toFixed(1)} Hz`} min={MIN_A4} max={MAX_A4} step={0.1} value={settings.a4} onChange={setA4}/>
-          <Range label="Octaves below 1:1" display={`from ${hz(low)}`} min={1} max={4} step={1} value={settings.octavesBelow} onChange={value => set('octavesBelow', value)}/>
-          <Range label="Octaves shown" display={`to ${hz(low * 2 ** settings.octaves)}`} min={3} max={9} step={1} value={settings.octaves} onChange={value => set('octaves', value)}/>
-          <Switch size="sm" checked={settings.counterclockwise} onCheckedChange={event => set('counterclockwise', event.checked)}>
-            Pitch rises counterclockwise
-          </Switch>
-          <Choice
-            label="Window"
-            value={String(settings.fftSize)}
-            onChange={value => set('fftSize', Number(value))}
-            options={[2048, 4096, 8192, 16384].map(size => ({value: String(size), label: `${size} samples (~${Math.round(size / 48)} ms)`}))}
-          />
-          <Text fontSize="xs" color="fg.muted">
-            1:1 is {hz(reference)}: 12-TET note {pitchLabel(referencePitchClass(settings), tonicMode)}{referenceCents ? ` ${referenceCents > 0 ? '+' : '−'}${Math.abs(referenceCents)}¢` : ''} with A4 at {settings.a4.toFixed(1)} Hz. Moving A4 moves 1:1 with it. A longer window separates close low partials but responds more slowly.
-          </Text>
-        </Group>
-
-        <Group title="Landmarks">
+        <Section {...section('landmarks')}>
           <Switch size="sm" checked={settings.show12} onCheckedChange={event => set('show12', event.checked)}>
             12-TET
           </Switch>
@@ -483,10 +480,126 @@ export default function SpiralSpectrogramPage() {
           <Text fontSize="xs" color="fg.muted">
             Harmonics 1 to {settings.harmonicLimit} of {hz(reference)}. A harmonic and its octaves share a spoke (×3, ×6, ×12), so {harmonicSpokes} {harmonicSpokes === 1 ? 'spoke is' : 'spokes are'} shown, named by the odd harmonic.
           </Text>
-          <Range label="Lightness per octave" display={settings.lightnessPerOctave.toFixed(3)} min={0} max={0.15} step={0.001} value={settings.lightnessPerOctave} onChange={value => set('lightnessPerOctave', value)}/>
-        </Group>
+          <Switch size="sm" checked={settings.harmonicsFollow} onCheckedChange={event => setSettings(current => ({...current, harmonicsFollow: event.checked, showHarmonics: event.checked || current.showHarmonics}))}>
+            Harmonics follow the fundamental
+          </Switch>
+          <Text fontSize="xs" color="fg.muted">
+            The spokes turn to the harmonic series of the note that is sounding, instead of staying on 1:1. The note is guessed from the strongest stack of harmonics on the spiral.
+          </Text>
+        </Section>
 
-        <Button size="xs" variant="ghost" alignSelf="flex-start" onClick={() => setSettings(defaultSettings)}>
+        <Section {...section('analysis')}>
+          <Choice
+            label="Window"
+            value={String(settings.fftSize)}
+            onChange={value => set('fftSize', Number(value))}
+            options={[2048, 4096, 8192, 16384].map(size => ({value: String(size), label: `${size} samples (~${Math.round(size / 48)} ms)`}))}
+          />
+          <Text fontSize="xs" color="fg.muted">
+            A longer window separates close low partials but responds more slowly.
+          </Text>
+          <Heading as="h3" size="xs">Focus</Heading>
+          {!focusPluginAvailable && (
+            <Text fontSize="xs" color="fg.muted">
+              This build does not include the focus plugin, so the spiral shows the plain spectrum.
+            </Text>
+          )}
+          {focusPluginAvailable && (
+            <>
+              <HStack>
+                <Button size="xs" variant={settings.toleranceHz === TUNER_TOLERANCE_HZ ? 'solid' : 'outline'} onClick={() => set('toleranceHz', TUNER_TOLERANCE_HZ)}>
+                  Tuner
+                </Button>
+                <Button size="xs" variant={settings.toleranceHz === MUSIC_TOLERANCE_HZ ? 'solid' : 'outline'} onClick={() => set('toleranceHz', MUSIC_TOLERANCE_HZ)}>
+                  Music
+                </Button>
+              </HStack>
+              <Range
+                label="Tolerance"
+                display={`±${settings.toleranceHz.toFixed(2)} Hz`}
+                min={-2}
+                max={4.3}
+                step={0.005}
+                value={Math.log2(settings.toleranceHz)}
+                onChange={value => set('toleranceHz', Number((2 ** value).toPrecision(4)))}
+              />
+              <Text fontSize="xs" color="fg.muted">
+                A partial shows only while its frequency holds steady within this tolerance. Narrow it to tune; widen it for vibrato and moving lines.
+              </Text>
+              <Choice<SpiralView>
+                label="Show"
+                value={settings.view}
+                onChange={value => set('view', value)}
+                options={[
+                  {value: 'focused', label: 'Focused partials'},
+                  {value: 'both', label: 'Focused, rest in grey'},
+                  {value: 'magnitude', label: 'Plain spectrum'},
+                ]}
+              />
+            </>
+          )}
+        </Section>
+
+        {/* The 3D mouse moves the web 3D views, which a controls-only panel does not show. */}
+        {!CONTROLS_ONLY && (
+          <Section {...section('mouse3d')}>
+            {settings.display === 'flat' && (
+              <Text fontSize="xs" color="fg.muted">The 3D mouse moves the 3D views. Choose one under View.</Text>
+            )}
+            <HStack flexWrap="wrap">
+              {spaceMouseCanConnect && !spaceMouse && (
+                <Button size="xs" variant="outline" onClick={async () => setSpaceMouseError(await connectSpaceMouse())}>
+                  Connect 3D mouse
+                </Button>
+              )}
+              <Text fontSize="xs" color="fg.muted" flex="1" minW="8rem">
+                {spaceMouse ? `3D mouse: ${spaceMouse}` : 'A SpaceNavigator can move the spiral or the camera.'}
+              </Text>
+            </HStack>
+            {spaceMouseError && <Text fontSize="xs" color="red.500" role="alert">{spaceMouseError}</Text>}
+            {spaceMouse && (
+              <>
+                <Choice<SpaceMouseMode>
+                  label="3D mouse moves"
+                  value={settings.spaceMouseMode}
+                  onChange={value => set('spaceMouseMode', value)}
+                  options={[{value: 'spiral', label: 'The spiral'}, {value: 'camera', label: 'The camera'}]}
+                />
+                <Range label="Inertia" display={settings.spaceMouseInertia ? `${settings.spaceMouseInertia.toFixed(2)} s` : 'off'} min={0} max={3} step={0.01} value={settings.spaceMouseInertia} onChange={value => set('spaceMouseInertia', value)}/>
+                <Heading as="h3" size="xs">Move</Heading>
+                <Range label="Speed" display={`${settings.spaceMouseMoveSpeed.toFixed(2)}×`} min={0.05} max={4} step={0.01} value={settings.spaceMouseMoveSpeed} onChange={value => set('spaceMouseMoveSpeed', value)}/>
+                <Flex gap={3} wrap="wrap" alignItems="center" fontSize="sm">
+                  <Text>Invert</Text>
+                  <Switch size="sm" title="Left and right" checked={settings.spaceMouseInvertX} onCheckedChange={event => set('spaceMouseInvertX', event.checked)}>
+                    X
+                  </Switch>
+                  <Switch size="sm" title="Up and down" checked={settings.spaceMouseInvertY} onCheckedChange={event => set('spaceMouseInvertY', event.checked)}>
+                    Y
+                  </Switch>
+                  <Switch size="sm" title="In and out" checked={settings.spaceMouseInvertZ} onCheckedChange={event => set('spaceMouseInvertZ', event.checked)}>
+                    Z
+                  </Switch>
+                </Flex>
+                <Heading as="h3" size="xs">Rotate</Heading>
+                <Range label="Speed" display={`${settings.spaceMouseRotateSpeed.toFixed(2)}×`} min={0.05} max={4} step={0.01} value={settings.spaceMouseRotateSpeed} onChange={value => set('spaceMouseRotateSpeed', value)}/>
+                <Flex gap={3} wrap="wrap" alignItems="center" fontSize="sm">
+                  <Text>Invert</Text>
+                  <Switch size="sm" checked={settings.spaceMouseInvertTilt} onCheckedChange={event => set('spaceMouseInvertTilt', event.checked)}>
+                    Tilt
+                  </Switch>
+                  <Switch size="sm" checked={settings.spaceMouseInvertRoll} onCheckedChange={event => set('spaceMouseInvertRoll', event.checked)}>
+                    Roll
+                  </Switch>
+                  <Switch size="sm" checked={settings.spaceMouseInvertYaw} onCheckedChange={event => set('spaceMouseInvertYaw', event.checked)}>
+                    Yaw
+                  </Switch>
+                </Flex>
+              </>
+            )}
+          </Section>
+        )}
+
+        <Button size="xs" variant="ghost" alignSelf="flex-start" onClick={() => setSettings(current => ({...defaultSettings, openSections: current.openSections}))}>
           Reset settings
         </Button>
 
