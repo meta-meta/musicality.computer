@@ -27,6 +27,8 @@ export type SpiralSettings = {
   display: SpiralDisplay;
   /** Seconds of history the 3D trail holds. */
   trailSeconds: number;
+  /** How far along z one second of the 3D trail reaches, in units of the spiral's outer radius. */
+  trailDepthPerSecond: number;
   /** Pitch width of one 3D trail column, in cents. Each column keeps its strongest analysis bin. */
   pitchStepCents: number;
   /** Time steps the 3D trail keeps along z. */
@@ -35,6 +37,8 @@ export type SpiralSettings = {
   particleSize: number;
   particleOpacity: number;
   trailTowardViewer: boolean;
+  /** Vertical field of view of the web 3D views' camera, in degrees. */
+  cameraFov: number;
   /** Whether a 3D mouse (SpaceNavigator) moves the spiral, as if held in the hand, or the camera. */
   spaceMouseMode: SpaceMouseMode;
   spaceMouseMoveSpeed: number;
@@ -58,6 +62,8 @@ export type SpiralSettings = {
   midiBendRange: number;
   /** Whether the settings sidebar is open. */
   sidebar: boolean;
+  /** Ids of the settings sections that are open, separated by commas. */
+  openSections: string;
   gainDb: number;
   rangeDb: number;
   contrast: number;
@@ -71,6 +77,11 @@ export type SpiralSettings = {
   showHarmonics: boolean;
   /** The highest harmonic of the reference that gets a landmark. */
   harmonicLimit: number;
+  /**
+   * Draw the harmonic landmarks from the fundamental of what is sounding instead of from 1:1, so they
+   * turn with the note. Read by this page's views and by MusicalityVR's native spiral.
+   */
+  harmonicsFollow: boolean;
   /** OKHSL lightness added per octave above the reference. Tonneggs use 0.1. */
   lightnessPerOctave: number;
 };
@@ -98,11 +109,13 @@ export const defaultSettings: SpiralSettings = {
   view: 'focused',
   display: 'flat',
   trailSeconds: 6,
+  trailDepthPerSecond: 0.4,
   pitchStepCents: 6,
   timeSteps: 180,
   particleSize: 1,
   particleOpacity: 0.35,
   trailTowardViewer: false,
+  cameraFov: 45,
   spaceMouseMoveSpeed: 1,
   spaceMouseRotateSpeed: 1,
   spaceMouseMode: 'spiral',
@@ -119,6 +132,7 @@ export const defaultSettings: SpiralSettings = {
   midi: false,
   midiBendRange: 2,
   sidebar: true,
+  openSections: 'source,reference,view,level',
   gainDb: 20,
   rangeDb: 60,
   contrast: 1,
@@ -130,6 +144,7 @@ export const defaultSettings: SpiralSettings = {
   jiText: JI_PRESETS[0].ratios,
   showHarmonics: false,
   harmonicLimit: 16,
+  harmonicsFollow: false,
   lightnessPerOctave: 0.1,
 };
 
@@ -224,6 +239,7 @@ export function landmarkSets(settings: SpiralSettings): LandmarkSet[] {
     const ring = sets.length;
     sets.push({
       landmarks: harmonicLandmarks(harmonicLimit(settings)),
+      follows: settings.harmonicsFollow,
       opacity: 0.6,
       labelOffset: [20, 40, 48][ring],
       fontSize: ring === 2 ? 10 : 11,
@@ -285,12 +301,14 @@ export function visualizerConfig(settings: SpiralSettings, focus: boolean): Visu
     },
     trail: {
       seconds: settings.trailSeconds,
+      depth: settings.trailDepthPerSecond * settings.trailSeconds,
       pitchStepCents: settings.pitchStepCents,
       timeSteps: settings.timeSteps,
       particleSize: settings.particleSize,
       particleOpacity: settings.particleOpacity,
       towardViewer: settings.trailTowardViewer,
     },
+    fov: Math.min(120, Math.max(10, settings.cameraFov)),
     mouse3d: {
       mode: settings.spaceMouseMode,
       inertia: settings.spaceMouseInertia,

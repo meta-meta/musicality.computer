@@ -19,6 +19,8 @@ interface Props {
   rateContext?: ReactNode
   valueDescription?: string
   landmarkRootHz?: number
+  /** Show the snapping step (such as "100 cents · 2^0") under the dial. On by default. */
+  showPrecision?: boolean
   onChange: (frequency: number, historyGroup?: string) => void
 }
 
@@ -28,7 +30,7 @@ const point = (phase: number, radius = RADIUS) => ({ x: CENTER + Math.sin(phase 
 interface PointerPreview { x: number; y: number; centerX: number; centerY: number; trackRadius: number }
 
 // The sounding rate, clock orientation, and snapping grid are independent quantities.
-export default function RatePicker({ value, min, max, label, kind, settings: configuredSettings, onSettingsChange, unit, onUnitChange, disabled = false, rateContext, valueDescription, landmarkRootHz, onChange }: Props) {
+export default function RatePicker({ value, min, max, label, kind, settings: configuredSettings, onSettingsChange, unit, onUnitChange, disabled = false, rateContext, valueDescription, landmarkRootHz, showPrecision = true, onChange }: Props) {
   const settings = landmarkRootHz === undefined ? configuredSettings : { ...configuredSettings, tuningRoot: 'custom' as const, customTuningHz: landmarkRootHz }
   const id = useId()
   const valueRef = useRef(value)
@@ -215,7 +217,7 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
         <div className="rate-unit-switch" role="group" aria-label={`${label} units`}>{(['BPM', 'Hz'] as const).map(option => <button key={option} disabled={disabled} aria-pressed={unit === option} onClick={() => { onUnitChange(option); setError('') }}>{option}</button>)}</div>
       </div>
     </div>
-    <div className="rate-precision-status" role="status">{precisionText}</div>
+    {showPrecision && <div className="rate-precision-status" role="status">{precisionText}</div>}
     <div className="frequency-octaves"><button disabled={disabled || value / 2 < min} aria-label={`Halve ${label.toLowerCase()}`} onClick={() => emit(shiftFrequency(value, -1200, min, max))}>÷ 2</button><span>1 turn = double rate</span><button disabled={disabled || value * 2 > max} aria-label={`Double ${label.toLowerCase()}`} onClick={() => emit(shiftFrequency(value, 1200, min, max))}>× 2</button></div>
     {rateContext}
     <p id={`${id}-help`} className="frequency-help">On track: snap to landmarks.<br/>Hold and pull outward for finer steps.<br/>Arrows: step · Shift: finer · Page: ×2/÷2.<br/>Click the value for unsnapped {unit} entry.</p>

@@ -74,6 +74,11 @@ export type LandmarkSet = {
   labelOffset: number;
   tick: number;
   fontSize: number;
+  /**
+   * Turn with the fundamental of what is sounding instead of staying on the reference, so a set of
+   * harmonics lines up with the partials of the note being played. See followFundamental in display.ts.
+   */
+  follows?: boolean;
 };
 
 export type FrequencyRange = {
@@ -96,6 +101,8 @@ export type LevelConfig = {
 
 export type TrailConfig = {
   seconds: number;
+  /** Length of the whole trail along z, in units of the spiral's outer radius. Defaults to 2.4. */
+  depth?: number;
   /** Width of one trail column, in cents. */
   pitchStepCents: number;
   timeSteps: number;
@@ -133,6 +140,12 @@ export type VisualizerConfig = {
   landmarks: LandmarkSet[];
   level: LevelConfig;
   trail: TrailConfig;
+  /**
+   * Vertical field of view of the 3D views' camera, in degrees. Defaults to 45. The camera dollies with
+   * it, so the spiral keeps its size and only the perspective changes. A stereo view sets its own
+   * projection and ignores this.
+   */
+  fov?: number;
   mouse3d: Mouse3dConfig;
   color: ColorFunction;
   /** Text for the readout, given the frequency of the strongest focused tone. Defaults to the frequency in Hz. */

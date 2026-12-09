@@ -1,5 +1,5 @@
 import {useEffect, useRef} from 'react';
-import {computeThickness, describeHz, drawGuides, emptyFrames, guidesKey, HALF_RING, INNER, MARGIN, minFrequency, PALETTE, readFrames, weightsDb} from './display.ts';
+import {computeThickness, describeHz, drawGuides, emptyFrames, followFundamental, followTurn, guidesKey, HALF_RING, INNER, MARGIN, minFrequency, newFollower, PALETTE, readFrames, weightsDb} from './display.ts';
 import type {Frames} from './display.ts';
 import {css} from './color.ts';
 import type {ColorFunction, SpiralVisualizerProps} from './frame.ts';
@@ -38,6 +38,7 @@ export function SpiralFlat(props: SpiralVisualizerProps) {
     const context = element.getContext('2d')!;
     const guides = document.createElement('canvas');
     const scratch = emptyFrames();
+    const follower = newFollower();
     let drawnGuides = '';
     let geometry: Geometry | undefined;
     let size = 0;
@@ -90,9 +91,11 @@ export function SpiralFlat(props: SpiralVisualizerProps) {
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
       const p = live.current;
-      const key = `${guidesKey(p.range, p.landmarks, p.theme, p.counterclockwise)}|${size}`;
+      // Following sets are drawn where the last frame's sound put them.
+      const follow = followTurn(follower, p.landmarks);
+      const key = `${guidesKey(p.range, p.landmarks, p.theme, p.counterclockwise, follow)}|${size}`;
       if (key !== drawnGuides) {
-        drawGuides(guides.getContext('2d')!, size, scale(), p.range, p.landmarks, p.theme, false, p.counterclockwise);
+        drawGuides(guides.getContext('2d')!, size, scale(), p.range, p.landmarks, p.theme, false, p.counterclockwise, follow);
         drawnGuides = key;
       }
       context.setTransform(1, 0, 0, 1, 0, 0);
@@ -114,6 +117,7 @@ export function SpiralFlat(props: SpiralVisualizerProps) {
       const {alphaFloor, grey: greyLevel} = PALETTE[p.theme];
 
       const peak = computeThickness(frames, p.level, weightDb, thickness, focus);
+      if (!p.frozen && p.landmarks.some(set => set.follows)) followFundamental(follower, thickness, frames, p.range, now);
 
       for (let k = 0; k < count - 1; k++) {
         const t0 = thickness[k];

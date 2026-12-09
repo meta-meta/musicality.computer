@@ -3,7 +3,7 @@ import type {MutableRefObject, RefObject} from 'react';
 import {Canvas, useFrame, useThree} from '@react-three/fiber';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
-import {computeThickness, describeHz, drawGuides, emptyFrames, guidesKey, HALF_RING, INNER, MARGIN, minFrequency, PALETTE, readFrames, weightsDb} from './display.ts';
+import {computeThickness, describeHz, drawGuides, emptyFrames, followFundamental, followTurn, guidesKey, HALF_RING, INNER, MARGIN, minFrequency, newFollower, PALETTE, readFrames, weightsDb} from './display.ts';
 import type {Frames} from './display.ts';
 import type {ColorFunction, SpiralVisualizerProps} from './frame.ts';
 import {consumeViewReset, readSpaceMouse, resumeSpaceMouse} from './spaceMouse.ts';
@@ -13,12 +13,13 @@ import {StereoView} from './stereo.tsx';
 // its angle, radius, thickness, and color, so a held note draws a straight fin and a
 // glide or vibrato draws a curve. The trail is drawn as solid ribbons or as particles.
 
-const DEPTH = 2.4; // trail length in units of the spiral's outer radius
+const DEPTH = 2.4; // default trail length in units of the spiral's outer radius
 const GUIDE_PIXELS = 1024;
 const GUIDE_SCALE = 1.6; // guide texture pixels per CSS pixel, so labels match the flat view
 const CAMERA: [number, number, number] = [1.7, 1.0, 3.3];
 const TARGET: [number, number, number] = [0.1, -0.05, -0.6];
-const FOV = 45;
+const FOV = 45; // default vertical field of view, in degrees
+const FAR = 40;
 
 // Both shaders read each vertex's (column, age) from `position.xy` and look its level up
 // in the scrolling history texture, so the geometry never changes after it is built.
@@ -334,6 +335,22 @@ function Controls({live, spiral}: {live: MutableRefObject<Live>; spiral: RefObje
       object.quaternion.identity();
       camera.position.set(...CAMERA);
       orbit.target.set(...TARGET);
+      // The starting position is for the default angle; the block below dollies it to the current one.
+      if (camera instanceof THREE.PerspectiveCamera) camera.fov = FOV;
+    }
+    // Field of view. The camera dollies with the angle, so the spiral keeps its size on screen and
+    // only the perspective changes: a narrow angle from far away is flat, a wide one up close is deep.
+    // (A stereo view has no Controls and aims its own cameras.)
+    const fov = live.current.fov ?? FOV;
+    if (camera instanceof THREE.PerspectiveCamera && camera.fov !== fov) {
+      const halfTan = (degrees: number) => Math.tan(degrees * Math.PI / 360);
+      camera.position.sub(orbit.target).multiplyScalar(halfTan(camera.fov) / halfTan(fov)).add(orbit.target);
+      const reach = halfTan(FOV) / halfTan(fov);
+      orbit.minDistance = MIN_DISTANCE * reach;
+      orbit.maxDistance = MAX_DISTANCE * reach;
+      camera.far = FAR * Math.max(1, reach);
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
     }
     const {input, axes, move, turn, rotation} = mouse;
     if (consumed) axes.fill(0);
@@ -393,6 +410,7 @@ function Scene({live, readout}: {live: MutableRefObject<Live>; readout: RefObjec
   const trail = useRef<Trail>();
   const lastReadout = useRef(0);
   const scratch = useMemo(emptyFrames, []);
+  const follower = useMemo(newFollower, []);
 
   const guides = useMemo(() => {
     const canvas = document.createElement('canvas');
@@ -426,9 +444,11 @@ function Scene({live, readout}: {live: MutableRefObject<Live>; readout: RefObjec
       background.current = palette.background;
     }
 
-    const key = guidesKey(p.range, p.landmarks, theme, p.counterclockwise);
+    // Following sets are drawn where the last frame's sound put them.
+    const follow = followTurn(follower, p.landmarks);
+    const key = guidesKey(p.range, p.landmarks, theme, p.counterclockwise, follow);
     if (key !== guides.key) {
-      drawGuides(guides.canvas.getContext('2d')!, GUIDE_PIXELS, GUIDE_SCALE, p.range, p.landmarks, theme, true, p.counterclockwise);
+      drawGuides(guides.canvas.getContext('2d')!, GUIDE_PIXELS, GUIDE_SCALE, p.range, p.landmarks, theme, true, p.counterclockwise, follow);
       guides.texture.needsUpdate = true;
       guides.key = key;
     }
@@ -481,6 +501,7 @@ function Scene({live, readout}: {live: MutableRefObject<Live>; readout: RefObjec
       }
       // The head row is rewritten every frame, so the front face stays live.
       const peak = computeThickness(frames, p.level, t.weights, thickness, focus);
+      if (p.landmarks.some(set => set.follows)) followFundamental(follower, thickness, frames, p.range, performance.now());
       const both = p.level.show === 'both';
       const head = t.head * cols * 2;
       for (let c = 0; c < cols; c++) {
@@ -518,7 +539,8 @@ function Scene({live, readout}: {live: MutableRefObject<Live>; readout: RefObjec
     uniforms.uFraction.value = Math.min(1, t.sinceStep / (p.trail.seconds / rows));
     uniforms.uOctaves.value = p.range.octaves;
     uniforms.uTurn.value = p.counterclockwise ? -1 : 1;
-    uniforms.uDepth.value = p.trail.towardViewer ? -DEPTH : DEPTH;
+    const depth = p.trail.depth ?? DEPTH;
+    uniforms.uDepth.value = p.trail.towardViewer ? -depth : depth;
     uniforms.uOffset.value = offset;
     uniforms.uHalf.value = (1 - INNER) / p.range.octaves * HALF_RING * p.level.thickness;
     uniforms.uBackground.value.copy(srgb(palette.background));
@@ -548,7 +570,7 @@ export default function SpiralTrail3D(props: SpiralVisualizerProps) {
     <div style={{position: 'relative', width: '100%', height: '100%', minHeight: 320, background: palette.background, overflow: 'hidden'}}>
       <Canvas
         flat
-        camera={{position: CAMERA, fov: FOV, near: 0.05, far: 40}}
+        camera={{position: CAMERA, fov: FOV, near: 0.05, far: FAR}}
         dpr={[1, 2]}
         aria-label="Spiral spectrogram with a trail over time"
         fallback={<p style={{padding: 16}}>This browser does not support WebGL.</p>}
