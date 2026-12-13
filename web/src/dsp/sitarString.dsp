@@ -12,9 +12,16 @@ import("stdfaust.lib");
 // The paper gives no bridge profile, segment length, junction, allpass coefficients, loss filter or
 // pluck shape. Those are filled in here and marked "not from the paper".
 
-M = 8;        // finite-difference points over the bridge (not from the paper)
+// Oversampling: the model is meant to run at OS times 48 kHz. The points over the bridge lie one
+// sample of wave travel apart, so OS times the rate puts OS times as many points on the same length
+// of bridge, which the paper's author advises (personal note, after the paper). The build script
+// compiles this file for each OS it lists. Everything below that is counted in samples or in point
+// spacings is scaled by OS so that the dials mean the same string at every rate.
+OS = 1;
+M = 8 * OS;   // finite-difference points over the bridge (not from the paper)
+NPROBE = 8;   // points reported to the page: every OS-th one
 NAP = 8;      // allpass sections in the dispersion cascade (the paper says "several")
-MAXDELAY = 65536;   // a 1 Hz string is 48000 samples round at 48 kHz
+MAXDELAY = 65536 * OS;   // a 1 Hz string is 48000 samples round at 48 kHz
 NS = 4;       // strings (not from the paper, which has one); the build script compiles this file once for each size it lists
 COUPLING_SCALE = 0.1;
 
@@ -29,6 +36,10 @@ density   = hslider("string/density", 0.55, 0.05, 10, 0.001) : si.smoo;   // gra
 amplitude = hslider("string/pluck amplitude", 0.8, 0, 4, 0.001);
 // Fraction of the string's length from the bridge: the part of the shape nearest the bridge is fed in first.
 position  = hslider("string/pluck position", 0.2, 0.02, 0.98, 0.001);
+// Not from the paper: its author advises exciting the string with filtered noise (personal note,
+// after the paper). This much of the pluck is noise in place of the triangle, low-passed at the cutoff.
+noiseMix  = hslider("string/pluck noise", 0, 0, 1, 0.001);
+noiseHz   = hslider("string/pluck noise cutoff", 3000, 200, 12000, 1) : si.smoo;
 t60       = hslider("string/decay", 8, 0.1, 30, 0.01) : si.smoo;
 damping   = hslider("string/damping", 0.05, 0, 0.5, 0.001) : si.smoo;
 mute      = button("string/mute");
@@ -43,8 +54,10 @@ curvature = hslider("bridge/curvature", 0.0005, 0, 0.01, 0.00001) : si.smoo;
 // bridge, so the surface first rises toward the string and then falls away.
 threadH   = hslider("bridge/thread height", 0, 0, 0.1, 0.0001) : si.smoo;
 threadPos = hslider("bridge/thread position", 0, 0, 8, 0.01) : si.smoo;
-stiffQ    = hslider("bridge/stiffness Q", 0, 0, 0.05, 0.0001) : si.smoo;
-lossD     = hslider("bridge/loss d", 0.00005, 0, 0.002, 0.00001);
+// Q is given for 48 kHz. The same stiffness on a grid OS times finer is OS squared times the Q, and
+// the scheme allows no more than 1/4, so it is held to 0.2: at 4x the dial's upper end is out of reach.
+stiffQ    = hslider("bridge/stiffness Q", 0, 0, 0.05, 0.0001) : si.smoo : *(OS * OS) : min(0.2);
+lossD     = hslider("bridge/loss d", 0.00005, 0, 0.002, 0.00001) / OS;   // per step at 48 kHz: OS steps cover the same time
 lossB     = hslider("bridge/loss b", 0.97, 0, 1, 0.001);
 
 // Not from the paper, which has no body: see "Body" below.
@@ -97,28 +110,42 @@ newYp(i) = Yb(i);
 // segment's own points, which is the force at the string's end plus every contact force.
 R = 2 * M + 2;
 y(i) = ba.selector(i - 1, R);
-probe(i) = y(i) : hbargraph("probe/y%2i", -1, 1);
-total = si.bus(R) <: ba.selector(2 * M + 1, R), (y(M) : mem : *(-1)), par(i, M, y(i + 1) <: _, (mem : *(-2)), @(2) :> *(-1)) :> _;
+probe(i) = y(i * OS) : hbargraph("probe/y%2i", -1, 1);
+total = si.bus(R) <: ba.selector(2 * M + 1, R), (y(M) : mem : *(-1)), par(i, M, y(i + 1) <: _, (mem : *(-2)), @(2) :> *(-1)) :> *(OS);   // times OS: a slope is OS times smaller between points OS times closer
 pick(f, t) = select2(termination, f, t);
-force = si.bus(R) <: (total, (y(1) : mem)) : pick;
+force = si.bus(R) <: (total, (y(1) : mem : *(OS))) : pick;
 // The first string also reports its points over the bridge, for the page's picture.
-outStage(1) = si.bus(R) <: force, par(i, M, probe(i + 1)) : seq(i, M, (attach, si.bus(M - 1 - i)));
+outStage(1) = si.bus(R) <: force, par(i, NPROBE, probe(i + 1)) : seq(i, NPROBE, (attach, si.bus(NPROBE - 1 - i)));
 outStage(n) = force;
 // The string's force on its far end, the nut. Not from the paper. A fixed end feels twice the slope
 // of the wave that reaches it, and that wave is the one leaving the segment, later by the trip to
 // the nut, which cannot be heard in one string alone; so this is taken where the wave leaves, with
 // none of the loop's loss or dispersion yet applied. It has the bridge's effect on the wave in it,
 // but not the push of the string on the bridge's surface that the bridge force includes.
-nutForce = ba.selector(2 * M, R) <: _, (mem : *(-1)) :> *(2);
+nutForce = ba.selector(2 * M, R) <: _, (mem : *(-1)) :> *(2 * OS);
 // A pickup on each string: the envelope of its own force on the bridge as it is heard, for the page
 // to show. It follows a rise in 2 ms and falls over 150 ms, and does not change the sound.
-pickup(n) = _ <: attach(_, an.amp_follower_ar(0.002, 0.15) : hbargraph("pickup/level %n", 0, 1));
+// Oversampled, what is heard and metered is kept to the audio band: the model then also carries
+// motion above it, which the bridge makes and nothing in the loop removes.
+clean(1) = _;
+clean(n) = fi.lowpass(4, 20000);
+pickup(n) = _ <: attach(_, clean(OS) : an.amp_follower_ar(0.002, 0.15) : hbargraph("pickup/level %n", 0, 1));
 
 // How many of the NS strings are strung. The rest still run, but pull on nothing and are not heard.
 stringCount = hslider("strings/count", NS, 1, NS, 1);
 defaultRatio(1) = 1;
 defaultRatio(2) = 1.5;
 defaultRatio(n) = 2;
+
+// Oversampled, the bridge's surface follows the body's movement only up to SURFACE_HZ, while the
+// string's end follows all of it. Without this a string at rest on the thread, with the body
+// coupled, chatters on it for ever far above hearing (36 kHz at 2x, 84 kHz at 4x, 56 dB under a
+// pluck, with a part at 12 kHz that can be heard): on a finer grid the points beside the one in
+// contact clear the surface by less, and the body's own reaction to each touch sets them touching.
+// At 3000 Hz the string sings at full coupling; at 5000 and 8000 Hz it does neither.
+SURFACE_HZ = 8000;
+surfaceLag(1) = _;
+surfaceLag(n) = fi.lowpass(2, SURFACE_HZ);
 
 //-------------------------------------------------------------------------------------------------
 // One string: inputs are the bridge's displacement and the audio input. Outputs are its force on the
@@ -136,6 +163,12 @@ with {
   lengthM = hslider("strings/length %n", 0.88 / defaultRatio(n), 0.005, 700, 0.0001) : si.smooth(ba.tau2pole(0.003));
   tension = hslider("strings/tension %n", 36.73, 1, 4000, 0.01) : si.smoo;
   pluck   = button("strings/pluck %n");
+  // A second way to pluck, which the page uses: any change of this number plucks the string. One
+  // message does it, where the button needs an off and an on in different blocks, so the page can
+  // send the strings of one strum step together and have them start in the same block. That
+  // matters because strings that share partials add up differently when one starts a block late,
+  // and a block is OS times shorter when oversampled.
+  pluckCount = hslider("strings/pluck count %n", 0, 0, 1000000, 1);
   speed   = sqrt(tension / (density * 0.001));
   freq    = max(1, min(1500, speed / (2 * lengthM)));
   // Force per unit of slope, relative to the reference string.
@@ -146,32 +179,36 @@ with {
   spacing = max(0.2, min(3.2, speed / C0));
 
   // Waveguide loop: loss, dispersion, tuning delay (and the reflection at the far end, in the sign).
-  w0 = 2 * ma.PI * freq / ma.SR;
+  w0 = 2 * ma.PI * freq / ma.SR * OS;   // per sample at 48 kHz: the filters below are built on delays of OS samples, so they act as they do at 48 kHz
   // Not from the paper: the cascade's delay must fit inside one period, so the coefficient is held
   // to what the note has room for (above about 870 Hz at 48 kHz with the default of 0.6; at 1500 Hz
   // there is room for almost none).
-  room = (ma.SR / freq - (2 * M + 3) / lam - 4 - damping) / NAP;
+  room = ((ma.SR / freq - (2 * M + 3) / lam - 4) / OS - damping) / NAP;
   apCoef = 0 - min(dispersion, max(0, (room - 1) / (room + 1)));   // negative: low frequencies are delayed more, so high ones arrive first
   // Phase delay of one allpass section at the fundamental, so the note stays in tune as dispersion changes.
   apDelay = 1 - 2 * atan2(apCoef * sin(w0), 1 + apCoef * cos(w0)) / w0;
-  allpass = fi.tf1(apCoef, 1, apCoef);
+  allpass = (+ ~ (@(OS - 1) : *(0 - apCoef))) <: *(apCoef), @(OS) :> _;   // a first-order allpass in steps of OS samples
   rho = pow(10, -3 / (t60 * freq)) * (1 - 0.7 * mute);
-  lossFilter(x) = rho * ((1 - damping) * x + damping * x');   // not from the paper: a two-point low-pass
+  lossFilter(x) = rho * ((1 - damping) * x + damping * (x : @(OS)));   // not from the paper: a two-point low-pass
   // A round trip is: the segment and back (2M + 3 samples at lambda = 1), one sample of feedback,
   // the filters, and this delay line.
   lossDelay = atan2(damping * sin(w0), 1 - damping + damping * cos(w0)) / w0;
-  lineDelay = max(2, ma.SR / freq - (2 * M + 3) / lam - 1 - NAP * apDelay - lossDelay);
+  lineDelay = max(2, ma.SR / freq - (2 * M + 3) / lam - 1 - OS * (NAP * apDelay + lossDelay));
   waveguide = lossFilter : seq(i, NAP, allpass) : de.fdelay4(MAXDELAY, lineDelay);
 
   // Pluck. Not from the paper, which sets the string's initial shape: one period of the travelling
   // wave of a string pulled into a triangle at the pluck position and released at rest is fed into
   // the loop, which leaves the loop holding that shape.
-  trig = pluck > pluck';
+  trig = (pluck > pluck') | (pluckCount != pluckCount');
   held = ba.sAndH(trig, amplitude);
   phase = (step ~ _) with { step(x) = select2(trig, min(1, x + freq / ma.SR), 0); };
   triangle(u) = select2(u < position, (1 - u) / (1 - position), u / position);
   shape(ph) = select2(ph * 2 < 1, 0 - triangle(2 - ph * 2), triangle(ph * 2));
-  excitation = 0.5 * held * shape(phase);
+  // The noise is one period long, as the triangle is, faded over its first and last twentieth. It
+  // is scaled by its bandwidth so that the cutoff and the sample rate change its colour, not its
+  // level, and each string takes the one noise source at a different delay.
+  burst = no.noise : @(n * 37) : fi.lowpass(2, noiseHz) : /(sqrt(2 * noiseHz / ma.SR)) : *(min(1, 20 * min(phase, 1 - phase)));
+  excitation = 0.5 * held * ((1 - noiseMix) * shape(phase) + noiseMix * 0.3 * burst);
 
   // Wave travelling toward the bridge at point M + 2.
   Pb = si.bus(N) <: excB, (qB : waveguide) : -;
@@ -189,8 +226,8 @@ with {
 
   // The bridge: a curved surface that the string leaves at its end, in the displacement unit of the
   // pluck amplitude. It moves with the body.
-  bridge(i) = 0 - (threadH + (slope - 2 * curvature * threadPos) * x + curvature * x * x) with { x = i * spacing; };
-  newY(i) = si.bus(N) <: free(i), bodyB : clamp with { clamp(x, b) = select2(bridgeOn, x, max(x, bridge(i) + b)); };
+  bridge(i) = 0 - (threadH + (slope - 2 * curvature * threadPos) * x + curvature * x * x) with { x = i * spacing / OS; };
+  newY(i) = si.bus(N) <: free(i), (bodyB : surfaceLag(OS)) : clamp with { clamp(x, b) = select2(bridgeOn, x, max(x, bridge(i) + b)); };
 
   loop = si.bus(N) <: par(i, M, newY(i + 1)), par(i, M, newYp(i + 1)), q1, yM1;
 };
@@ -207,7 +244,7 @@ bodyWeight(k) = ba.take(k + 1, (0.34, 0.24, 0.16, 0.12, 0.09, 0.05));
 // takes energy out of the strings in step with the coupling, which keeps the loop through the body
 // stable for lightly damped strings: without it the loop's one-sample delay lets them grow.
 BODY_DRAG = 0.005;
-bodyMove = _ <: (par(k, 6, fi.resonlp(bodyHz(k), bodyQ, bodyWeight(k))) :> _), (fi.pole(0.995) : *(BODY_DRAG)) :> _;
+bodyMove = _ <: (par(k, 6, fi.resonlp(bodyHz(k), bodyQ, bodyWeight(k))) :> _), (fi.pole(pow(0.995, 1 / OS)) : *(BODY_DRAG / OS)) :> _;
 // What the body adds to the sound: the same modes heard as band-pass resonances.
 bodyRing = _ <: par(k, 6, fi.resonbp(bodyHz(k), bodyQ, bodyWeight(k))) :> _;
 inForce = *(inBody * 0.05);   // an input of full scale pushes about as hard as a firmly plucked string
@@ -229,4 +266,4 @@ with {
   mix = f + bodyLevel * ring;
 };
 
-process = (strings ~ bridgeOf) : heard : par(i, 2, fi.dcblocker : *(level));
+process = (strings ~ bridgeOf) : heard : par(i, 2, clean(OS) : fi.dcblockerat(38) : *(level));

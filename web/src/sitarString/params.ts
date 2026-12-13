@@ -19,6 +19,8 @@ const p = (path: string, name: string, initial: number, min: number, max: number
 export const PARAMS: SitarParam[] = [
   p('string/pluck amplitude', 'pluck impetus', 0.8, 0, 4),
   p('string/pluck position', 'pluck position', 0.2, 0.02, 0.98),
+  p('string/pluck noise', 'pluck noise', 0, 0, 1),
+  p('string/pluck noise cutoff', 'noise cutoff, Hz', 3000, 200, 12000),
   p('string/decay', 'decay, seconds', 8, 0.1, 30),
   p('string/damping', 'damping', 0.05, 0, 0.5),
   p('dispersion/allpass coefficient', 'allpass coefficient', 0.6, 0, 0.9),
@@ -46,6 +48,16 @@ export const PARAM = Object.fromEntries(PARAMS.map(param => [param.path, param])
 export const STRING_SIZES = [4, 8, 12, 16, 20];
 export const MAX_STRINGS = 20;
 export const sizeFor = (count: number) => STRING_SIZES.find(size => size >= count) ?? MAX_STRINGS;
+/**
+ * Oversampling factors and the string sizes each is compiled for: OVERSAMPLING in
+ * scripts/build-sitar-dsp.mjs. At a factor the model runs at that many times 48 kHz with that many
+ * times the points over the bridge; the larger sizes cost more than a browser's audio thread has.
+ */
+export const OVERSAMPLING: Record<number, number[]> = {1: STRING_SIZES, 2: [4, 8], 4: [4]};
+export const OVERSAMPLING_FACTORS = [1, 2, 4];
+/** The highest factor up to the one asked for that is compiled for this many strings. */
+export const oversamplingFor = (count: number, wanted: number) =>
+  [...OVERSAMPLING_FACTORS].reverse().find(factor => factor <= wanted && OVERSAMPLING[factor].includes(sizeFor(count))) ?? 1;
 
 /** Finite-difference points over the bridge: M in the .dsp, and the number of probe outputs. */
 export const BRIDGE_POINTS = 8;

@@ -20,20 +20,32 @@ const code = await readFile(resolve(root, `src/dsp/${name}.dsp`), 'utf8');
 export const SIZES = [4, 8, 12, 16, 20];
 // The size the checks below and `render` use; SITAR_NS picks another, and SITAR_ONLY compiles just that one.
 const testSize = Number(process.env.SITAR_NS ?? 4);
-if (!code.includes('NS = 4;')) throw new Error('The .dsp no longer has the line "NS = 4;" that sets its number of strings.');
+// It is also compiled for each oversampling factor: the model then runs at that many times 48 kHz
+// with that many times the points over the bridge. Each lists the sizes it is built for, since the
+// larger ones cost more than a browser's audio thread has. Keep in step with OVERSAMPLING in params.ts.
+export const OVERSAMPLING = {1: SIZES, 2: [4, 8], 4: [4]};
+// SITAR_OS picks the factor the checks and `render` use.
+export const testOs = Number(process.env.SITAR_OS ?? 1);
+/** The sample rate `render` and the checks run at. */
+export const rate = 48000 * testOs;
+if (!code.includes('NS = 4;') || !code.includes('OS = 1;')) throw new Error('The .dsp no longer has the lines "NS = 4;" and "OS = 1;" that set its strings and oversampling.');
 let generator = null;
-for (const size of process.env.SITAR_ONLY ? [testSize] : SIZES) {
-  const built = await new FaustMonoDspGenerator().compile(compiler, name, code.replace('NS = 4;', `NS = ${size};`), '-ftz 2');
-  if (!built?.factory) throw new Error(compiler.getErrorMessage() || `${name} compilation failed for ${size} strings.`);
-  await writeFile(resolve(root, `public/dsp/${name}-${size}.wasm`), built.factory.code);
-  await writeFile(resolve(root, `public/dsp/${name}-${size}.json`), built.getJSON());
-  console.log(`Compiled ${name} for ${size} strings with Faust ${compiler.version()}: ${built.factory.code.length} bytes.`);
-  if (size === testSize) generator = built;
+for (const [os, sizes] of Object.entries(OVERSAMPLING).map(([key, list]) => [Number(key), list])) {
+  for (const size of sizes) {
+    if (process.env.SITAR_ONLY && (size !== testSize || os !== testOs)) continue;
+    const built = await new FaustMonoDspGenerator().compile(compiler, name, code.replace('NS = 4;', `NS = ${size};`).replace('OS = 1;', `OS = ${os};`), '-ftz 2');
+    if (!built?.factory) throw new Error(compiler.getErrorMessage() || `${name} compilation failed for ${size} strings at ${os}x.`);
+    const file = `public/dsp/${name}-${size}${os > 1 ? `-x${os}` : ''}`;
+    await writeFile(resolve(root, `${file}.wasm`), built.factory.code);
+    await writeFile(resolve(root, `${file}.json`), built.getJSON());
+    console.log(`Compiled ${name} for ${size} strings at ${os}x with Faust ${compiler.version()}: ${built.factory.code.length} bytes.`);
+    if (size === testSize && os === testOs) generator = built;
+  }
 }
-if (!generator) throw new Error(`No model was compiled for ${testSize} strings.`);
+if (!generator) throw new Error(`No model was compiled for ${testSize} strings at ${testOs}x.`);
 
 /** Renders one plucked note. `settings` maps control labels (such as 'bridge/flat bridge') to values. */
-export async function render(settings, seconds = 1, sampleRate = 48000, changes = []) {
+export async function render(settings, seconds = 1, sampleRate = rate, changes = []) {
   const processor = await generator.createOfflineProcessor(sampleRate, 128);
   const address = label => {
     const found = processor.getDescriptors().find(p => p.label === label)?.address;
@@ -58,7 +70,7 @@ export async function render(settings, seconds = 1, sampleRate = 48000, changes 
     return left;
   };
   for (const [label, value] of Object.entries(rest)) processor.setParamValue(address(label), value);
-  const silence = run(4800);
+  const silence = run(sampleRate / 10);
   // `pluck` names the string to pluck, or is null to pluck none.
   if (pluck) processor.setParamValue(address(pluck), 1);
   // `changes` are [{at: seconds after the pluck, settings}], applied to the sounding note in order.
@@ -75,7 +87,7 @@ export async function render(settings, seconds = 1, sampleRate = 48000, changes 
   }
   const controls = processor.getDescriptors().length;
   processor.destroy();
-  return {samples: Float32Array.from(samples), right: Float32Array.from(rightSamples.slice(4800)), silence, controls, levels};
+  return {samples: Float32Array.from(samples), right: Float32Array.from(rightSamples.slice(sampleRate / 10)), silence, controls, levels};
 }
 
 /** Fundamental from the autocorrelation peak nearest the expected period, refined by a parabola. */
@@ -98,8 +110,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const peak = samples.reduce((n, v) => Math.max(n, Math.abs(v)), 0);
     if (silence.some(v => v !== 0)) throw new Error(`${name} sounded before it was plucked.`);
     if (!samples.every(Number.isFinite) || peak < 0.001) throw new Error(`${name} did not produce finite audible samples at ${hz} Hz.`);
-    const cents = 1200 * Math.log2(fundamental(samples, 48000, hz) / hz);
-    const plainCents = 1200 * Math.log2(fundamental((await render({'string/frequency': hz, ...plain})).samples, 48000, hz) / hz);
+    const cents = 1200 * Math.log2(fundamental(samples, rate, hz) / hz);
+    const plainCents = 1200 * Math.log2(fundamental((await render({'string/frequency': hz, ...plain})).samples, rate, hz) / hz);
     console.log(`${hz} Hz: ${controls} controls, peak ${peak.toFixed(4)}; period ${cents.toFixed(1)} cents from the set frequency with the defaults, ${plainCents.toFixed(2)} as a plain string.`);
     if (Math.abs(plainCents) > 2) throw new Error(`${name} as a plain string is ${plainCents.toFixed(1)} cents off at ${hz} Hz.`);
   }

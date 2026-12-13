@@ -15,7 +15,7 @@ import {LiveScope, PlayPad} from './thereminVoice/views.tsx';
 import './components/ratePicker/ratePicker.css';
 import './thereminVoice/thereminVoice.css';
 import './sitarString/sitarString.css';
-import {clampValue, DEFAULT_DENSITY, DEFAULT_TENSION, defaultValues, DENSITY_RANGE, hzToLengthCm, hzToMidi, MAX_TENSION, midiToHz, MIN_TENSION, lengthCmToHz, loadValues, MAX_HZ, MIN_HZ, MAX_STRINGS, PARAM, saveValues, sizeFor, TENSION_RANGE, VARIANTS, WAVE_SPEED, waveSpeed} from './sitarString/params.ts';
+import {clampValue, DEFAULT_DENSITY, DEFAULT_TENSION, defaultValues, DENSITY_RANGE, hzToLengthCm, hzToMidi, MAX_TENSION, midiToHz, MIN_TENSION, lengthCmToHz, loadValues, MAX_HZ, MIN_HZ, MAX_STRINGS, OVERSAMPLING, OVERSAMPLING_FACTORS, oversamplingFor, PARAM, saveValues, sizeFor, TENSION_RANGE, VARIANTS, WAVE_SPEED, waveSpeed} from './sitarString/params.ts';
 import type {Values} from './sitarString/params.ts';
 import {SitarEngine} from './sitarString/engine.ts';
 import {BridgeView, COLOR_REFERENCE_HZ, LiveTimbreChip, PickupGlow, Spectrogram} from './sitarString/views.tsx';
@@ -37,8 +37,8 @@ const STAGES: Stage[] = [
   {
     id: 'pluck', emoji: '🪕', title: '1 · Pluck', step: 0,
     about: 'The string is pulled into a triangle at the pluck position and let go. At one fifth of the string, an ideal string has no 5th, 10th or 15th partial (the Young-Helmholtz law); the paper shows the sitar, and the model with its bridge, break that rule.',
-    paths: ['string/pluck amplitude', 'string/pluck position'],
-    note: 'Pluck position is the fraction of the string\'s length from the bridge: 0.02 is beside the bridge, 0.98 beside the far end. An ideal string sounds the same at 0.2 and 0.8; with the bridge on, the two differ. Impetus is how far the string is pulled, in the unit the bridge\'s heights are measured in, so a harder pluck is not only louder: it wraps further round the bridge and buzzes more. Strum and the top of a pad use the dial\'s value; lower on a pad is softer. Not from the paper, which sets the string\'s starting shape directly: here one period of that shape\'s travelling wave is fed into the loop, so a new pluck adds to a string that is still sounding.',
+    paths: ['string/pluck amplitude', 'string/pluck position', 'string/pluck noise', 'string/pluck noise cutoff'],
+    note: 'Pluck position is the fraction of the string\'s length from the bridge: 0.02 is beside the bridge, 0.98 beside the far end. An ideal string sounds the same at 0.2 and 0.8; with the bridge on, the two differ. Impetus is how far the string is pulled, in the unit the bridge\'s heights are measured in, so a harder pluck is not only louder: it wraps further round the bridge and buzzes more. Strum and the top of a pad use the dial\'s value; lower on a pad is softer. Not from the paper, which sets the string\'s starting shape directly: here one period of that shape\'s travelling wave is fed into the loop, so a new pluck adds to a string that is still sounding. Pluck noise replaces that much of the triangle with one period of low-passed noise, a different one each pluck, as the paper\'s author advises; the cutoff sets how bright it is. With noise, the pluck position matters less and the 5th, 10th and 15th partials are no longer missing.',
   },
   {
     id: 'waveguide', emoji: '➰', title: '2 · Waveguide', step: 2,
@@ -123,6 +123,8 @@ type PlaySettings = {
   stepSeconds: number; swing: number;
   /** 0 to 1: how far each pluck of the pattern strays, at random, in time and strength. */
   humanize: number;
+  /** Oversampling asked for: 1, 2 or 4 times 48 kHz, with as many times the points over the bridge. */
+  oversampling: number;
   /** Whether a press on a pad takes the nearest semitone, so that strings can be put on exactly the same note. */
   snap: boolean;
 };
@@ -156,7 +158,7 @@ const DEFAULT_PLAY: PlaySettings = {
   frequencies: [1, 1.5, 2, 2].map(ratio => 146.83 * ratio), amplitudes: Array(4).fill(0.8), selected: 0, names: Array(4).fill(''), root: 146.83,
   level: 0.5, repeat: false, tension: DEFAULT_TENSION, density: DEFAULT_DENSITY, padLow: 24, padHigh: PAD_MAX_MIDI,
   // Each string in turn, then two steps of rest.
-  pattern: [1, 2, 4, 8, 0, 0], stepSeconds: 0.4, swing: 0.5, humanize: 0, snap: true,
+  pattern: [1, 2, 4, 8, 0, 0], stepSeconds: 0.4, swing: 0.5, humanize: 0, snap: true, oversampling: 1,
 };
 
 function loadPlay(): PlaySettings {
@@ -174,6 +176,7 @@ function loadPlay(): PlaySettings {
     pattern: Array.isArray(stored.pattern) && stored.pattern.length >= 1 && stored.pattern.length <= MAX_STEPS && stored.pattern.every(Number.isInteger)
       ? stored.pattern.map(step => step & (2 ** count - 1)) : DEFAULT_PLAY.pattern,
     stepSeconds: Number.isFinite(stored.stepSeconds) ? Math.min(STEP_SECONDS_RANGE[1], Math.max(STEP_SECONDS_RANGE[0], stored.stepSeconds)) : DEFAULT_PLAY.stepSeconds,
+    oversampling: OVERSAMPLING_FACTORS.includes(stored.oversampling) ? stored.oversampling : 1,
     humanize: Number.isFinite(stored.humanize) ? Math.min(1, Math.max(0, stored.humanize)) : 0,
     swing: Number.isFinite(stored.swing) ? Math.min(SWING_RANGE[1], Math.max(SWING_RANGE[0], stored.swing)) : DEFAULT_PLAY.swing,
   };
@@ -265,7 +268,7 @@ export default function SitarStringPage() {
     try {
       await running.current?.close();
       setInputOn(false);
-      const next = await SitarEngine.create(values, play.frequencies.map((_, index) => stringOf(play, index)));
+      const next = await SitarEngine.create(values, play.frequencies.map((_, index) => stringOf(play, index)), play.oversampling);
       next.setLevel(play.level);
       setEngine(next);
       return next;
@@ -308,8 +311,10 @@ export default function SitarStringPage() {
   // The model is compiled for 4, 8, 12, 16 and 20 strings; when the count needs another size, audio starts again with it.
   const count = play.frequencies.length;
   useEffect(() => {
-    if (engine && engine.size !== sizeFor(count)) void restart.current();
-  }, [engine, count]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!engine) return;
+    const wanted = oversamplingFor(count, play.oversampling);
+    if (engine.size !== sizeFor(count) || (engine.oversampling !== wanted && engine.asked !== play.oversampling)) void restart.current();
+  }, [engine, count, play.oversampling]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Adds strings at the last string's pitch, or takes strings off the end. */
   const setCount = (next: number) => {
     const size = Math.min(MAX_STRINGS, Math.max(1, next));
@@ -379,11 +384,17 @@ export default function SitarStringPage() {
     // strength is drawn once for a step, because the model has one pluck strength for all strings.
     pattern.forEach((strings, step) => {
       const strength = 1 - humanize * (1 - HUMANIZE_SOFTEST) * Math.random();
+      // Strings due at the same moment are plucked from one timer, so the engine gets them together
+      // and starts them on the same sample; from separate timers they can come milliseconds apart.
+      const due = new Map<number, number[]>();
       for (let index = 0; index < latest.current.frequencies.length; index++) {
         if (!(strings & 1 << index)) continue;
         const shift = humanize * HUMANIZE_SECONDS * (2 * Math.random() - 1);
-        strumTimers.current.push(window.setTimeout(() => { if (!heldNow.current[index]) pluck(index, undefined, strength); },
-          Math.max(0, stepStart(step, swing) * stepSeconds + shift) * 1000));
+        const delay = Math.max(0, stepStart(step, swing) * stepSeconds + shift) * 1000;
+        due.set(delay, [...due.get(delay) ?? [], index]);
+      }
+      for (const [delay, indexes] of due) {
+        strumTimers.current.push(window.setTimeout(() => { for (const index of indexes) if (!heldNow.current[index]) pluck(index, undefined, strength); }, delay));
       }
     });
     strumTimers.current.push(window.setTimeout(() => {
@@ -572,6 +583,20 @@ export default function SitarStringPage() {
             <Switch size="sm" checked={play.repeat} onCheckedChange={event => setPlay(current => ({...current, repeat: event.checked}))}>Repeat the pattern</Switch>
           </HStack>
           {engineError && <Text fontSize="sm" color="red.500" role="alert">{engineError}</Text>}
+          <Stack gap={1}>
+            <Text fontSize="xs" fontWeight="semibold">Oversampling</Text>
+            <Flex gap={1} alignItems="center" wrap="wrap">
+              {OVERSAMPLING_FACTORS.map(factor => (
+                <Button key={factor} size="xs" variant={play.oversampling === factor ? 'solid' : 'outline'} aria-pressed={play.oversampling === factor}
+                  onClick={() => setPlay(current => ({...current, oversampling: factor}))}>{factor}×</Button>
+              ))}
+              <Text fontSize="xs" color="fg.muted">
+                {engine ? `running ${engine.oversampling}×, ${48 * engine.oversampling} kHz, ${8 * engine.oversampling} points over the bridge` : `${8 * oversamplingFor(count, play.oversampling)} points over the bridge`}
+              </Text>
+            </Flex>
+            {oversamplingFor(count, play.oversampling) < play.oversampling && <Text fontSize="xs" color="orange.500">{play.oversampling}× is built for up to {Math.max(...OVERSAMPLING[play.oversampling])} strings; with {count} it runs {oversamplingFor(count, play.oversampling)}×.</Text>}
+            <Note>The points over the bridge lie one sample of wave travel apart, so the model resolves the bridge only as finely as its sample rate. At 2× and 4× the model runs at 96 and 192 kHz with 16 and 32 points on the same length of bridge, which the paper's author advises. The browser's audio stays at 48 kHz: the model is run faster inside it and its sound brought back down here, with nothing above 22 kHz kept. It costs about that many times squared in work, so 2× is built for up to 8 strings and 4× for up to 4. Changing it starts audio again.</Note>
+          </Stack>
           <Stack gap={1}>
             <Text fontSize="xs" fontWeight="semibold">Presets</Text>
             <Flex gap={1} wrap="wrap">
