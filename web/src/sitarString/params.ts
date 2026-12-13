@@ -36,13 +36,16 @@ export const PARAMS: SitarParam[] = [
   p('body/level', 'level', 0.5, 0, 4),
   p('input/to strings', 'input to strings', 0, 0, 1),
   p('input/to body', 'input to body', 0, 0, 1),
+  p('output/split', 'left nut, right body', 0, 0, 1, 'switch'),
   p('output/termination only', 'fixed-end force only', 0, 0, 1, 'switch'),
 ];
 
 export const PARAM = Object.fromEntries(PARAMS.map(param => [param.path, param])) as Record<string, SitarParam>;
 
-/** Strings on the one body: NS in the .dsp. */
-export const STRING_COUNT = 4;
+/** The numbers of strings the model is compiled for: SIZES in scripts/build-sitar-dsp.mjs. The page loads the smallest that holds its strings. */
+export const STRING_SIZES = [4, 8, 12, 16, 20];
+export const MAX_STRINGS = 20;
+export const sizeFor = (count: number) => STRING_SIZES.find(size => size >= count) ?? MAX_STRINGS;
 
 /** Finite-difference points over the bridge: M in the .dsp, and the number of probe outputs. */
 export const BRIDGE_POINTS = 8;

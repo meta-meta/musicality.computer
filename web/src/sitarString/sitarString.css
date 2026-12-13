@@ -28,3 +28,12 @@
 .sitar-string .pickup-glow::after{content:'';position:absolute;inset:0;border-radius:8px;pointer-events:none;opacity:var(--glow);box-shadow:inset 0 0 0 2px var(--glow-color),inset 0 0 18px var(--glow-color)}
 .sitar-string .pickup-glow .play-pad{border-color:color-mix(in srgb,var(--glow-color) calc(var(--glow)*100%),var(--chakra-colors-border))}
 .sitar-string .sitar-string-row{padding:0 4px}
+
+/* Lower pads when there are many strings. */
+.sitar-string .sitar-string-row[data-many=some] .play-pad{height:56px}
+.sitar-string .sitar-string-row[data-many=most] .play-pad{height:34px}
+.sitar-string .sitar-string-row[data-many=most] .pad-octave{display:none}
+.sitar-string .sitar-string-row[data-many=most] .string-length{display:none}
+
+/* Each string's multiple of the root, editable in place. */
+.sitar-string .string-multiple{width:4.2rem;font:inherit;color:var(--chakra-colors-fg);background:transparent;border:1px solid var(--chakra-colors-border);border-radius:4px;padding:0 4px}

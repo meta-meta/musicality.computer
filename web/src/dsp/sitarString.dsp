@@ -15,7 +15,7 @@ import("stdfaust.lib");
 M = 8;        // finite-difference points over the bridge (not from the paper)
 NAP = 8;      // allpass sections in the dispersion cascade (the paper says "several")
 MAXDELAY = 65536;   // a 1 Hz string is 48000 samples round at 48 kHz
-NS = 4;       // strings (not from the paper, which has one)
+NS = 4;       // strings (not from the paper, which has one); the build script compiles this file once for each size it lists
 COUPLING_SCALE = 0.1;
 
 //-------------------------------------------------------------------------------------------------
@@ -51,6 +51,7 @@ lossB     = hslider("bridge/loss b", 0.97, 0, 1, 0.001);
 coupling  = hslider("body/coupling", 0.3, 0, 1, 0.001) : si.smoo;
 bodySize  = hslider("body/size", 1, 0.5, 2, 0.001) : si.smoo;
 bodyQ     = hslider("body/resonance", 25, 2, 80, 0.1) : si.smoo;
+split = hslider("output/split", 0, 0, 1, 1);
 bodyLevel = hslider("body/level", 0.5, 0, 4, 0.001) : si.smoo;
 
 // Not from the paper: an audio input, fed into every string's loop and onto the body.
@@ -103,21 +104,29 @@ force = si.bus(R) <: (total, (y(1) : mem)) : pick;
 // The first string also reports its points over the bridge, for the page's picture.
 outStage(1) = si.bus(R) <: force, par(i, M, probe(i + 1)) : seq(i, M, (attach, si.bus(M - 1 - i)));
 outStage(n) = force;
+// The string's force on its far end, the nut. Not from the paper. A fixed end feels twice the slope
+// of the wave that reaches it, and that wave is the one leaving the segment, later by the trip to
+// the nut, which cannot be heard in one string alone; so this is taken where the wave leaves, with
+// none of the loop's loss or dispersion yet applied. It has the bridge's effect on the wave in it,
+// but not the push of the string on the bridge's surface that the bridge force includes.
+nutForce = ba.selector(2 * M, R) <: _, (mem : *(-1)) :> *(2);
 // A pickup on each string: the envelope of its own force on the bridge as it is heard, for the page
 // to show. It follows a rise in 2 ms and falls over 150 ms, and does not change the sound.
 pickup(n) = _ <: attach(_, an.amp_follower_ar(0.002, 0.15) : hbargraph("pickup/level %n", 0, 1));
 
+// How many of the NS strings are strung. The rest still run, but pull on nothing and are not heard.
+stringCount = hslider("strings/count", NS, 1, NS, 1);
 defaultRatio(1) = 1;
 defaultRatio(2) = 1.5;
 defaultRatio(n) = 2;
 
 //-------------------------------------------------------------------------------------------------
 // One string: inputs are the bridge's displacement and the audio input. Outputs are its force on the
-// bridge twice: as the body feels it and as it is heard. They differ only for a string heavier or
+// nut, after its force on the bridge twice: as the body feels it and as it is heard. They differ only for a string heavier or
 // tighter than the reference, whose extra pull is heard but does not move the bridge more: letting
 // it would be truer, and makes the loop through the body unstable for the tightest strings.
 
-string(n) = ro.cross(2) : (*(inStrings * 0.05) : +(excitation)), _ : (loop ~ si.bus(2 * M + 1)) : outStage(n) <: *(min(1, impedance)), (*(impedance) : pickup(n))
+string(n) = ro.cross(2) : (*(inStrings * 0.05) : +(excitation)), _ : (loop ~ si.bus(2 * M + 1)) <: (outStage(n) : *(n <= stringCount) <: *(min(1, impedance)), (*(impedance) : pickup(n))), (nutForce : *(impedance * (n <= stringCount)))
 with {
   // Not from the paper, which gives no length, tension or density: the pitch is set the physical
   // way, frequency = sqrt(tension / density) / (2 length). Length (metres) is what a fret changes
@@ -203,14 +212,21 @@ bodyMove = _ <: (par(k, 6, fi.resonlp(bodyHz(k), bodyQ, bodyWeight(k))) :> _), (
 bodyRing = _ <: par(k, 6, fi.resonbp(bodyHz(k), bodyQ, bodyWeight(k))) :> _;
 inForce = *(inBody * 0.05);   // an input of full scale pushes about as hard as a firmly plucked string
 
-// (bridge displacement, input) -> (force on the body, force heard, input)
-strings = (_, _) <: (par(i, NS, string(i + 1)) :> _, _), (!, _);
+// (bridge displacement, input) -> (force on the body, bridge force heard, force on the nut, input)
+strings = (_, _) <: (par(i, NS, string(i + 1)) :> _, _, _), (!, _);
 // At full coupling a steady force moves the bridge a tenth as far as it moves the string's nearest
 // point. At a fifth of that a string plucked beside another at the same pitch moved it too little
 // to see or hear.
-bridgeOf(f, heardForce, x) = (f + (x : inForce)) : bodyMove : ahead : *(coupling * COUPLING_SCALE)
+bridgeOf(f, heardForce, nut, x) = (f + (x : inForce)) : bodyMove : ahead : *(coupling * COUPLING_SCALE)
 with { ahead = _ <: *(2), (mem : *(-1)) :> _; };   // one sample ahead on a straight line, to make up for the loop's delay
-// The output is the paper's, the force on the bridge, plus the body's resonances.
-heard(bodyForce, f, x) = f + bodyLevel * ((f + (x : inForce)) : bodyRing);
+// Two outputs. As one mix they both carry the paper's output, the force on the bridge, plus the
+// body's resonances. Split, the left is the strings' force on the nut and the right is the body's
+// resonances alone, at the body level; BODY_ALONE brings that near the left channel's loudness.
+BODY_ALONE = 3;
+heard(bodyForce, f, nut, x) = select2(split, mix, nut), select2(split, mix, ring * bodyLevel * BODY_ALONE)
+with {
+  ring = (f + (x : inForce)) : bodyRing;
+  mix = f + bodyLevel * ring;
+};
 
-process = (strings ~ bridgeOf) : heard : fi.dcblocker : *(level);
+process = (strings ~ bridgeOf) : heard : par(i, 2, fi.dcblocker : *(level));

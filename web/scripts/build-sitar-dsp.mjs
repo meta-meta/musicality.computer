@@ -14,11 +14,23 @@ await mkdir(resolve(root, 'public/dsp'), {recursive: true});
 
 const compiler = new FaustCompiler(new LibFaust(await instantiateFaustModuleFromFile(resolve(dependency, 'libfaust-wasm/libfaust-wasm.js'))));
 const code = await readFile(resolve(root, `src/dsp/${name}.dsp`), 'utf8');
-const generator = await new FaustMonoDspGenerator().compile(compiler, name, code, '-ftz 2');
-if (!generator?.factory) throw new Error(compiler.getErrorMessage() || `${name} compilation failed.`);
-await writeFile(resolve(root, `public/dsp/${name}.wasm`), generator.factory.code);
-await writeFile(resolve(root, `public/dsp/${name}.json`), generator.getJSON());
-console.log(`Compiled ${name} with Faust ${compiler.version()}: ${generator.factory.code.length} bytes.`);
+// The model is compiled once for each of these numbers of strings; the page loads the smallest
+// that holds the strings it has, since every compiled string costs time whether strung or not.
+// Keep in step with STRING_SIZES in src/sitarString/params.ts.
+export const SIZES = [4, 8, 12, 16, 20];
+// The size the checks below and `render` use; SITAR_NS picks another, and SITAR_ONLY compiles just that one.
+const testSize = Number(process.env.SITAR_NS ?? 4);
+if (!code.includes('NS = 4;')) throw new Error('The .dsp no longer has the line "NS = 4;" that sets its number of strings.');
+let generator = null;
+for (const size of process.env.SITAR_ONLY ? [testSize] : SIZES) {
+  const built = await new FaustMonoDspGenerator().compile(compiler, name, code.replace('NS = 4;', `NS = ${size};`), '-ftz 2');
+  if (!built?.factory) throw new Error(compiler.getErrorMessage() || `${name} compilation failed for ${size} strings.`);
+  await writeFile(resolve(root, `public/dsp/${name}-${size}.wasm`), built.factory.code);
+  await writeFile(resolve(root, `public/dsp/${name}-${size}.json`), built.getJSON());
+  console.log(`Compiled ${name} for ${size} strings with Faust ${compiler.version()}: ${built.factory.code.length} bytes.`);
+  if (size === testSize) generator = built;
+}
+if (!generator) throw new Error(`No model was compiled for ${testSize} strings.`);
 
 /** Renders one plucked note. `settings` maps control labels (such as 'bridge/flat bridge') to values. */
 export async function render(settings, seconds = 1, sampleRate = 48000, changes = []) {
@@ -32,14 +44,18 @@ export async function render(settings, seconds = 1, sampleRate = 48000, changes 
   // (or default) tension and density, since the model takes length, tension and density.
   // 'string/tension' sets every string's tension. `input` is a function of the sample index, or absent for silence.
   const {'string/frequency': hz, 'string/tension': allTension, input, pluck = 'strings/pluck 1', ...rest} = settings;
-  if (allTension) for (let n = 1; n <= 4; n++) rest[`strings/tension ${n}`] ??= allTension;
+  if (allTension) for (let n = 1; n <= testSize; n++) rest[`strings/tension ${n}`] ??= allTension;
   if (hz) rest['strings/length 1'] = Math.sqrt((rest['strings/tension 1'] ?? 36.73) / ((rest['string/density'] ?? 0.55) / 1000)) / (2 * hz);
   let clock = 0;
+  // The second output: the same as the first unless 'output/split' is on.
+  const rightSamples = [];
   const run = count => {
     const block = new Float32Array(count);
     if (input) for (let i = 0; i < count; i++) block[i] = input(clock + i);
     clock += count;
-    return processor.render([block], count)[0];
+    const [left, right] = processor.render([block], count);
+    for (const v of right) rightSamples.push(v);
+    return left;
   };
   for (const [label, value] of Object.entries(rest)) processor.setParamValue(address(label), value);
   const silence = run(4800);
@@ -54,12 +70,12 @@ export async function render(settings, seconds = 1, sampleRate = 48000, changes 
     if (until > done) for (const v of run(until - done)) samples.push(v);
     done = Math.max(done, until);
     // Each string's pickup level at this point, for checks of what one string does to another.
-    levels.push({at: done / sampleRate, levels: [1, 2, 3, 4].map(n => processor.getParamValue(`/sitarString/pickup_level_${n}`))});
+    levels.push({at: done / sampleRate, levels: Array.from({length: testSize}, (_, i) => i + 1).map(n => processor.getParamValue(`/sitarString/pickup_level_${n}`))});
     for (const [label, value] of Object.entries(change.settings)) processor.setParamValue(address(label), value);
   }
   const controls = processor.getDescriptors().length;
   processor.destroy();
-  return {samples: Float32Array.from(samples), silence, controls, levels};
+  return {samples: Float32Array.from(samples), right: Float32Array.from(rightSamples.slice(4800)), silence, controls, levels};
 }
 
 /** Fundamental from the autocorrelation peak nearest the expected period, refined by a parabola. */

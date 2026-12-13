@@ -1,9 +1,9 @@
 import {FaustMonoDspGenerator} from '@grame/faustwasm';
 import type {FaustMonoAudioWorkletNode, LooseFaustDspFactory} from '@grame/faustwasm';
-import {BRIDGE_POINTS, PARAMS, STRING_COUNT} from './params.ts';
+import {BRIDGE_POINTS, MAX_STRINGS, PARAMS, sizeFor} from './params.ts';
 import type {Values} from './params.ts';
 
-// Runs the compiled sitar string model (public/dsp/sitarString.wasm, built by
+// Runs the compiled sitar string model (public/dsp/sitarString-N.wasm, one for each number of strings in STRING_SIZES, built by
 // scripts/build-sitar-dsp.mjs) in an AudioWorklet. The model's bridge is laid out in samples of
 // string, so its behaviour depends on the sample rate; the page runs it at 48 kHz, the rate it was
 // checked at.
@@ -15,14 +15,19 @@ export const SAMPLE_RATE = 48000;
 /** The DSP smooths length over a few milliseconds; a pluck waits this long after a pitch change. */
 const SETTLE_MS = 20;
 
-let factory: Promise<LooseFaustDspFactory> | null = null;
-function loadFactory() {
+// One compiled model for each number of strings in STRING_SIZES, loaded when first needed.
+const factories = new Map<number, Promise<LooseFaustDspFactory>>();
+function loadFactory(size: number) {
   const base = import.meta.env.BASE_URL;
-  factory ??= Promise.all([
-    fetch(`${base}dsp/${NAME}.wasm`).then(r => { if (!r.ok) throw new Error('The sitar string DSP could not load.'); return r.arrayBuffer(); }),
-    fetch(`${base}dsp/${NAME}.json`).then(r => { if (!r.ok) throw new Error('The sitar string DSP description could not load.'); return r.text(); }),
-  ]).then(async ([bytes, json]) => ({module: await WebAssembly.compile(bytes), json}))
-    .catch(error => { factory = null; throw error; });
+  let factory = factories.get(size);
+  if (!factory) {
+    factory = Promise.all([
+      fetch(`${base}dsp/${NAME}-${size}.wasm`).then(r => { if (!r.ok) throw new Error('The sitar string DSP could not load.'); return r.arrayBuffer(); }),
+      fetch(`${base}dsp/${NAME}-${size}.json`).then(r => { if (!r.ok) throw new Error('The sitar string DSP description could not load.'); return r.text(); }),
+    ]).then(async ([bytes, json]) => ({module: await WebAssembly.compile(bytes), json}))
+      .catch(error => { factories.delete(size); throw error; });
+    factories.set(size, factory);
+  }
   return factory;
 }
 
@@ -34,7 +39,9 @@ export class SitarEngine {
   /** Displacement of the first string's points over the bridge, sampled once per audio block. */
   readonly probes = new Float32Array(BRIDGE_POINTS);
   /** Each string's pickup: the envelope of its own force on the bridge, before the output gain, sampled once per audio block. */
-  readonly levels = new Float32Array(STRING_COUNT);
+  readonly levels = new Float32Array(MAX_STRINGS);
+  /** How many strings the loaded model was compiled for; it can string any number up to that. */
+  size = 0;
   private node: FaustMonoAudioWorkletNode | null = null;
   private master: GainNode;
   private addresses = new Map<string, string>();
@@ -62,7 +69,8 @@ export class SitarEngine {
     const context = new AudioContext({sampleRate: SAMPLE_RATE, latencyHint: 'interactive'});
     const engine = new SitarEngine(context);
     try {
-      const loaded = await loadFactory();
+      engine.size = sizeFor(strings.length);
+      const loaded = await loadFactory(engine.size);
       const node = await new FaustMonoDspGenerator().createNode(context, undefined, loaded, false, 128, `sitar_string_${++processorId}`);
       if (!node) throw new Error('The browser could not create the Faust AudioWorklet.');
       for (const descriptor of node.getDescriptors()) engine.addresses.set(descriptor.label, descriptor.address);
@@ -70,7 +78,7 @@ export class SitarEngine {
         const point = Number(/y[\s_]*(\d+)$/.exec(path)?.[1]);
         if (point >= 1 && point <= BRIDGE_POINTS) engine.probes[point - 1] = value;
         const string = Number(/level[\s_]*(\d+)$/.exec(path)?.[1]);
-        if (string >= 1 && string <= STRING_COUNT) engine.levels[string - 1] = value;
+        if (string >= 1 && string <= MAX_STRINGS) engine.levels[string - 1] = value;
       });
       engine.node = node;
       engine.setValues(values);
@@ -109,7 +117,10 @@ export class SitarEngine {
   }
 
   setStrings(strings: StringState[]) {
-    strings.slice(0, STRING_COUNT).forEach((string, index) => this.setString(index, string));
+    const strung = strings.slice(0, this.size);
+    this.set('strings/count', strung.length);
+    strung.forEach((string, index) => this.setString(index, string));
+    this.levels.fill(0, strung.length);
   }
 
   /** Plucks one string. The pluck amplitude is shared and read as the pluck starts, so two plucks within 20 ms use the later one's. */
