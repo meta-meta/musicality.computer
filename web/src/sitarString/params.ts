@@ -51,9 +51,10 @@ export const sizeFor = (count: number) => STRING_SIZES.find(size => size >= coun
 /**
  * Oversampling factors and the string sizes each is compiled for: OVERSAMPLING in
  * scripts/build-sitar-dsp.mjs. At a factor the model runs at that many times 48 kHz with that many
- * times the points over the bridge; the larger sizes cost more than a browser's audio thread has.
+ * times the points over the bridge. Every size is compiled at every factor at the owner's request,
+ * though the larger ones cost more than a browser's audio thread may have.
  */
-export const OVERSAMPLING: Record<number, number[]> = {1: STRING_SIZES, 2: [4, 8], 4: [4]};
+export const OVERSAMPLING: Record<number, number[]> = {1: STRING_SIZES, 2: STRING_SIZES, 4: STRING_SIZES};
 export const OVERSAMPLING_FACTORS = [1, 2, 4];
 /** The highest factor up to the one asked for that is compiled for this many strings. */
 export const oversamplingFor = (count: number, wanted: number) =>

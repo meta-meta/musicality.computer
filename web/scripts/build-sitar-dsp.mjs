@@ -23,7 +23,7 @@ const testSize = Number(process.env.SITAR_NS ?? 4);
 // It is also compiled for each oversampling factor: the model then runs at that many times 48 kHz
 // with that many times the points over the bridge. Each lists the sizes it is built for, since the
 // larger ones cost more than a browser's audio thread has. Keep in step with OVERSAMPLING in params.ts.
-export const OVERSAMPLING = {1: SIZES, 2: [4, 8], 4: [4]};
+export const OVERSAMPLING = {1: SIZES, 2: SIZES, 4: SIZES};
 // SITAR_OS picks the factor the checks and `render` use.
 export const testOs = Number(process.env.SITAR_OS ?? 1);
 /** The sample rate `render` and the checks run at. */

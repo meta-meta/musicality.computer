@@ -595,7 +595,7 @@ export default function SitarStringPage() {
               </Text>
             </Flex>
             {oversamplingFor(count, play.oversampling) < play.oversampling && <Text fontSize="xs" color="orange.500">{play.oversampling}× is built for up to {Math.max(...OVERSAMPLING[play.oversampling])} strings; with {count} it runs {oversamplingFor(count, play.oversampling)}×.</Text>}
-            <Note>The points over the bridge lie one sample of wave travel apart, so the model resolves the bridge only as finely as its sample rate. At 2× and 4× the model runs at 96 and 192 kHz with 16 and 32 points on the same length of bridge, which the paper's author advises. The browser's audio stays at 48 kHz: the model is run faster inside it and its sound brought back down here, with nothing above 22 kHz kept. It costs about that many times squared in work, so 2× is built for up to 8 strings and 4× for up to 4. Changing it starts audio again.</Note>
+            <Note>The points over the bridge lie one sample of wave travel apart, so the model resolves the bridge only as finely as its sample rate. At 2× and 4× the model runs at 96 and 192 kHz with 16 and 32 points on the same length of bridge, which the paper's author advises. The browser's audio stays at 48 kHz: the model is run faster inside it and its sound brought back down here, with nothing above 22 kHz kept. It costs about that many times squared in work, and every string runs whether it is plucked or not, so many strings at 4× may be more than the audio thread can do in time: the sound then breaks up. Changing it starts audio again.</Note>
           </Stack>
           <Stack gap={1}>
             <Text fontSize="xs" fontWeight="semibold">Presets</Text>
