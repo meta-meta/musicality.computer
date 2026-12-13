@@ -1,0 +1,12 @@
+/* Sitar string page. Dials and plots reuse the theremin voice page's rules (.theremin-voice). */
+.sitar-string .sitar-spectrogram{position:relative;border-radius:6px;overflow:hidden;background:#000}
+.sitar-string .sitar-spectrogram canvas{width:100%;height:220px;display:block;image-rendering:pixelated}
+.sitar-string .sitar-spectrogram span{position:absolute;left:6px;font-size:10px;color:#9aa;pointer-events:none}
+.sitar-string .sitar-spectrogram-top{top:4px}
+.sitar-string .sitar-spectrogram-bottom{bottom:4px}
+
+/* Pluck pad: Tonnegg hue across (set by the page as --pad-hues), fading out toward a soft pluck. */
+.sitar-string .play-pad{background:linear-gradient(to top,var(--chakra-colors-bg) 0%,color-mix(in srgb,var(--chakra-colors-bg) 30%,transparent) 100%),var(--pad-hues)}
+.sitar-string .pad-octave{color:var(--chakra-colors-fg);border-left-color:color-mix(in srgb,var(--chakra-colors-fg) 45%,transparent)}
+.sitar-string .pad-dot{border-color:var(--chakra-colors-fg);background:transparent}
+.sitar-string .play-pad.sounding .pad-dot{background:var(--chakra-colors-fg)}

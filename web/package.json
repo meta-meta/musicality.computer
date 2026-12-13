@@ -8,7 +8,9 @@
     "build-ts": "tsc && vite build && sudo rm -rf /usr/share/nginx/html/ && sudo cp -a dist/. /usr/share/nginx/html",
     "build": "vite build",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:theremin-dsp": "node scripts/build-theremin-dsp.mjs",
+    "build:sitar-dsp": "node scripts/build-sitar-dsp.mjs"
   },
   "dependencies": {
     "@chakra-ui/react": "^3.2.3",
@@ -16,6 +18,7 @@
     "@fontsource/bravura": "^5.2.5",
     "@fontsource/bravura-text": "^5.2.5",
     "@fontsource/jetbrains-mono": "^5.2.6",
+    "@grame/faustwasm": "0.23.0",
     "@markusstrasser/pitchplease": "3.1.0",
     "@react-three/fiber": "^8.18.0",
     "@react-three/xr": "^6.6.32",

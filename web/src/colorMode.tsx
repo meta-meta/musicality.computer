@@ -1,4 +1,4 @@
-import {Button, Flex} from '@chakra-ui/react';
+import {Button, Flex, IconButton} from '@chakra-ui/react';
 import {IoMoon, IoSunny} from 'react-icons/io5';
 import {useColorMode} from './components/chakra-ui/color-mode.tsx';
 
@@ -24,6 +24,17 @@ const ColorMode = (): JSX.Element => {
         {colorMode === 'light' ? <IoMoon/> : <IoSunny/>}
       </Button>
     </Flex>
+  );
+};
+
+/** The theme toggle alone, for pages that place it themselves instead of using the bar. */
+export const ColorModeButton = (): JSX.Element => {
+  const {colorMode, toggleColorMode} = useColorMode();
+  return (
+    <IconButton size="xs" variant="ghost" onClick={toggleColorMode}
+      aria-label={colorMode === 'light' ? 'Dark theme' : 'Light theme'}>
+      {colorMode === 'light' ? <IoMoon/> : <IoSunny/>}
+    </IconButton>
   );
 };
 

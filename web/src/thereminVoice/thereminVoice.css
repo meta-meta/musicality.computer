@@ -1,0 +1,57 @@
+/* Theremin voice page: many small dials in a grid. The rate picker's own help, unit switch,
+   clock label and landmark settings are hidden here; its dial, readout and octave buttons stay. */
+.theremin-voice .theremin-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.theremin-voice .theremin-cell{min-width:0}
+.theremin-voice .theremin-cell-wide{grid-column:1/-1}
+.theremin-voice .frequency-dial-container{max-width:170px;margin-top:2px}
+.theremin-voice .frequency-picker-heading{font-size:12px;justify-content:center;text-align:center;min-height:2.4em;line-height:1.2}
+.theremin-voice .frequency-scale,
+.theremin-voice .rate-clock-label,
+.theremin-voice .rate-unit-switch,
+.theremin-voice .frequency-help,
+.theremin-voice .frequency-center-label:first-child{display:none}
+.theremin-voice .frequency-readout{font-size:20px !important;letter-spacing:-0.5px}
+.theremin-voice .frequency-octaves{margin-top:4px}
+.theremin-voice .frequency-octaves>span{display:none}
+.theremin-voice .frequency-octaves button{min-height:28px;min-width:38px;font-size:12px}
+.theremin-voice .picker-configuration{display:none}
+.theremin-voice .spiral-dial .frequency-center{pointer-events:none}
+.theremin-voice .spiral-dial .frequency-entry{pointer-events:auto}
+.theremin-voice .spiral-dial-range{font-size:11px;color:var(--rp-muted);text-align:center;margin-top:2px}
+.theremin-voice .spiral-dial-track-back{fill:none;stroke:var(--rp-canvas);stroke-width:10;stroke-linecap:round}
+.theremin-voice .spiral-dial-fill{fill:none;stroke:var(--rp-accent);stroke-width:3;stroke-linecap:round}
+.theremin-voice .theremin-switch{font-size:14px;padding:4px 0}
+/* Stage pictures */
+.theremin-voice .timbre-chip{width:150px;height:150px;flex-shrink:0;background:#000;border-radius:12px}
+.theremin-voice .partial-bars{width:100%;height:auto;display:block}
+.theremin-voice .stage-plot{margin:0}
+.theremin-voice .stage-plot svg{width:100%;height:auto;display:block}
+.theremin-voice .transfer-plot{width:150px;flex-shrink:0}
+.theremin-voice .stage-plot figcaption{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--rp-muted);margin-top:2px}
+.theremin-voice .live-scope{width:100%;height:160px;display:block;background:var(--rp-canvas);border-radius:6px;--scope-ink:var(--chakra-colors-cyan-400);--scope-grid:var(--chakra-colors-fg-muted)}
+/* Play pad: pitch across, volume up */
+.theremin-voice .play-pad{position:relative;height:150px;border:1px solid var(--rp-edge);border-radius:8px;background:linear-gradient(to top,var(--rp-canvas),transparent);touch-action:none;cursor:crosshair;user-select:none}
+.theremin-voice .play-pad.sounding{border-color:var(--rp-accent)}
+.theremin-voice .pad-octave{position:absolute;bottom:0;top:0;border-left:1px dashed var(--rp-edge);font-size:10px;color:var(--rp-muted);padding:2px 3px;pointer-events:none}
+.theremin-voice .pad-marker{position:absolute;bottom:0;border-left:2px solid var(--chakra-colors-orange-400);height:40%;font-size:10px;color:var(--chakra-colors-orange-400);padding:0 3px;display:flex;align-items:flex-end;pointer-events:none}
+.theremin-voice .pad-dot{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--rp-surface);border:2px solid var(--rp-accent);pointer-events:none}
+.theremin-voice .play-pad.sounding .pad-dot{background:var(--rp-accent)}
+/* Keep the pictures at a readable size on a wide window. */
+.theremin-voice .partial-bars{max-width:560px}
+.theremin-voice .stage-plot:not(.transfer-plot){max-width:520px}
+.theremin-voice .play-pad{overflow:hidden}
+/* The pinned oscillator bank: copy folds away and the pictures shrink while it is stuck. */
+.theremin-voice .collapsible{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .25s ease,opacity .2s ease}
+.theremin-voice .collapsible>div{min-height:0;overflow:hidden}
+.theremin-voice .bank-sticky.stuck .collapsible{grid-template-rows:0fr;opacity:0}
+/* The Output section pinned to the bottom of the panel: its note folds away and the trace shrinks. */
+.theremin-voice .output-pin.stuck .collapsible{grid-template-rows:0fr;opacity:0}
+.theremin-voice .output-pin .stage-plot svg{transition:max-height .25s ease}
+.theremin-voice .output-pin.stuck .stage-plot svg{max-height:96px}
+.theremin-voice .bank-sticky .timbre-chip{transition:width .25s ease,height .25s ease}
+.theremin-voice .bank-sticky.stuck .timbre-chip{width:96px;height:96px}
+.theremin-voice .bank-sticky .partial-bars{max-height:480px;transition:max-height .25s ease}
+.theremin-voice .bank-sticky.stuck .partial-bars{max-height:200px}
+.theremin-voice .bank-sticky .stage-plot svg{max-height:200px;transition:max-height .25s ease}
+.theremin-voice .bank-sticky.stuck .stage-plot svg{max-height:52px}
+.theremin-voice .bank-sticky.stuck .stage-plot figcaption{display:none}

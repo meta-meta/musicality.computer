@@ -1,0 +1,78 @@
+// Compiles the sitar string model (src/dsp/sitarString.dsp, after Siddiq 2012) to WebAssembly for
+// the /sitar/string page, and checks that a plucked note is finite, audible and in tune.
+// Run with `npm run build:sitar-dsp` after changing the .dsp; the outputs in public/dsp are
+// committed so the dev server and the site build do not need the Faust compiler.
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {FaustCompiler, FaustMonoDspGenerator, LibFaust, instantiateFaustModuleFromFile} from '@grame/faustwasm/dist/esm/index.js';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const name = 'sitarString';
+const dependency = resolve(root, 'node_modules/@grame/faustwasm');
+await mkdir(resolve(root, 'public/dsp'), {recursive: true});
+
+const compiler = new FaustCompiler(new LibFaust(await instantiateFaustModuleFromFile(resolve(dependency, 'libfaust-wasm/libfaust-wasm.js'))));
+const code = await readFile(resolve(root, `src/dsp/${name}.dsp`), 'utf8');
+const generator = await new FaustMonoDspGenerator().compile(compiler, name, code, '-ftz 2');
+if (!generator?.factory) throw new Error(compiler.getErrorMessage() || `${name} compilation failed.`);
+await writeFile(resolve(root, `public/dsp/${name}.wasm`), generator.factory.code);
+await writeFile(resolve(root, `public/dsp/${name}.json`), generator.getJSON());
+console.log(`Compiled ${name} with Faust ${compiler.version()}: ${generator.factory.code.length} bytes.`);
+
+/** Renders one plucked note. `settings` maps control labels (such as 'bridge/flat bridge') to values. */
+export async function render(settings, seconds = 1, sampleRate = 48000, changes = []) {
+  const processor = await generator.createOfflineProcessor(sampleRate, 128);
+  const address = label => {
+    const found = processor.getDescriptors().find(p => p.label === label)?.address;
+    if (!found) throw new Error(`Missing parameter ${label}`);
+    return found;
+  };
+  // 'string/frequency' is a shorthand kept for these checks: the length that gives it at the given
+  // (or default) tension and density, since the model takes length, tension and density.
+  const {'string/frequency': hz, ...rest} = settings;
+  if (hz) rest['string/length'] = Math.sqrt((rest['string/tension'] ?? 36.73) / ((rest['string/density'] ?? 0.55) / 1000)) / (2 * hz);
+  for (const [label, value] of Object.entries(rest)) processor.setParamValue(address(label), value);
+  const silence = processor.render([], 4800)[0];
+  processor.setParamValue(address('string/pluck'), 1);
+  // `changes` are [{at: seconds after the pluck, settings}], applied to the sounding note in order.
+  const samples = [];
+  let done = 0;
+  for (const change of [...changes, {at: seconds, settings: {}}]) {
+    const until = Math.round(Math.min(seconds, change.at) * sampleRate);
+    if (until > done) samples.push(...processor.render([], until - done)[0]);
+    done = Math.max(done, until);
+    for (const [label, value] of Object.entries(change.settings)) processor.setParamValue(address(label), value);
+  }
+  const controls = processor.getDescriptors().length;
+  processor.destroy();
+  return {samples: Float32Array.from(samples), silence, controls};
+}
+
+/** Fundamental from the autocorrelation peak nearest the expected period, refined by a parabola. */
+export function fundamental(samples, sampleRate, expected) {
+  const from = Math.round(sampleRate * 0.2), size = Math.min(samples.length - from, 16384) - 2 * Math.ceil(sampleRate / expected);
+  const at = lag => { let sum = 0; for (let i = 0; i < size; i++) sum += samples[from + i] * samples[from + i + lag]; return sum; };
+  const guess = sampleRate / expected;
+  let best = 0, bestLag = 0;
+  for (let lag = Math.floor(guess * 0.9); lag <= Math.ceil(guess * 1.1); lag++) { const v = at(lag); if (v > best) { best = v; bestLag = lag; } }
+  const [a, b, c] = [at(bestLag - 1), best, at(bestLag + 1)];
+  return sampleRate / (bestLag + 0.5 * (a - c) / (a - 2 * b + c));
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // The plain string (no bridge, no dispersion) must be in tune; with them the pitch moves, which is
+  // reported, not required: stretched partials and the bridge both pull it sharp.
+  const plain = {'bridge/flat bridge': 0, 'dispersion/allpass coefficient': 0};
+  for (const hz of [110, 146.83, 440]) {
+    const {samples, silence, controls} = await render({'string/frequency': hz});
+    const peak = samples.reduce((n, v) => Math.max(n, Math.abs(v)), 0);
+    if (silence.some(v => v !== 0)) throw new Error(`${name} sounded before it was plucked.`);
+    if (!samples.every(Number.isFinite) || peak < 0.001) throw new Error(`${name} did not produce finite audible samples at ${hz} Hz.`);
+    const cents = 1200 * Math.log2(fundamental(samples, 48000, hz) / hz);
+    const plainCents = 1200 * Math.log2(fundamental((await render({'string/frequency': hz, ...plain})).samples, 48000, hz) / hz);
+    console.log(`${hz} Hz: ${controls} controls, peak ${peak.toFixed(4)}; period ${cents.toFixed(1)} cents from the set frequency with the defaults, ${plainCents.toFixed(2)} as a plain string.`);
+    if (Math.abs(plainCents) > 2) throw new Error(`${name} as a plain string is ${plainCents.toFixed(1)} cents off at ${hz} Hz.`);
+  }
+  compiler.deleteAllDSPFactories();
+}
