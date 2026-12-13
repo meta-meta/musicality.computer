@@ -1,7 +1,7 @@
 // Controls of the sitar string model (src/dsp/sitarString.dsp), after S. Siddiq, "A Physical Model
 // of the Nonlinear Sitar String", Archives of Acoustics 37(1), 2012. Keep paths, ranges and initial
-// values in step with the .dsp. Frequency (shown as string length), pluck, mute and level are played
-// by the page, not stored here.
+// values in step with the .dsp. Each string's length and tension, the plucks, mute and level are
+// played by the page, not stored here.
 
 export type SitarParam = {
   path: string;
@@ -30,10 +30,19 @@ export const PARAMS: SitarParam[] = [
   p('bridge/stiffness Q', 'stiffness Q', 0, 0, 0.05),
   p('bridge/loss d', 'loss d', 0.00005, 0, 0.002),
   p('bridge/loss b', 'loss b', 0.97, 0, 1),
+  p('body/coupling', 'coupling', 0.3, 0, 1),
+  p('body/size', 'size', 1, 0.5, 2),
+  p('body/resonance', 'resonance Q', 25, 2, 80),
+  p('body/level', 'level', 0.5, 0, 4),
+  p('input/to strings', 'input to strings', 0, 0, 1),
+  p('input/to body', 'input to body', 0, 0, 1),
   p('output/termination only', 'fixed-end force only', 0, 0, 1, 'switch'),
 ];
 
 export const PARAM = Object.fromEntries(PARAMS.map(param => [param.path, param])) as Record<string, SitarParam>;
+
+/** Strings on the one body: NS in the .dsp. */
+export const STRING_COUNT = 4;
 
 /** Finite-difference points over the bridge: M in the .dsp, and the number of probe outputs. */
 export const BRIDGE_POINTS = 8;

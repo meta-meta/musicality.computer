@@ -30,17 +30,27 @@ export async function render(settings, seconds = 1, sampleRate = 48000, changes 
   };
   // 'string/frequency' is a shorthand kept for these checks: the length that gives it at the given
   // (or default) tension and density, since the model takes length, tension and density.
-  const {'string/frequency': hz, ...rest} = settings;
-  if (hz) rest['string/length'] = Math.sqrt((rest['string/tension'] ?? 36.73) / ((rest['string/density'] ?? 0.55) / 1000)) / (2 * hz);
+  // 'string/tension' sets every string's tension. `input` is a function of the sample index, or absent for silence.
+  const {'string/frequency': hz, 'string/tension': allTension, input, pluck = 'strings/pluck 1', ...rest} = settings;
+  if (allTension) for (let n = 1; n <= 4; n++) rest[`strings/tension ${n}`] ??= allTension;
+  if (hz) rest['strings/length 1'] = Math.sqrt((rest['strings/tension 1'] ?? 36.73) / ((rest['string/density'] ?? 0.55) / 1000)) / (2 * hz);
+  let clock = 0;
+  const run = count => {
+    const block = new Float32Array(count);
+    if (input) for (let i = 0; i < count; i++) block[i] = input(clock + i);
+    clock += count;
+    return processor.render([block], count)[0];
+  };
   for (const [label, value] of Object.entries(rest)) processor.setParamValue(address(label), value);
-  const silence = processor.render([], 4800)[0];
-  processor.setParamValue(address('string/pluck'), 1);
+  const silence = run(4800);
+  // `pluck` names the string to pluck, or is null to pluck none.
+  if (pluck) processor.setParamValue(address(pluck), 1);
   // `changes` are [{at: seconds after the pluck, settings}], applied to the sounding note in order.
   const samples = [];
   let done = 0;
   for (const change of [...changes, {at: seconds, settings: {}}]) {
     const until = Math.round(Math.min(seconds, change.at) * sampleRate);
-    if (until > done) samples.push(...processor.render([], until - done)[0]);
+    if (until > done) for (const v of run(until - done)) samples.push(v);
     done = Math.max(done, until);
     for (const [label, value] of Object.entries(change.settings)) processor.setParamValue(address(label), value);
   }
@@ -63,7 +73,7 @@ export function fundamental(samples, sampleRate, expected) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // The plain string (no bridge, no dispersion) must be in tune; with them the pitch moves, which is
   // reported, not required: stretched partials and the bridge both pull it sharp.
-  const plain = {'bridge/flat bridge': 0, 'dispersion/allpass coefficient': 0};
+  const plain = {'bridge/flat bridge': 0, 'dispersion/allpass coefficient': 0, 'body/coupling': 0, 'body/level': 0};
   for (const hz of [110, 146.83, 440]) {
     const {samples, silence, controls} = await render({'string/frequency': hz});
     const peak = samples.reduce((n, v) => Math.max(n, Math.abs(v)), 0);

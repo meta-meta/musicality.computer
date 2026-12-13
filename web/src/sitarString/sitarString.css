@@ -10,3 +10,15 @@
 .sitar-string .pad-octave{color:var(--chakra-colors-fg);border-left-color:color-mix(in srgb,var(--chakra-colors-fg) 45%,transparent)}
 .sitar-string .pad-dot{border-color:var(--chakra-colors-fg);background:transparent}
 .sitar-string .play-pad.sounding .pad-dot{background:var(--chakra-colors-fg)}
+
+/* A pad for each string. */
+.sitar-string .sitar-string-row .play-pad{height:84px}
+
+/* Strum pattern: a row for each string, a column for each step. */
+.sitar-string .strum-grid{display:grid;gap:3px;align-items:center}
+.sitar-string .strum-label{font-size:.7rem;color:var(--chakra-colors-fg-muted)}
+.sitar-string .strum-cell{height:1.25rem;border-radius:3px;border:1px solid var(--chakra-colors-border);background:transparent;cursor:pointer;padding:0}
+.sitar-string .strum-cell[data-off-beat]{border-style:dashed}
+.sitar-string .strum-cell[data-on]{background:var(--chakra-colors-fg);border-color:var(--chakra-colors-fg)}
+.sitar-string .strum-cell[data-now]{outline:2px solid var(--chakra-colors-orange-400);outline-offset:1px}
+.sitar-string .strum-cell:focus-visible{outline:2px solid var(--chakra-colors-blue-400);outline-offset:1px}

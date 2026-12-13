@@ -1,6 +1,6 @@
 import {FaustMonoDspGenerator} from '@grame/faustwasm';
 import type {FaustMonoAudioWorkletNode, LooseFaustDspFactory} from '@grame/faustwasm';
-import {BRIDGE_POINTS, PARAMS} from './params.ts';
+import {BRIDGE_POINTS, PARAMS, STRING_COUNT} from './params.ts';
 import type {Values} from './params.ts';
 
 // Runs the compiled sitar string model (public/dsp/sitarString.wasm, built by
@@ -31,12 +31,13 @@ let processorId = 0;
 export class SitarEngine {
   readonly context: AudioContext;
   readonly analyser: AnalyserNode;
-  /** Displacement of the string's points over the bridge, sampled once per audio block. */
+  /** Displacement of the first string's points over the bridge, sampled once per audio block. */
   readonly probes = new Float32Array(BRIDGE_POINTS);
   private node: FaustMonoAudioWorkletNode | null = null;
   private master: GainNode;
   private addresses = new Map<string, string>();
-  private pluckTimers: number[] = [];
+  private pluckTimers: number[][] = [];
+  private input: {stream: MediaStream; source: MediaStreamAudioSourceNode} | null = null;
 
   private constructor(context: AudioContext) {
     this.context = context;
@@ -55,7 +56,7 @@ export class SitarEngine {
     limiter.connect(context.destination);
   }
 
-  static async create(values: Values, string: StringState) {
+  static async create(values: Values, strings: StringState[]) {
     const context = new AudioContext({sampleRate: SAMPLE_RATE, latencyHint: 'interactive'});
     const engine = new SitarEngine(context);
     try {
@@ -69,9 +70,15 @@ export class SitarEngine {
       });
       engine.node = node;
       engine.setValues(values);
-      engine.setString(string);
+      engine.setStrings(strings);
       // The model's output is a force in displacement units per sample, a few hundredths at most.
       engine.set('output/level', 8);
+      // The model has an audio input. A silent source keeps that input fed when no microphone is
+      // connected, so the worklet always has a channel to read.
+      const silence = context.createConstantSource();
+      silence.offset.value = 0;
+      silence.connect(node);
+      silence.start();
       node.connect(engine.analyser);
       await context.resume();
       return engine;
@@ -90,22 +97,50 @@ export class SitarEngine {
     for (const param of PARAMS) this.set(param.path, values[param.path]);
   }
 
-  /** Sets the string. The DSP smooths each, so changing a sounding string slides (length) or bends (tension) the note. */
-  setString({length, tension, density}: StringState) {
-    this.set('string/length', Math.min(700, Math.max(0.005, length)));
-    this.set('string/tension', Math.min(4000, Math.max(1, tension)));
+  /** Sets one string (0 is the first). The DSP smooths each value, so changing a sounding string slides (length) or bends (tension) the note. Density is shared. */
+  setString(index: number, {length, tension, density}: StringState) {
+    this.set(`strings/length ${index + 1}`, Math.min(700, Math.max(0.005, length)));
+    this.set(`strings/tension ${index + 1}`, Math.min(4000, Math.max(1, tension)));
     this.set('string/density', Math.min(10, Math.max(0.05, density)));
   }
 
-  pluck(string: StringState, amplitude: number) {
-    this.pluckTimers.forEach(clearTimeout);
-    this.setString(string);
-    this.set('string/pluck amplitude', Math.min(4, Math.max(0, amplitude)));
-    this.set('string/pluck', 0);
-    this.pluckTimers = [
-      window.setTimeout(() => this.set('string/pluck', 1), SETTLE_MS),
-      window.setTimeout(() => this.set('string/pluck', 0), SETTLE_MS + 60),
+  setStrings(strings: StringState[]) {
+    strings.slice(0, STRING_COUNT).forEach((string, index) => this.setString(index, string));
+  }
+
+  /** Plucks one string. The pluck amplitude is shared and read as the pluck starts, so two plucks within 20 ms use the later one's. */
+  pluck(index: number, string: StringState, amplitude: number) {
+    const button = `strings/pluck ${index + 1}`;
+    this.pluckTimers[index]?.forEach(clearTimeout);
+    this.setString(index, string);
+    this.set(button, 0);
+    this.pluckTimers[index] = [
+      window.setTimeout(() => { this.set('string/pluck amplitude', Math.min(4, Math.max(0, amplitude))); this.set(button, 1); }, SETTLE_MS),
+      window.setTimeout(() => this.set(button, 0), SETTLE_MS + 60),
     ];
+  }
+
+  get inputOn() { return this.input !== null; }
+
+  /**
+   * Feeds the browser's audio input (a microphone or line in) to the model, which routes it by its
+   * "input" controls. The browser's echo cancelling, noise suppression and gain control are asked
+   * off, since they are made for speech. The browser asks the user for permission.
+   */
+  async enableInput() {
+    if (this.input || !this.node) return;
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser offers no audio input here (it needs a secure page).');
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
+    if (!this.node || this.context.state === 'closed') { stream.getTracks().forEach(track => track.stop()); return; }
+    const source = this.context.createMediaStreamSource(stream);
+    source.connect(this.node);
+    this.input = {stream, source};
+  }
+
+  disableInput() {
+    this.input?.source.disconnect();
+    this.input?.stream.getTracks().forEach(track => track.stop());
+    this.input = null;
   }
 
   mute(on: boolean) {
@@ -123,7 +158,8 @@ export class SitarEngine {
   }
 
   async close() {
-    this.pluckTimers.forEach(clearTimeout);
+    this.pluckTimers.flat().forEach(clearTimeout);
+    this.disableInput();
     this.node?.setOutputParamHandler(null);
     this.node?.stop();
     this.node?.disconnect();

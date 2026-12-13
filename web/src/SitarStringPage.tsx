@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {CSSProperties} from 'react';
 import type {ReactNode} from 'react';
 import {Box, Button, Flex, Grid, Heading, HStack, Link, Stack, Text} from '@chakra-ui/react';
@@ -15,7 +15,7 @@ import {LiveScope, PlayPad} from './thereminVoice/views.tsx';
 import './components/ratePicker/ratePicker.css';
 import './thereminVoice/thereminVoice.css';
 import './sitarString/sitarString.css';
-import {clampValue, DEFAULT_DENSITY, DEFAULT_TENSION, defaultValues, DENSITY_RANGE, hzToLengthCm, hzToMidi, MAX_TENSION, midiToHz, MIN_TENSION, lengthCmToHz, loadValues, MAX_HZ, MIN_HZ, PARAM, saveValues, TENSION_RANGE, VARIANTS, WAVE_SPEED, waveSpeed} from './sitarString/params.ts';
+import {clampValue, DEFAULT_DENSITY, DEFAULT_TENSION, defaultValues, DENSITY_RANGE, hzToLengthCm, hzToMidi, MAX_TENSION, midiToHz, MIN_TENSION, lengthCmToHz, loadValues, MAX_HZ, MIN_HZ, PARAM, saveValues, STRING_COUNT, TENSION_RANGE, VARIANTS, WAVE_SPEED, waveSpeed} from './sitarString/params.ts';
 import type {Values} from './sitarString/params.ts';
 import {SitarEngine} from './sitarString/engine.ts';
 import {BridgeView, COLOR_REFERENCE_HZ, LiveTimbreChip, Spectrogram} from './sitarString/views.tsx';
@@ -38,13 +38,13 @@ const STAGES: Stage[] = [
     id: 'pluck', emoji: '🪕', title: '1 · Pluck', step: 0,
     about: 'The string is pulled into a triangle at the pluck position and let go. At one fifth of the string, an ideal string has no 5th, 10th or 15th partial (the Young-Helmholtz law); the paper shows the sitar, and the model with its bridge, break that rule.',
     paths: ['string/pluck amplitude', 'string/pluck position'],
-    note: 'Pluck position is the fraction of the string\'s length from the bridge: 0.02 is beside the bridge, 0.98 beside the far end. An ideal string sounds the same at 0.2 and 0.8; with the bridge on, the two differ. Impetus is how far the string is pulled, in the unit the bridge\'s heights are measured in, so a harder pluck is not only louder: it wraps further round the bridge and buzzes more. The Pluck button and the top of the pad use the dial\'s value; lower on the pad is softer. Not from the paper, which sets the string\'s starting shape directly: here one period of that shape\'s travelling wave is fed into the loop, so a new pluck adds to a string that is still sounding.',
+    note: 'Pluck position is the fraction of the string\'s length from the bridge: 0.02 is beside the bridge, 0.98 beside the far end. An ideal string sounds the same at 0.2 and 0.8; with the bridge on, the two differ. Impetus is how far the string is pulled, in the unit the bridge\'s heights are measured in, so a harder pluck is not only louder: it wraps further round the bridge and buzzes more. Strum and the top of a pad use the dial\'s value; lower on a pad is softer. Not from the paper, which sets the string\'s starting shape directly: here one period of that shape\'s travelling wave is fed into the loop, so a new pluck adds to a string that is still sounding.',
   },
   {
     id: 'waveguide', emoji: '➰', title: '2 · Waveguide', step: 2,
     about: 'Most of the string is a delay loop: two travelling waves, reflected with a change of sign at each end. A low-pass filter in the loop makes high partials die sooner. The paper names no filter; this is a two-point average.',
     paths: ['string/decay', 'string/damping'],
-    note: 'Length, tension and density set the pitch together: frequency = √(tension ÷ density) ÷ (2 × length). The model sounds from 1 to 1500 Hz, so the length dial runs between the lengths that give those two pitches at the current tension and density, and one turn of it doubles the length. Below about 40 Hz the output filter that removes any steady push on the bridge also thins the lowest partials. Length works as a fret does, so half the length is an octave up, and turning any of the three slides a sounding note. Pressing the pad sets the length; dragging sideways on it while holding changes the tension to reach the pitch under the pointer, which the model smooths over about 20 ms. Tension and density also set how hard the string pulls on the bridge for the same movement, so a tighter or heavier string is louder, and how far apart the eight points over the bridge lie (' + (800 * WAVE_SPEED / 48000).toFixed(1) + ' cm in all for the default string), so the same bridge looks shorter to a faster string. The paper gives none of the three; the defaults put 146.83 Hz on 88 cm of 0.3 mm steel. Decay is the time the loop alone takes to fall 60 dB; the bridge takes more. Damping moves the filter from none (0) to an equal average of two samples (0.5).',
+    note: 'Length, tension and density set the pitch together: frequency = √(tension ÷ density) ÷ (2 × length). The model sounds from 1 to 1500 Hz, so the length dial runs between the lengths that give those two pitches at the current tension and density, and one turn of it doubles the length. Below about 40 Hz the output filter that removes any steady push on the bridge also thins the lowest partials. Length works as a fret does, so half the length is an octave up, and turning any of the three slides a sounding note. Tension and density are shared by the four strings; each has its own length, which pressing its pad sets, and the length dial follows the string last played. Dragging sideways on a pad while holding changes that string\'s tension to reach the pitch under the pointer, which the model smooths over about 20 ms. Tension and density also set how hard the string pulls on the bridge for the same movement, so a tighter or heavier string is louder, and how far apart the eight points over the bridge lie (' + (800 * WAVE_SPEED / 48000).toFixed(1) + ' cm in all for the default string), so the same bridge looks shorter to a faster string. The paper gives none of the three; the defaults put 146.83 Hz on 88 cm of 0.3 mm steel. Decay is the time the loop alone takes to fall 60 dB; the bridge takes more. Damping moves the filter from none (0) to an equal average of two samples (0.5).',
   },
   {
     id: 'dispersion', emoji: '🌈', title: '3 · Dispersion', step: 4,
@@ -54,12 +54,24 @@ const STAGES: Stage[] = [
   },
   {
     id: 'bridge', emoji: '🌉', title: '4 · Flat bridge', step: 7,
-    about: 'The last eight samples of string before its fixed end are worked out point by point (the paper\'s Eq. 13). A point cannot pass below the bridge\'s curved surface: it is held on it, and the energy of that motion is lost. As the string wraps and unwraps, its sounding length changes within each cycle, which is the sitar\'s buzz.',
+    about: 'The last eight samples of string before its fixed end are worked out point by point (the paper\'s Eq. 13). A point cannot pass below the bridge\'s curved surface: it is held on it, and the energy of that motion is lost. As the string wraps and unwraps, its sounding length changes within each cycle, which is the sitar\'s buzz. Every string has this bridge; the picture shows string 1.',
     paths: ['bridge/flat bridge', 'bridge/curvature', 'bridge/slope', 'bridge/thread height', 'bridge/thread position', 'bridge/stiffness Q', 'bridge/loss d', 'bridge/loss b'],
     note: 'The surface drops by slope × n + curvature × n² at point n, in the displacement unit of the pluck impetus; the paper gives no profile. With both at 0 the bridge is a plane the string rests on, and the note dies in under a second. The thread is the tanpura\'s jiva, also not from the paper: its height lifts the string\'s end off the surface, and its position is how far the surface\'s crown lies in front of it, in points of the default string, so the surface rises toward the string before it falls away. The string grazes the crown when the height is near curvature × position². Stiffness Q is Eq. 13\'s dispersion term, which is unstable as printed; the page slows this segment to keep it stable, which detunes the note, by about 12 cents at its largest. Loss d and b are the paper\'s values.',
   },
   {
-    id: 'output', emoji: '🔊', title: '5 · Output', step: 9,
+    id: 'body', emoji: '🪘', title: '5 · Body', step: 8,
+    about: 'Not from the paper, which has one string and no body. Every string pulls on one bridge, the bridge sits on a body with six damped resonances, and the body moves the bridge a little under every string. That movement is how a string that was not plucked comes to ring when another sounds a pitch it shares.',
+    paths: ['body/coupling', 'body/size', 'body/resonance', 'body/level'],
+    note: 'Coupling is how far the bridge yields: 0 is the paper\'s fixed end, and at 1 a steady pull moves the bridge a fiftieth as far as the string\'s nearest point. Size scales every resonance, larger being lower; they start at 98, 185, 272, 405, 610 and 880 Hz, which are not measured from an instrument. Resonance Q is how long they ring. Level is how much of the body\'s ringing is added to the sound. A string tighter or heavier than the default is heard louder but does not move the bridge more.',
+  },
+  {
+    id: 'input', emoji: '🎤', title: '6 · Audio input', step: 10,
+    about: 'A microphone or line input can be fed into the model in two places: into every string\'s loop, where the strings ring at whatever pitches they share with it, and onto the body, which then shakes the bridge under the strings.',
+    paths: ['input/to strings', 'input/to body'],
+    note: 'Both start at 0, so switching the input on changes nothing until a dial is turned. With loudspeakers the microphone hears the strings and feeds them back; use headphones or keep the dials low. The browser\'s echo cancelling, noise suppression and automatic gain are asked off.',
+  },
+  {
+    id: 'output', emoji: '🔊', title: '7 · Output', step: 11,
     about: 'The paper takes the force of the string on the bridge as the sound, with no body and no sympathetic strings. Here that is the pull at the fixed end plus the force of every point pressed on the bridge. The switch leaves the contact forces out.',
     paths: ['output/termination only'],
   },
@@ -94,16 +106,60 @@ const writeJson = (key: string, value: unknown) => {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* applies for this visit */ }
 };
 
-type PlaySettings = {frequency: number; amplitude: number; level: number; repeat: boolean; tension: number; density: number; padLow: number; padHigh: number};
-const DEFAULT_PLAY: PlaySettings = {frequency: 146.83, amplitude: 0.8, level: 0.5, repeat: false, tension: DEFAULT_TENSION, density: DEFAULT_DENSITY, padLow: 24, padHigh: PAD_MAX_MIDI};
-const REPEAT_SECONDS = 2.5;
+type PlaySettings = {
+  /** Each string's own pitch at the shared tension, which sets its length; and the strength it was last plucked at, 0 to 1. */
+  frequencies: number[]; amplitudes: number[];
+  /** The string last played: the one the length dial, the scope and the timbre chip follow. */
+  selected: number;
+  level: number; repeat: boolean; tension: number; density: number; padLow: number; padHigh: number;
+  /** The strum pattern: for each step, the strings plucked on it as bits (string 1 is bit 0). 0 is a rest. */
+  pattern: number[];
+  /** Seconds per step, and the share of each pair of steps that the first one takes: 0.5 is even. */
+  stepSeconds: number; swing: number;
+  /** 0 to 1: how far each pluck of the pattern strays, at random, in time and strength. */
+  humanize: number;
+};
+/** At full humanize a pluck lands up to this many seconds early or late, and is as soft as this share of the impetus. */
+const HUMANIZE_SECONDS = 0.04;
+const HUMANIZE_SOFTEST = 0.5;
+const MAX_STEPS = 16;
+const STEP_SECONDS_RANGE = [0.05, 2] as const;
+const SWING_RANGE = [0.5, 0.8] as const;
+/** When step `index` starts, in steps from the start of the pattern. Swing delays every second step. */
+const stepStart = (index: number, swing: number) => index - index % 2 + (index % 2 ? 2 * swing : 0);
+// A tanpura-like set on the default note: the string itself, a fifth above, and two an octave above.
+const DEFAULT_PLAY: PlaySettings = {
+  frequencies: [1, 1.5, 2, 2].map(ratio => 146.83 * ratio), amplitudes: Array(STRING_COUNT).fill(0.8), selected: 0,
+  level: 0.5, repeat: false, tension: DEFAULT_TENSION, density: DEFAULT_DENSITY, padLow: 24, padHigh: PAD_MAX_MIDI,
+  // Each string in turn, then two steps of rest.
+  pattern: [1, 2, 4, 8, 0, 0], stepSeconds: 0.4, swing: 0.5, humanize: 0,
+};
+
+function loadPlay(): PlaySettings {
+  const stored = readJson(PLAY_KEY, DEFAULT_PLAY);
+  const numbers = (list: unknown, fallback: number[], min: number, max: number) =>
+    Array.isArray(list) && list.length === STRING_COUNT && list.every(Number.isFinite) ? list.map(v => Math.min(max, Math.max(min, v))) : fallback;
+  return {
+    ...stored,
+    frequencies: numbers(stored.frequencies, DEFAULT_PLAY.frequencies, MIN_HZ, MAX_HZ),
+    amplitudes: numbers(stored.amplitudes, DEFAULT_PLAY.amplitudes, 0, 1),
+    selected: Number.isInteger(stored.selected) && stored.selected >= 0 && stored.selected < STRING_COUNT ? stored.selected : 0,
+    pattern: Array.isArray(stored.pattern) && stored.pattern.length >= 1 && stored.pattern.length <= MAX_STEPS && stored.pattern.every(Number.isInteger)
+      ? stored.pattern.map(step => step & (2 ** STRING_COUNT - 1)) : DEFAULT_PLAY.pattern,
+    stepSeconds: Number.isFinite(stored.stepSeconds) ? Math.min(STEP_SECONDS_RANGE[1], Math.max(STEP_SECONDS_RANGE[0], stored.stepSeconds)) : DEFAULT_PLAY.stepSeconds,
+    humanize: Number.isFinite(stored.humanize) ? Math.min(1, Math.max(0, stored.humanize)) : 0,
+    swing: Number.isFinite(stored.swing) ? Math.min(SWING_RANGE[1], Math.max(SWING_RANGE[0], stored.swing)) : DEFAULT_PLAY.swing,
+  };
+}
 
 const Note = ({children}: {children: ReactNode}) => <Text fontSize="xs" color="fg.muted" lineHeight="1.5">{children}</Text>;
 const midiDetail = (hz: number) => `${noteName(Math.round(hzToMidi(hz)), 'jazz')} · MIDI ${hzToMidi(hz).toFixed(1)}`;
+const replaced = <T,>(list: T[], index: number, value: T) => list.map((item, i) => i === index ? value : item);
+const UNBENT: number[] = Array(STRING_COUNT).fill(1);
 
-// The string as the DSP takes it. A bend keeps the length and raises the tension, as pulling a string sideways does.
-const stringOf = (settings: PlaySettings, ratio = 1) => ({
-  length: waveSpeed(settings.tension, settings.density) / (2 * settings.frequency),
+// One string as the DSP takes it. A bend keeps the length and changes the tension, as pulling a string sideways does.
+const stringOf = (settings: PlaySettings, index: number, ratio = 1) => ({
+  length: waveSpeed(settings.tension, settings.density) / (2 * settings.frequencies[index]),
   tension: settings.tension * ratio * ratio,
   density: settings.density,
 });
@@ -112,19 +168,21 @@ export default function SitarStringPage() {
   useTitle('Sitar string · musicality.computer');
   const [values, setValues] = useState<Values>(loadValues);
   const [open, setOpen] = useState<string[]>(() => readJson(OPEN_KEY, {list: STAGES.map(stage => stage.id)}).list);
-  const [play, setPlay] = useState<PlaySettings>(() => readJson(PLAY_KEY, DEFAULT_PLAY));
+  const [play, setPlay] = useState<PlaySettings>(loadPlay);
   const [engine, setEngine] = useState<SitarEngine | null>(null);
   const [starting, setStarting] = useState(false);
   const [engineError, setEngineError] = useState('');
-  const [held, setHeld] = useState(false);
-  /** Pitch ratio of a bend held on the pad: the tension is multiplied by its square while the pointer is down. */
-  const [bend, setBend] = useState(1);
+  const [held, setHeld] = useState<boolean[]>(() => Array(STRING_COUNT).fill(false));
+  /** Pitch ratio of each string's bend, set by dragging on its pad and kept after letting go: its tension is the shared one times the square. */
+  const [bends, setBends] = useState<number[]>(UNBENT);
+  const [inputOn, setInputOn] = useState(false);
+  const [inputError, setInputError] = useState('');
   const padLow = Math.min(PAD_MAX_MIDI - 12, Math.max(PAD_MIN_MIDI, play.padLow));
   const padHigh = Math.min(PAD_MAX_MIDI, Math.max(padLow + 12, play.padHigh));
   const theme = useColorMode().colorMode === 'light' ? 'light' : 'dark';
   const lightness = theme === 'light' ? 0.45 : 0.72;
 
-  // The pad's pitch axis in full Tonnegg colors (hue by place in the octave, lighter by octave), in 128 steps; sitarString.css fades it out toward a soft pluck.
+  // The pads' pitch axis in full Tonnegg colors (hue by place in the octave, lighter by octave), in 128 steps; sitarString.css fades it out toward a soft pluck.
   const padHues = useMemo(() => {
     const stops = Array.from({length: PAD_STOPS + 1}, (_, i) =>
       `${css(tonneggRgb(Math.log2(midiToHz(padLow + (padHigh - padLow) * i / PAD_STOPS) / COLOR_REFERENCE_HZ), 0.1, LIGHTNESS_RANGE[theme]))} ${(100 * i / PAD_STOPS).toFixed(2)}%`);
@@ -140,13 +198,15 @@ export default function SitarStringPage() {
   // ---- Browser audio ----
   const running = useRef<SitarEngine | null>(null);
   running.current = engine;
-  useEffect(() => () => { void running.current?.close(); }, []);
+  const strumTimers = useRef<number[]>([]);
+  useEffect(() => () => { strumTimers.current.forEach(clearTimeout); void running.current?.close(); }, []);
   const startAudio = async () => {
     setStarting(true);
     setEngineError('');
     try {
       await running.current?.close();
-      const next = await SitarEngine.create(values, stringOf(play));
+      setInputOn(false);
+      const next = await SitarEngine.create(values, play.frequencies.map((_, index) => stringOf(play, index)));
       next.setLevel(play.level);
       setEngine(next);
       return next;
@@ -161,14 +221,31 @@ export default function SitarStringPage() {
   const stopAudio = useCallback(async () => {
     const current = running.current;
     setEngine(null);
+    setInputOn(false);
     await current?.close();
   }, []);
+  const toggleInput = async (on: boolean) => {
+    setInputError('');
+    const current = running.current;
+    if (!current) return;
+    if (!on) { current.disableInput(); setInputOn(false); return; }
+    try {
+      await current.enableInput();
+      setInputOn(current.inputOn);
+    } catch (error) {
+      setInputOn(false);
+      setInputError(error instanceof Error ? error.message : String(error));
+    }
+  };
   useEffect(() => engine?.setValues(values), [engine, values]);
   useEffect(() => engine?.setLevel(play.level), [engine, play.level]);
   const speed = waveSpeed(play.tension, play.density);
-  const spacing = speed * bend / WAVE_SPEED;
-  const sounding = Math.min(MAX_HZ, play.frequency * bend);
-  useEffect(() => engine?.setString(stringOf(play, bend)), [engine, play.frequency, play.tension, play.density, bend]); // eslint-disable-line react-hooks/exhaustive-deps
+  const selected = play.selected;
+  const soundingOf = (index: number) => Math.min(MAX_HZ, play.frequencies[index] * bends[index]);
+  const sounding = soundingOf(selected);
+  // The bridge picture draws the first string.
+  const spacing = speed * bends[0] / WAVE_SPEED;
+  useEffect(() => engine?.setStrings(play.frequencies.map((_, index) => stringOf(play, index, bends[index]))), [engine, play.frequencies, play.tension, play.density, bends]); // eslint-disable-line react-hooks/exhaustive-deps
   // The model has no state that recovers from a non-finite sample; start it again if one appears.
   const restart = useRef(startAudio);
   restart.current = startAudio;
@@ -186,44 +263,75 @@ export default function SitarStringPage() {
   latest.current = play;
   const impetus = useRef(values['string/pluck amplitude']);
   impetus.current = values['string/pluck amplitude'];
-  /** Strength is the share of the impetus dial: 1 from the Pluck button, the pad's height from the pad. */
-  const pluck = (frequency = latest.current.frequency, strength = 1) => running.current?.pluck(stringOf({...latest.current, frequency}), impetus.current * strength);
-  const setFrequency = (frequency: number) => {
-    const hz = Math.min(MAX_HZ, Math.max(MIN_HZ, frequency));
-    setPlay(current => ({...current, frequency: hz}));
+  /** Strength is the share of the impetus dial: 1 from the buttons, the pad's height from a pad. */
+  const heldNow = useRef(held);
+  heldNow.current = held;
+  const bendsNow = useRef(bends);
+  bendsNow.current = bends;
+  /** A string left bent keeps its tension when Strum plucks it; a press on its pad passes 1 and starts it afresh. */
+  const pluck = (index: number, frequency = latest.current.frequencies[index], strength = 1, bend = bendsNow.current[index]) =>
+    running.current?.pluck(index, stringOf({...latest.current, frequencies: replaced(latest.current.frequencies, index, frequency)}, index, bend), impetus.current * strength);
+  /** The step of the pattern now playing, for the grid to show; -1 when none. */
+  const [playingStep, setPlayingStep] = useState(-1);
+  /**
+   * Plays the strum pattern once from its start, and again when it ends for as long as Repeat is on.
+   * The pattern, step time and swing are read as each pass starts. A string held on its pad at its
+   * step is passed over.
+   */
+  const strum = () => {
+    strumTimers.current.forEach(clearTimeout);
+    const {pattern, stepSeconds, swing, humanize} = latest.current;
+    strumTimers.current = pattern.map((_, step) => window.setTimeout(() => setPlayingStep(step), stepStart(step, swing) * stepSeconds * 1000));
+    // Each pluck gets its own random shift in time, so strings on one step spread a little; the
+    // strength is drawn once for a step, because the model has one pluck strength for all strings.
+    pattern.forEach((strings, step) => {
+      const strength = 1 - humanize * (1 - HUMANIZE_SOFTEST) * Math.random();
+      for (let index = 0; index < STRING_COUNT; index++) {
+        if (!(strings & 1 << index)) continue;
+        const shift = humanize * HUMANIZE_SECONDS * (2 * Math.random() - 1);
+        strumTimers.current.push(window.setTimeout(() => { if (!heldNow.current[index]) pluck(index, undefined, strength); },
+          Math.max(0, stepStart(step, swing) * stepSeconds + shift) * 1000));
+      }
+    });
+    strumTimers.current.push(window.setTimeout(() => {
+      if (latest.current.repeat && running.current) strum();
+      else setPlayingStep(-1);
+    }, pattern.length * stepSeconds * 1000));
   };
-  /** A new tension or density keeps the string's length, so the pitch moves, as it does at a tuning peg. */
+  const stopStrum = () => { strumTimers.current.forEach(clearTimeout); setPlayingStep(-1); };
+  const setFrequency = (index: number, frequency: number) => {
+    const hz = Math.min(MAX_HZ, Math.max(MIN_HZ, frequency));
+    setPlay(current => ({...current, selected: index, frequencies: replaced(current.frequencies, index, hz)}));
+  };
+  /** A new tension or density keeps every string's length, so the pitches move, as they do at a tuning peg. */
   const setString = (tension: number, density: number) => {
     const current = latest.current;
-    const length = hzToLengthCm(current.frequency, waveSpeed(current.tension, current.density));
-    const hz = Math.min(MAX_HZ, Math.max(MIN_HZ, lengthCmToHz(length, waveSpeed(tension, density))));
-    setPlay(now => ({...now, tension, density, frequency: hz}));
+    const ratio = waveSpeed(tension, density) / waveSpeed(current.tension, current.density);
+    setPlay(now => ({...now, tension, density, frequencies: now.frequencies.map(hz => Math.min(MAX_HZ, Math.max(MIN_HZ, hz * ratio)))}));
   };
   useEffect(() => {
     if (!engine || !play.repeat) return;
-    pluck();
-    const timer = setInterval(() => pluck(), REPEAT_SECONDS * 1000);
-    return () => clearInterval(timer);
-  }, [engine, play.repeat]);
+    strum();
+    return stopStrum;
+  }, [engine, play.repeat]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The pad plucks where it is pressed. Dragging sideways while held changes the tension, not the
-  // length, so that the string sounds the pitch under the pointer: tighter to the right, slacker to
-  // the left. Letting go lets the string back to its own tension.
-  const onPad = (frequency: number, amplitude: number, down: boolean) => {
+  // A pad plucks its string where it is pressed. Dragging sideways while held changes that string's
+  // tension, not its length, so that it sounds the pitch under the pointer: tighter to the right,
+  // slacker to the left. Letting go leaves it there; the next press on the pad starts from the shared tension.
+  const onPad = (index: number) => (frequency: number, amplitude: number, down: boolean) => {
     const hz = Math.min(MAX_HZ, Math.max(MIN_HZ, frequency));
-    if (down && !held) {
-      setBend(1);
-      setPlay(current => ({...current, frequency: hz, amplitude}));
-      pluck(hz, amplitude);
+    if (down && !held[index]) {
+      setBends(current => replaced(current, index, 1));
+      setPlay(current => ({...current, selected: index, frequencies: replaced(current.frequencies, index, hz), amplitudes: replaced(current.amplitudes, index, amplitude)}));
+      pluck(index, hz, amplitude, 1);
     } else if (down) {
       const base = latest.current;
-      const highest = Math.min(MAX_HZ / base.frequency, Math.sqrt(MAX_TENSION / base.tension));
-      const lowest = Math.max(MIN_HZ / base.frequency, Math.sqrt(MIN_TENSION / base.tension));
-      setBend(Math.min(highest, Math.max(lowest, hz / base.frequency)));
-    } else {
-      setBend(1);
+      const highest = Math.min(MAX_HZ / base.frequencies[index], Math.sqrt(MAX_TENSION / base.tension));
+      const lowest = Math.max(MIN_HZ / base.frequencies[index], Math.sqrt(MIN_TENSION / base.tension));
+      setBends(current => replaced(current, index, Math.min(highest, Math.max(lowest, hz / base.frequencies[index]))));
     }
-    setHeld(down);
+    // Letting go leaves the string at the tension it was dragged to, until its pad is pressed again.
+    setHeld(current => replaced(current, index, down));
   };
 
   const variant = VARIANTS.find(v => (values['bridge/flat bridge'] >= 0.5 ? 1 : 0) === v.bridge && (values['dispersion/allpass coefficient'] > 0) === v.dispersion);
@@ -259,14 +367,20 @@ export default function SitarStringPage() {
           <Stack id={`sitar-section-${stage.id}`} gap={3} pl={3} pb={1} borderLeftWidth="2px" borderLeftColor={color}>
             <Note>{stage.about}</Note>
             {stage.id === 'bridge' && <BridgeView values={values} probes={engine?.probes ?? null} spacing={spacing}/>}
+            {stage.id === 'input' && (
+              <Stack gap={1}>
+                <Switch size="sm" disabled={!engine} checked={inputOn} onCheckedChange={event => void toggleInput(event.checked)}>Use the audio input{engine ? '' : ' (start audio first)'}</Switch>
+                {inputError && <Text fontSize="sm" color="red.500" role="alert">{inputError}</Text>}
+              </Stack>
+            )}
             {stage.note && <Note>{stage.note}</Note>}
             <Grid className="theremin-grid" gap={3}>
               {stage.id === 'waveguide' && (
                 <Box className="theremin-cell">
                   {/* The dial turns in octaves (its value is log2 of the length), so the whole range fits and each turn doubles the string. */}
-                  <SpiralDial label="string length, cm" value={Math.log2(hzToLengthCm(play.frequency, speed))} min={Math.log2(hzToLengthCm(MAX_HZ, speed))} max={Math.log2(hzToLengthCm(MIN_HZ, speed))} initial={Math.log2(88)}
+                  <SpiralDial label={`string ${selected + 1} length, cm`} value={Math.log2(hzToLengthCm(play.frequencies[selected], speed))} min={Math.log2(hzToLengthCm(MAX_HZ, speed))} max={Math.log2(hzToLengthCm(MIN_HZ, speed))} initial={Math.log2(88)}
                     perTurn={1} format={octaves => { const cm = 2 ** octaves; return cm >= 1000 ? cm.toFixed(0) : cm.toFixed(1); }} parse={cm => Math.log2(Math.max(0.1, cm))}
-                    onChange={octaves => setFrequency(lengthCmToHz(2 ** octaves, speed))}/>
+                    onChange={octaves => setFrequency(selected, lengthCmToHz(2 ** octaves, speed))}/>
                 </Box>
               )}
               {stage.id === 'waveguide' && (
@@ -329,7 +443,7 @@ export default function SitarStringPage() {
             <Text fontSize="xs" color="fg.muted">
               A physical model after{' '}
               <Link href={PAPER} target="_blank" rel="noreferrer" textDecoration="underline">Siddiq, “A Physical Model of the Nonlinear Sitar String” (2012)</Link>,
-              written in Faust and run in this browser. One string, no body, no sympathetic strings.{' '}
+              written in Faust and run in this browser. Beyond the paper's one string: four strings on a shared body, and an audio input.{' '}
               <Link asChild textDecoration="underline"><RouterLink to="/">Home</RouterLink></Link>
             </Text>
           </Box>
@@ -340,17 +454,73 @@ export default function SitarStringPage() {
             <Button size="sm" colorPalette={engine ? 'red' : 'green'} loading={starting} onClick={() => engine ? void stopAudio() : void startAudio()}>
               {engine ? 'Stop audio' : 'Start audio'}
             </Button>
-            <Button size="sm" variant="outline" disabled={!engine} onClick={() => pluck()}>Pluck</Button>
+            <Button size="sm" variant="outline" disabled={!engine} onClick={strum}>Strum</Button>
             <Button size="sm" variant="outline" disabled={!engine}
               onPointerDown={() => engine?.mute(true)} onPointerUp={() => engine?.mute(false)} onPointerLeave={() => engine?.mute(false)}
               onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') engine?.mute(true); }} onKeyUp={() => engine?.mute(false)}>
               Mute (hold)
             </Button>
-            <Switch size="sm" checked={play.repeat} onCheckedChange={event => setPlay(current => ({...current, repeat: event.checked}))}>Repeat every {REPEAT_SECONDS} s</Switch>
+            <Switch size="sm" checked={play.repeat} onCheckedChange={event => setPlay(current => ({...current, repeat: event.checked}))}>Repeat the pattern</Switch>
           </HStack>
           {engineError && <Text fontSize="sm" color="red.500" role="alert">{engineError}</Text>}
-          <Note>Press the pad to pluck: pitch across, and up for a harder pluck, to the impetus dial's value at the top. Drag sideways while holding to change the tension: the string follows the pointer to the pitch under it, tighter to the right and slacker to the left, at the length it was plucked at. Letting go lets it back.{engine ? '' : ' Start audio first.'}</Note>
-          <PlayPad frequency={sounding} gain={play.amplitude} sounding={held} markers={[]} onPlay={onPad} low={padLow} high={padHigh}/>
+          <Note>Four strings on one body, each with its own pad. Press a pad to pluck that string: pitch across, and up for a harder pluck, to the impetus dial's value at the top. Drag sideways while holding to change its tension: the string follows the pointer to the pitch under it, tighter to the right and slacker to the left, at the length it was plucked at. Letting go leaves it at that pitch and tension; the next press on its pad starts again from the shared tension. Strum plays the pattern below once, leaving out any string you are holding.{engine ? '' : ' Start audio first.'}</Note>
+          {play.frequencies.map((_, index) => {
+            const hz = soundingOf(index), bend = bends[index];
+            return (
+              <Stack key={index} gap={0.5} className="sitar-string-row">
+                <Flex gap={3} wrap="wrap" alignItems="baseline" fontSize="xs" color="fg.muted">
+                  <Text as="span" fontWeight="semibold" color={index === selected ? 'fg' : 'fg.muted'}>String {index + 1}</Text>
+                  <span>{hz.toFixed(1)} Hz · {midiDetail(hz)}</span>
+                  <span>{hzToLengthCm(play.frequencies[index], speed).toFixed(1)} cm</span>
+                  {bend !== 1 && <span>bend {bend > 1 ? '+' : '−'}{Math.abs(1200 * Math.log2(bend)).toFixed(0)} cents · {(play.tension * bend * bend).toFixed(play.tension * bend * bend < 10 ? 2 : 1)} N</span>}
+                </Flex>
+                <PlayPad frequency={hz} gain={play.amplitudes[index]} sounding={held[index]} markers={[]} onPlay={onPad(index)} low={padLow} high={padHigh}/>
+              </Stack>
+            );
+          })}
+          <Stack gap={1} className="strum-pattern">
+            <Text fontSize="xs" fontWeight="semibold">Strum pattern</Text>
+            <div className="strum-grid" style={{gridTemplateColumns: `2.5rem repeat(${play.pattern.length}, minmax(0, 1.6rem))`}}>
+              {play.frequencies.map((_, index) => (
+                <Fragment key={index}>
+                  <span className="strum-label">{index + 1}</span>
+                  {play.pattern.map((strings, step) => {
+                    const on = (strings & 1 << index) !== 0;
+                    return (
+                      <button key={step} type="button" className="strum-cell" data-on={on || undefined} data-now={step === playingStep || undefined} data-off-beat={step % 2 === 1 || undefined}
+                        aria-pressed={on} aria-label={`String ${index + 1}, step ${step + 1}`}
+                        onClick={() => setPlay(current => ({...current, pattern: replaced(current.pattern, step, current.pattern[step] ^ 1 << index)}))}/>
+                    );
+                  })}
+                </Fragment>
+              ))}
+            </div>
+            <Flex alignItems="center" gap={2} wrap="wrap" fontSize="xs" color="fg.muted">
+              <span>{play.pattern.length} steps</span>
+              <Button size="2xs" variant="outline" aria-label="One step fewer" disabled={play.pattern.length <= 1} onClick={() => setPlay(current => ({...current, pattern: current.pattern.slice(0, -1)}))}>−</Button>
+              <Button size="2xs" variant="outline" aria-label="One step more" disabled={play.pattern.length >= MAX_STEPS} onClick={() => setPlay(current => ({...current, pattern: [...current.pattern, 0]}))}>+</Button>
+              <span>one pass {(play.pattern.length * play.stepSeconds).toFixed(2)} s</span>
+            </Flex>
+            <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
+              <Text as="span" minW="4.5rem">step time</Text>
+              <Slider flex="1" size="sm" min={Math.log2(STEP_SECONDS_RANGE[0])} max={Math.log2(STEP_SECONDS_RANGE[1])} step={0.01} value={[Math.log2(play.stepSeconds)]} aria-label={['Step time']}
+                onValueChange={event => setPlay(current => ({...current, stepSeconds: 2 ** event.value[0]}))}/>
+              <Text as="span" minW="3.5rem" textAlign="right">{play.stepSeconds.toFixed(2)} s</Text>
+            </Flex>
+            <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
+              <Text as="span" minW="4.5rem">swing</Text>
+              <Slider flex="1" size="sm" min={SWING_RANGE[0]} max={SWING_RANGE[1]} step={0.01} value={[play.swing]} aria-label={['Swing']}
+                onValueChange={event => setPlay(current => ({...current, swing: event.value[0]}))}/>
+              <Text as="span" minW="3.5rem" textAlign="right">{Math.round(play.swing * 100)}%</Text>
+            </Flex>
+            <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
+              <Text as="span" minW="4.5rem">humanize</Text>
+              <Slider flex="1" size="sm" min={0} max={1} step={0.01} value={[play.humanize]} aria-label={['Humanize']}
+                onValueChange={event => setPlay(current => ({...current, humanize: event.value[0]}))}/>
+              <Text as="span" minW="3.5rem" textAlign="right">{Math.round(play.humanize * 100)}%</Text>
+            </Flex>
+            <Note>Each column is a step and each row a string: click a square to pluck that string on that step. An empty column is a rest. Swing is the share of each pair of steps given to the first: 50% is even, 67% is a triplet feel. Humanize moves each pluck at random, up to 40 ms early or late and down to half the impetus at 100%. Changes are taken up when the pattern next starts.</Note>
+          </Stack>
           <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
             <span>pad range</span>
             <Slider flex="1" size="sm" min={PAD_MIN_MIDI} max={PAD_MAX_MIDI} step={1} minStepsBetweenThumbs={12} value={[padLow, padHigh]} aria-label={['Lowest pad pitch', 'Highest pad pitch']}
@@ -358,9 +528,6 @@ export default function SitarStringPage() {
             <span>{noteName(padLow, 'jazz')} to {noteName(padHigh, 'jazz')}</span>
           </Flex>
           <Flex gap={4} wrap="wrap" fontSize="xs" color="fg.muted">
-            <span>{sounding.toFixed(1)} Hz · {midiDetail(sounding)}</span>
-            {bend !== 1 && <span>bend {bend > 1 ? '+' : '−'}{Math.abs(1200 * Math.log2(bend)).toFixed(0)} cents · {(play.tension * bend * bend).toFixed(play.tension * bend * bend < 10 ? 2 : 1)} N</span>}
-            <span>{hzToLengthCm(play.frequency, speed).toFixed(1)} cm</span>
             <span>impetus {values['string/pluck amplitude'].toFixed(2)}</span>
             <Flex alignItems="center" gap={2} minW="12rem">
               <span>output level</span>

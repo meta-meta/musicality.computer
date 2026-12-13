@@ -15,24 +15,16 @@ import("stdfaust.lib");
 M = 8;        // finite-difference points over the bridge (not from the paper)
 NAP = 8;      // allpass sections in the dispersion cascade (the paper says "several")
 MAXDELAY = 65536;   // a 1 Hz string is 48000 samples round at 48 kHz
+NS = 4;       // strings (not from the paper, which has one)
+COUPLING_SCALE = 0.02;
 
 //-------------------------------------------------------------------------------------------------
-// Controls
+// Controls shared by every string
 
-// Not from the paper, which gives no length, tension or density: the string's pitch is set the
-// physical way, frequency = sqrt(tension / density) / (2 length). Length (metres) is what a fret
-// changes and is smoothed over a few milliseconds; set it about 20 ms before a pluck, or the pluck
-// is shaped for the pitch the string is leaving. Tension (newtons) is what a bend or a peg changes
-// and is smoothed over about 20 ms, so a bend glides. Density is in grams per metre.
 C0        = 2 * 0.88 * 146.83;          // reference wave speed, m/s: 146.83 Hz on 88 cm
 T0        = 0.00055 * C0 * C0;          // reference tension for 0.55 g/m
-lengthM   = hslider("string/length", 0.88, 0.005, 700, 0.0001) : si.smooth(ba.tau2pole(0.003));
-tension   = hslider("string/tension", 36.73, 1, 4000, 0.01) : si.smoo;
-density   = hslider("string/density", 0.55, 0.05, 10, 0.001) : si.smoo;
-speed     = sqrt(tension / (density * 0.001));
-freq      = max(1, min(1500, speed / (2 * lengthM)));
-pluck     = button("string/pluck");
-// How far the string is pulled before it is let go; the page calls it the pluck impetus. The bridge's
+density   = hslider("string/density", 0.55, 0.05, 10, 0.001) : si.smoo;   // grams per metre
+// How far a string is pulled before it is let go; the page calls it the pluck impetus. The bridge's
 // heights are in the same unit, so a harder pluck wraps further round the same bridge.
 amplitude = hslider("string/pluck amplitude", 0.8, 0, 4, 0.001);
 // Fraction of the string's length from the bridge: the part of the shape nearest the bridge is fed in first.
@@ -40,8 +32,6 @@ position  = hslider("string/pluck position", 0.2, 0.02, 0.98, 0.001);
 t60       = hslider("string/decay", 8, 0.1, 30, 0.01) : si.smoo;
 damping   = hslider("string/damping", 0.05, 0, 0.5, 0.001) : si.smoo;
 mute      = button("string/mute");
-// Force per unit of slope, relative to the reference string.
-impedance = max(0.05, min(8, sqrt(tension * density / (T0 * 0.55))));
 
 dispersion = hslider("dispersion/allpass coefficient", 0.6, 0, 0.9, 0.001) : si.smoo;
 
@@ -53,13 +43,19 @@ curvature = hslider("bridge/curvature", 0.0005, 0, 0.01, 0.00001) : si.smoo;
 // bridge, so the surface first rises toward the string and then falls away.
 threadH   = hslider("bridge/thread height", 0, 0, 0.1, 0.0001) : si.smoo;
 threadPos = hslider("bridge/thread position", 0, 0, 8, 0.01) : si.smoo;
-// Distance between the segment's points, as a multiple of the spacing the bridge dials are given in
-// (wave speed over sample rate, at the reference wave speed). A tighter or lighter string has a
-// higher wave speed, so its points lie further apart over the same bridge.
-spacing   = max(0.2, min(3.2, speed / C0));
 stiffQ    = hslider("bridge/stiffness Q", 0, 0, 0.05, 0.0001) : si.smoo;
 lossD     = hslider("bridge/loss d", 0.00005, 0, 0.002, 0.00001);
 lossB     = hslider("bridge/loss b", 0.97, 0, 1, 0.001);
+
+// Not from the paper, which has no body: see "Body" below.
+coupling  = hslider("body/coupling", 0.3, 0, 1, 0.001) : si.smoo;
+bodySize  = hslider("body/size", 1, 0.5, 2, 0.001) : si.smoo;
+bodyQ     = hslider("body/resonance", 25, 2, 80, 0.1) : si.smoo;
+bodyLevel = hslider("body/level", 0.5, 0, 4, 0.001) : si.smoo;
+
+// Not from the paper: an audio input, fed into every string's loop and onto the body.
+inStrings = hslider("input/to strings", 0, 0, 1, 0.001) : si.smoo;
+inBody    = hslider("input/to body", 0, 0, 1, 0.001) : si.smoo;
 
 termination = hslider("output/termination only", 0, 0, 1, 1);
 level       = hslider("output/level", 1, 0, 8, 0.001) : si.smoo;
@@ -78,82 +74,136 @@ lam2 = 1 - 4 * stiffQ;
 lam = sqrt(lam2);
 
 //-------------------------------------------------------------------------------------------------
-// Waveguide loop: loss, dispersion, tuning delay (and the reflection at the far end, in the sign)
+// Parts of a string that do not depend on its pitch. State fed back: y(1..M), the previous
+// displacement of each point, and the wave leaving the segment; then two inputs, the wave fed into
+// the loop and the displacement of the bridge. Point 0 is the string's end on the bridge; point
+// M + 1 joins the waveguide.
 
-w0 = 2 * ma.PI * freq / ma.SR;
-// Not from the paper: the cascade's delay must fit inside one period, so the coefficient is held to
-// what the note has room for (above about 870 Hz at 48 kHz with the default of 0.6; at 1500 Hz there is room for almost none).
-room = (ma.SR / freq - (2 * M + 3) / lam - 4 - damping) / NAP;
-apCoef = 0 - min(dispersion, max(0, (room - 1) / (room + 1)));   // negative: low frequencies are delayed more, so high ones arrive first
-// Phase delay of one allpass section at the fundamental, so the note stays in tune as dispersion changes.
-apDelay = 1 - 2 * atan2(apCoef * sin(w0), 1 + apCoef * cos(w0)) / w0;
-allpass = fi.tf1(apCoef, 1, apCoef);
-
-rho = pow(10, -3 / (t60 * freq)) * (1 - 0.7 * mute);
-lossFilter(x) = rho * ((1 - damping) * x + damping * x');   // not from the paper: a two-point low-pass
-
-// A round trip is: the segment and back (2M + 3 samples at lambda = 1), one sample of feedback, the
-// filters, and this delay line.
-lossDelay = atan2(damping * sin(w0), 1 - damping + damping * cos(w0)) / w0;
-lineDelay = max(2, ma.SR / freq - (2 * M + 3) / lam - 1 - NAP * apDelay - lossDelay);
-waveguide = lossFilter : seq(i, NAP, allpass) : de.fdelay4(MAXDELAY, lineDelay);
-
-//-------------------------------------------------------------------------------------------------
-// Pluck. Not from the paper, which sets the string's initial shape: one period of the travelling wave
-// of a string pulled into a triangle at the pluck position and released at rest is fed into the loop,
-// which leaves the loop holding that shape.
-
-trig = pluck > pluck';
-held = ba.sAndH(trig, amplitude);
-phase = (step ~ _) with { step(x) = select2(trig, min(1, x + freq / ma.SR), 0); };
-triangle(u) = select2(u < position, (1 - u) / (1 - position), u / position);
-shape(ph) = select2(ph * 2 < 1, 0 - triangle(2 - ph * 2), triangle(ph * 2));
-excitation = 0.5 * held * shape(phase);
-
-//-------------------------------------------------------------------------------------------------
-// The string. State fed back: y(1..M), the "previous" displacement of each point, and the wave
-// leaving the segment. Point 0 is the string's fixed end on the bridge; point M + 1 joins the waveguide.
-
-N = 2 * M + 2;
+N = 2 * M + 3;
 Yb(i) = ba.selector(i - 1, N);         // y_i(t - 1)
-Ypb(i) = ba.selector(M + i - 1, N);    // y_i(t - 2), or the bridge height after a collision
+Ypb(i) = ba.selector(M + i - 1, N);    // y_i(t - 2)
 qB = ba.selector(2 * M, N);            // wave leaving the segment, one sample ago
 excB = ba.selector(2 * M + 1, N);
+bodyB = ba.selector(2 * M + 2, N);     // displacement of the bridge, which the body moves
 
-// Wave travelling toward the bridge at point M + 2.
-Pb = si.bus(N) <: excB, (qB : waveguide) : -;
-// Junction after Karjalainen (2002), which the paper cites: the points just outside the segment are
-// the sum of the incoming wave and the wave that left the segment.
-q1d = si.bus(N) <: (Yb(M) : mem), (Pb : @(4)) : -;
-yM1 = si.bus(N) <: (Pb : @(2)), q1d : +;
-yM2 = si.bus(N) <: (Pb : mem), (q1d : mem) : +;
-q1 = si.bus(N) <: Yb(M), (Pb : @(3)) : -;
-
-// Points -1 .. M + 2. The fixed end is pinned: y_0 = 0, y_-1 = -y_1.
-ext = si.bus(N) <: (Yb(1) : *(-1)), (Yb(1) : *(0)), par(i, M, Yb(i + 1)), yM1, yM2;
 E(j) = ba.selector(j + 1, M + 4);
 d4(i) = si.bus(M + 4) <: E(i + 2), (E(i + 1) : *(-4)), (E(i) : *(6)), (E(i - 1) : *(-4)), E(i - 2) :> _;
 stencil(i) = si.bus(M + 4) <: ((E(i + 1), E(i - 1)) :> *(gCoef * lam2)), (E(i) : *(2 * gCoef * (1 - lam2))), (d4(i) : *(0 - stiffQ)) :> _;
-free(i) = si.bus(N) <: (ext : stencil(i)), (Ypb(i) : *(aCoef)) : -;
-
-// The bridge: a curved surface that the string leaves at its fixed end, in the displacement unit of the pluck amplitude.
-bridge(i) = 0 - (threadH + (slope - 2 * curvature * threadPos) * x + curvature * x * x) with { x = i * spacing; };
-newY(i) = free(i) : clamp with { clamp(x) = select2(bridgeOn, x, max(x, bridge(i))); };
 newYp(i) = Yb(i);
 
-loop = si.bus(N) <: par(i, M, newY(i + 1)), par(i, M, newYp(i + 1)), q1, yM1;
-string = loop ~ si.bus(2 * M + 1);
-
-//-------------------------------------------------------------------------------------------------
-// Output: the transverse force of the string on the bridge, in displacement units per sample. It is
-// the pull of the string where it leaves the segment less what accelerates the segment's own points,
-// which is the force at the fixed end plus every contact force.
-
+// Output of one string: the transverse force of the string on the bridge, in displacement units per
+// sample. It is the pull of the string where it leaves the segment less what accelerates the
+// segment's own points, which is the force at the string's end plus every contact force.
 R = 2 * M + 2;
 y(i) = ba.selector(i - 1, R);
 probe(i) = y(i) : hbargraph("probe/y%2i", -1, 1);
 total = si.bus(R) <: ba.selector(2 * M + 1, R), (y(M) : mem : *(-1)), par(i, M, y(i + 1) <: _, (mem : *(-2)), @(2) :> *(-1)) :> _;
 pick(f, t) = select2(termination, f, t);
-out = si.bus(R) <: ((total, (y(1) : mem)) : pick), par(i, M, probe(i + 1)) : seq(i, M, (attach, si.bus(M - 1 - i)));
+force = si.bus(R) <: (total, (y(1) : mem)) : pick;
+// The first string also reports its points over the bridge, for the page's picture.
+outStage(1) = si.bus(R) <: force, par(i, M, probe(i + 1)) : seq(i, M, (attach, si.bus(M - 1 - i)));
+outStage(n) = force;
 
-process = excitation : string : out : fi.dcblocker : *(level * impedance);
+defaultRatio(1) = 1;
+defaultRatio(2) = 1.5;
+defaultRatio(n) = 2;
+
+//-------------------------------------------------------------------------------------------------
+// One string: inputs are the bridge's displacement and the audio input. Outputs are its force on the
+// bridge twice: as the body feels it and as it is heard. They differ only for a string heavier or
+// tighter than the reference, whose extra pull is heard but does not move the bridge more: letting
+// it would be truer, and makes the loop through the body unstable for the tightest strings.
+
+string(n) = ro.cross(2) : (*(inStrings * 0.05) : +(excitation)), _ : (loop ~ si.bus(2 * M + 1)) : outStage(n) <: *(min(1, impedance)), *(impedance)
+with {
+  // Not from the paper, which gives no length, tension or density: the pitch is set the physical
+  // way, frequency = sqrt(tension / density) / (2 length). Length (metres) is what a fret changes
+  // and is smoothed over a few milliseconds; set it about 20 ms before a pluck, or the pluck is
+  // shaped for the pitch the string is leaving. Tension (newtons) is what a bend or a peg changes
+  // and is smoothed over about 20 ms, so a bend glides.
+  lengthM = hslider("strings/length %n", 0.88 / defaultRatio(n), 0.005, 700, 0.0001) : si.smooth(ba.tau2pole(0.003));
+  tension = hslider("strings/tension %n", 36.73, 1, 4000, 0.01) : si.smoo;
+  pluck   = button("strings/pluck %n");
+  speed   = sqrt(tension / (density * 0.001));
+  freq    = max(1, min(1500, speed / (2 * lengthM)));
+  // Force per unit of slope, relative to the reference string.
+  impedance = max(0.05, min(8, sqrt(tension * density / (T0 * 0.55))));
+  // Distance between the segment's points, as a multiple of the spacing the bridge dials are given
+  // in (wave speed over sample rate, at the reference wave speed). A tighter or lighter string has
+  // a higher wave speed, so its points lie further apart over the same bridge.
+  spacing = max(0.2, min(3.2, speed / C0));
+
+  // Waveguide loop: loss, dispersion, tuning delay (and the reflection at the far end, in the sign).
+  w0 = 2 * ma.PI * freq / ma.SR;
+  // Not from the paper: the cascade's delay must fit inside one period, so the coefficient is held
+  // to what the note has room for (above about 870 Hz at 48 kHz with the default of 0.6; at 1500 Hz
+  // there is room for almost none).
+  room = (ma.SR / freq - (2 * M + 3) / lam - 4 - damping) / NAP;
+  apCoef = 0 - min(dispersion, max(0, (room - 1) / (room + 1)));   // negative: low frequencies are delayed more, so high ones arrive first
+  // Phase delay of one allpass section at the fundamental, so the note stays in tune as dispersion changes.
+  apDelay = 1 - 2 * atan2(apCoef * sin(w0), 1 + apCoef * cos(w0)) / w0;
+  allpass = fi.tf1(apCoef, 1, apCoef);
+  rho = pow(10, -3 / (t60 * freq)) * (1 - 0.7 * mute);
+  lossFilter(x) = rho * ((1 - damping) * x + damping * x');   // not from the paper: a two-point low-pass
+  // A round trip is: the segment and back (2M + 3 samples at lambda = 1), one sample of feedback,
+  // the filters, and this delay line.
+  lossDelay = atan2(damping * sin(w0), 1 - damping + damping * cos(w0)) / w0;
+  lineDelay = max(2, ma.SR / freq - (2 * M + 3) / lam - 1 - NAP * apDelay - lossDelay);
+  waveguide = lossFilter : seq(i, NAP, allpass) : de.fdelay4(MAXDELAY, lineDelay);
+
+  // Pluck. Not from the paper, which sets the string's initial shape: one period of the travelling
+  // wave of a string pulled into a triangle at the pluck position and released at rest is fed into
+  // the loop, which leaves the loop holding that shape.
+  trig = pluck > pluck';
+  held = ba.sAndH(trig, amplitude);
+  phase = (step ~ _) with { step(x) = select2(trig, min(1, x + freq / ma.SR), 0); };
+  triangle(u) = select2(u < position, (1 - u) / (1 - position), u / position);
+  shape(ph) = select2(ph * 2 < 1, 0 - triangle(2 - ph * 2), triangle(ph * 2));
+  excitation = 0.5 * held * shape(phase);
+
+  // Wave travelling toward the bridge at point M + 2.
+  Pb = si.bus(N) <: excB, (qB : waveguide) : -;
+  // Junction after Karjalainen (2002), which the paper cites: the points just outside the segment
+  // are the sum of the incoming wave and the wave that left the segment.
+  q1d = si.bus(N) <: (Yb(M) : mem), (Pb : @(4)) : -;
+  yM1 = si.bus(N) <: (Pb : @(2)), q1d : +;
+  yM2 = si.bus(N) <: (Pb : mem), (q1d : mem) : +;
+  q1 = si.bus(N) <: Yb(M), (Pb : @(3)) : -;
+
+  // Points -1 .. M + 2. The string's end rides on the bridge: y_0 is the bridge's displacement b
+  // (0 in the paper, where the end is fixed), and y_-1 = 2b - y_1.
+  ext = si.bus(N) <: ((bodyB : *(2)), Yb(1) : -), bodyB, par(i, M, Yb(i + 1)), yM1, yM2;
+  free(i) = si.bus(N) <: (ext : stencil(i)), (Ypb(i) : *(aCoef)) : -;
+
+  // The bridge: a curved surface that the string leaves at its end, in the displacement unit of the
+  // pluck amplitude. It moves with the body.
+  bridge(i) = 0 - (threadH + (slope - 2 * curvature * threadPos) * x + curvature * x * x) with { x = i * spacing; };
+  newY(i) = si.bus(N) <: free(i), bodyB : clamp with { clamp(x, b) = select2(bridgeOn, x, max(x, bridge(i) + b)); };
+
+  loop = si.bus(N) <: par(i, M, newY(i + 1)), par(i, M, newYp(i + 1)), q1, yM1;
+};
+
+//-------------------------------------------------------------------------------------------------
+// Body. Not from the paper. Every string's force drives one body, a handful of damped resonances,
+// and the body's displacement moves the bridge that every string ends on, so the strings drive each
+// other through it. The mode frequencies and weights are not measured from an instrument.
+
+bodyHz(k) = ba.take(k + 1, (98, 185, 272, 405, 610, 880)) / bodySize;
+bodyWeight(k) = ba.take(k + 1, (0.34, 0.24, 0.16, 0.12, 0.09, 0.05));
+// Displacement of the bridge for a force on it: each mode is a mass on a spring (a resonant low-pass).
+bodyMove = _ <: par(k, 6, fi.resonlp(bodyHz(k), bodyQ, bodyWeight(k))) :> _;
+// What the body adds to the sound: the same modes heard as band-pass resonances.
+bodyRing = _ <: par(k, 6, fi.resonbp(bodyHz(k), bodyQ, bodyWeight(k))) :> _;
+inForce = *(inBody * 0.05);   // an input of full scale pushes about as hard as a firmly plucked string
+
+// (bridge displacement, input) -> (force on the body, force heard, input)
+strings = (_, _) <: (par(i, NS, string(i + 1)) :> _, _), (!, _);
+// The bridge yields very little: at full coupling a steady force moves it a fiftieth as far as it
+// moves the string's nearest point. More than that and the one-sample delay in this loop lets a
+// lightly damped string grow without limit.
+bridgeOf(f, heardForce, x) = (f + (x : inForce)) : bodyMove : ahead : *(coupling * COUPLING_SCALE)
+with { ahead = _ <: *(2), (mem : *(-1)) :> _; };   // one sample ahead on a straight line, to make up for the loop's delay
+// The output is the paper's, the force on the bridge, plus the body's resonances.
+heard(bodyForce, f, x) = f + bodyLevel * ((f + (x : inForce)) : bodyRing);
+
+process = (strings ~ bridgeOf) : heard : fi.dcblocker : *(level);
