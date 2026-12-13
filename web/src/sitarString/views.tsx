@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import type {CSSProperties, ReactNode} from 'react';
 import {TimbreChip} from '../thereminVoice/views.tsx';
 import type {Partial} from '../thereminVoice/model.ts';
 import {BRIDGE_POINTS, bridgeHeight} from './params.ts';
@@ -109,6 +110,31 @@ const quiet = (frequency: number): Partial[] =>
  * level as opacity to the power 0.2, so a partial 40 dB down is still at 0.4. The analyser's bins
  * are 11.7 Hz wide at 48 kHz, so partials of notes below about 70 Hz run together.
  */
+/** A pickup level as a glow from 0 to 1: nothing below -80 dB, full at -30 dB, just under where a firm pluck peaks. A string answering another sits near -50 dB. */
+const glowOf = (level: number) => Math.min(1, Math.max(0, (20 * Math.log10(Math.max(level, 1e-9)) + 80) / 50));
+
+/**
+ * Wraps one string's pad and sets --glow on it from that string's pickup, each animation frame and
+ * without a React render; sitarString.css draws the glow in --glow-color.
+ */
+export function PickupGlow({levels, index, color, children}: {levels: Float32Array | null; index: number; color: string; children: ReactNode}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    element.style.setProperty('--glow', '0');
+    if (!levels) return;
+    let frame = 0;
+    const draw = () => {
+      element.style.setProperty('--glow', glowOf(levels[index]).toFixed(3));
+      frame = requestAnimationFrame(draw);
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [levels, index]);
+  return <div ref={ref} className="pickup-glow" style={{'--glow-color': color} as CSSProperties}>{children}</div>;
+}
+
 export function LiveTimbreChip({analyser, frequency}: {analyser: AnalyserNode | null; frequency: number}) {
   const [partials, setPartials] = useState<Partial[]>(() => quiet(frequency));
   const hz = useRef(frequency);

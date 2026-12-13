@@ -16,7 +16,7 @@ M = 8;        // finite-difference points over the bridge (not from the paper)
 NAP = 8;      // allpass sections in the dispersion cascade (the paper says "several")
 MAXDELAY = 65536;   // a 1 Hz string is 48000 samples round at 48 kHz
 NS = 4;       // strings (not from the paper, which has one)
-COUPLING_SCALE = 0.02;
+COUPLING_SCALE = 0.1;
 
 //-------------------------------------------------------------------------------------------------
 // Controls shared by every string
@@ -103,6 +103,9 @@ force = si.bus(R) <: (total, (y(1) : mem)) : pick;
 // The first string also reports its points over the bridge, for the page's picture.
 outStage(1) = si.bus(R) <: force, par(i, M, probe(i + 1)) : seq(i, M, (attach, si.bus(M - 1 - i)));
 outStage(n) = force;
+// A pickup on each string: the envelope of its own force on the bridge as it is heard, for the page
+// to show. It follows a rise in 2 ms and falls over 150 ms, and does not change the sound.
+pickup(n) = _ <: attach(_, an.amp_follower_ar(0.002, 0.15) : hbargraph("pickup/level %n", 0, 1));
 
 defaultRatio(1) = 1;
 defaultRatio(2) = 1.5;
@@ -114,7 +117,7 @@ defaultRatio(n) = 2;
 // tighter than the reference, whose extra pull is heard but does not move the bridge more: letting
 // it would be truer, and makes the loop through the body unstable for the tightest strings.
 
-string(n) = ro.cross(2) : (*(inStrings * 0.05) : +(excitation)), _ : (loop ~ si.bus(2 * M + 1)) : outStage(n) <: *(min(1, impedance)), *(impedance)
+string(n) = ro.cross(2) : (*(inStrings * 0.05) : +(excitation)), _ : (loop ~ si.bus(2 * M + 1)) : outStage(n) <: *(min(1, impedance)), (*(impedance) : pickup(n))
 with {
   // Not from the paper, which gives no length, tension or density: the pitch is set the physical
   // way, frequency = sqrt(tension / density) / (2 length). Length (metres) is what a fret changes
@@ -191,16 +194,20 @@ with {
 bodyHz(k) = ba.take(k + 1, (98, 185, 272, 405, 610, 880)) / bodySize;
 bodyWeight(k) = ba.take(k + 1, (0.34, 0.24, 0.16, 0.12, 0.09, 0.05));
 // Displacement of the bridge for a force on it: each mode is a mass on a spring (a resonant low-pass).
-bodyMove = _ <: par(k, 6, fi.resonlp(bodyHz(k), bodyQ, bodyWeight(k))) :> _;
+// The body also gives way steadily under a push, as a damper does (a leaky sum of the force). That
+// takes energy out of the strings in step with the coupling, which keeps the loop through the body
+// stable for lightly damped strings: without it the loop's one-sample delay lets them grow.
+BODY_DRAG = 0.005;
+bodyMove = _ <: (par(k, 6, fi.resonlp(bodyHz(k), bodyQ, bodyWeight(k))) :> _), (fi.pole(0.995) : *(BODY_DRAG)) :> _;
 // What the body adds to the sound: the same modes heard as band-pass resonances.
 bodyRing = _ <: par(k, 6, fi.resonbp(bodyHz(k), bodyQ, bodyWeight(k))) :> _;
 inForce = *(inBody * 0.05);   // an input of full scale pushes about as hard as a firmly plucked string
 
 // (bridge displacement, input) -> (force on the body, force heard, input)
 strings = (_, _) <: (par(i, NS, string(i + 1)) :> _, _), (!, _);
-// The bridge yields very little: at full coupling a steady force moves it a fiftieth as far as it
-// moves the string's nearest point. More than that and the one-sample delay in this loop lets a
-// lightly damped string grow without limit.
+// At full coupling a steady force moves the bridge a tenth as far as it moves the string's nearest
+// point. At a fifth of that a string plucked beside another at the same pitch moved it too little
+// to see or hear.
 bridgeOf(f, heardForce, x) = (f + (x : inForce)) : bodyMove : ahead : *(coupling * COUPLING_SCALE)
 with { ahead = _ <: *(2), (mem : *(-1)) :> _; };   // one sample ahead on a straight line, to make up for the loop's delay
 // The output is the paper's, the force on the bridge, plus the body's resonances.

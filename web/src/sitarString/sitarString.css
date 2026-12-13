@@ -22,3 +22,9 @@
 .sitar-string .strum-cell[data-on]{background:var(--chakra-colors-fg);border-color:var(--chakra-colors-fg)}
 .sitar-string .strum-cell[data-now]{outline:2px solid var(--chakra-colors-orange-400);outline-offset:1px}
 .sitar-string .strum-cell:focus-visible{outline:2px solid var(--chakra-colors-blue-400);outline-offset:1px}
+
+/* Each string's pickup: its pad glows with that string's own level, in the color of its pitch. */
+.sitar-string .pickup-glow{--glow:0;position:relative;border-radius:8px;box-shadow:0 0 calc(var(--glow)*22px) calc(var(--glow)*5px) color-mix(in srgb,var(--glow-color) calc(var(--glow)*100%),transparent)}
+.sitar-string .pickup-glow::after{content:'';position:absolute;inset:0;border-radius:8px;pointer-events:none;opacity:var(--glow);box-shadow:inset 0 0 0 2px var(--glow-color),inset 0 0 18px var(--glow-color)}
+.sitar-string .pickup-glow .play-pad{border-color:color-mix(in srgb,var(--glow-color) calc(var(--glow)*100%),var(--chakra-colors-border))}
+.sitar-string .sitar-string-row{padding:0 4px}

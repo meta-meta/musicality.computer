@@ -18,7 +18,7 @@ import './sitarString/sitarString.css';
 import {clampValue, DEFAULT_DENSITY, DEFAULT_TENSION, defaultValues, DENSITY_RANGE, hzToLengthCm, hzToMidi, MAX_TENSION, midiToHz, MIN_TENSION, lengthCmToHz, loadValues, MAX_HZ, MIN_HZ, PARAM, saveValues, STRING_COUNT, TENSION_RANGE, VARIANTS, WAVE_SPEED, waveSpeed} from './sitarString/params.ts';
 import type {Values} from './sitarString/params.ts';
 import {SitarEngine} from './sitarString/engine.ts';
-import {BridgeView, COLOR_REFERENCE_HZ, LiveTimbreChip, Spectrogram} from './sitarString/views.tsx';
+import {BridgeView, COLOR_REFERENCE_HZ, LiveTimbreChip, PickupGlow, Spectrogram} from './sitarString/views.tsx';
 import {ColorModeButton} from './colorMode.tsx';
 import {CONTROLS_ONLY} from './spiral/remote.ts';
 
@@ -62,7 +62,7 @@ const STAGES: Stage[] = [
     id: 'body', emoji: '🪘', title: '5 · Body', step: 8,
     about: 'Not from the paper, which has one string and no body. Every string pulls on one bridge, the bridge sits on a body with six damped resonances, and the body moves the bridge a little under every string. That movement is how a string that was not plucked comes to ring when another sounds a pitch it shares.',
     paths: ['body/coupling', 'body/size', 'body/resonance', 'body/level'],
-    note: 'Coupling is how far the bridge yields: 0 is the paper\'s fixed end, and at 1 a steady pull moves the bridge a fiftieth as far as the string\'s nearest point. Size scales every resonance, larger being lower; they start at 98, 185, 272, 405, 610 and 880 Hz, which are not measured from an instrument. Resonance Q is how long they ring. Level is how much of the body\'s ringing is added to the sound. A string tighter or heavier than the default is heard louder but does not move the bridge more.',
+    note: 'Coupling is how far the bridge yields: 0 is the paper\'s fixed end, and at 1 a steady pull moves the bridge a tenth as far as the string\'s nearest point. The more coupling, the sooner the strings give their energy to the body and to each other, so they ring for less time. Size scales every resonance, larger being lower; they start at 98, 185, 272, 405, 610 and 880 Hz, which are not measured from an instrument. Resonance Q is how long they ring. Level is how much of the body\'s ringing is added to the sound. A string tighter or heavier than the default is heard louder but does not move the bridge more.',
   },
   {
     id: 'input', emoji: '🎤', title: '6 · Audio input', step: 10,
@@ -118,7 +118,11 @@ type PlaySettings = {
   stepSeconds: number; swing: number;
   /** 0 to 1: how far each pluck of the pattern strays, at random, in time and strength. */
   humanize: number;
+  /** Whether a press on a pad takes the nearest semitone, so that strings can be put on exactly the same note. */
+  snap: boolean;
 };
+/** How far, as a share of the pad's width, the pointer must travel from a press before it bends the string. */
+const BEND_START = 0.015;
 /** At full humanize a pluck lands up to this many seconds early or late, and is as soft as this share of the impetus. */
 const HUMANIZE_SECONDS = 0.04;
 const HUMANIZE_SOFTEST = 0.5;
@@ -132,7 +136,7 @@ const DEFAULT_PLAY: PlaySettings = {
   frequencies: [1, 1.5, 2, 2].map(ratio => 146.83 * ratio), amplitudes: Array(STRING_COUNT).fill(0.8), selected: 0,
   level: 0.5, repeat: false, tension: DEFAULT_TENSION, density: DEFAULT_DENSITY, padLow: 24, padHigh: PAD_MAX_MIDI,
   // Each string in turn, then two steps of rest.
-  pattern: [1, 2, 4, 8, 0, 0], stepSeconds: 0.4, swing: 0.5, humanize: 0,
+  pattern: [1, 2, 4, 8, 0, 0], stepSeconds: 0.4, swing: 0.5, humanize: 0, snap: true,
 };
 
 function loadPlay(): PlaySettings {
@@ -318,14 +322,27 @@ export default function SitarStringPage() {
   // A pad plucks its string where it is pressed. Dragging sideways while held changes that string's
   // tension, not its length, so that it sounds the pitch under the pointer: tighter to the right,
   // slacker to the left. Letting go leaves it there; the next press on the pad starts from the shared tension.
+  // Where each pad was pressed, and whether the pointer has since gone far enough to bend. Without
+  // that threshold the pointer's jitter in a plain click leaves the string a few cents off, which is
+  // enough to stop a string tuned to the same note from answering it.
+  const presses = useRef(Array.from({length: STRING_COUNT}, () => ({hz: 0, bending: false})));
   const onPad = (index: number) => (frequency: number, amplitude: number, down: boolean) => {
-    const hz = Math.min(MAX_HZ, Math.max(MIN_HZ, frequency));
+    const pointer = Math.min(MAX_HZ, Math.max(MIN_HZ, frequency));
+    const press = presses.current[index];
     if (down && !held[index]) {
+      press.hz = pointer;
+      press.bending = false;
+      const hz = latest.current.snap ? midiToHz(Math.round(hzToMidi(pointer))) : pointer;
       setBends(current => replaced(current, index, 1));
       setPlay(current => ({...current, selected: index, frequencies: replaced(current.frequencies, index, hz), amplitudes: replaced(current.amplitudes, index, amplitude)}));
       pluck(index, hz, amplitude, 1);
     } else if (down) {
+      const semitones = 12 * Math.log2(pointer / press.hz);
+      if (!press.bending && Math.abs(semitones) < BEND_START * (padHigh - padLow)) { setHeld(current => replaced(current, index, down)); return; }
+      press.bending = true;
       const base = latest.current;
+      // The bend is measured from where the pad was pressed, so a snapped note bends from its own pitch.
+      const hz = base.frequencies[index] * pointer / press.hz;
       const highest = Math.min(MAX_HZ / base.frequencies[index], Math.sqrt(MAX_TENSION / base.tension));
       const lowest = Math.max(MIN_HZ / base.frequencies[index], Math.sqrt(MIN_TENSION / base.tension));
       setBends(current => replaced(current, index, Math.min(highest, Math.max(lowest, hz / base.frequencies[index]))));
@@ -463,7 +480,7 @@ export default function SitarStringPage() {
             <Switch size="sm" checked={play.repeat} onCheckedChange={event => setPlay(current => ({...current, repeat: event.checked}))}>Repeat the pattern</Switch>
           </HStack>
           {engineError && <Text fontSize="sm" color="red.500" role="alert">{engineError}</Text>}
-          <Note>Four strings on one body, each with its own pad. Press a pad to pluck that string: pitch across, and up for a harder pluck, to the impetus dial's value at the top. Drag sideways while holding to change its tension: the string follows the pointer to the pitch under it, tighter to the right and slacker to the left, at the length it was plucked at. Letting go leaves it at that pitch and tension; the next press on its pad starts again from the shared tension. Strum plays the pattern below once, leaving out any string you are holding.{engine ? '' : ' Start audio first.'}</Note>
+          <Note>Four strings on one body, each with its own pad. Press a pad to pluck that string: pitch across, and up for a harder pluck, to the impetus dial's value at the top. Drag sideways while holding to change its tension: the string follows the pointer to the pitch under it, tighter to the right and slacker to the left, at the length it was plucked at. Letting go leaves it at that pitch and tension; the next press on its pad starts again from the shared tension. Each pad glows, in its string's color, with the level of that string alone. Strum plays the pattern below once, leaving out any string you are holding.{engine ? '' : ' Start audio first.'}</Note>
           {play.frequencies.map((_, index) => {
             const hz = soundingOf(index), bend = bends[index];
             return (
@@ -474,7 +491,9 @@ export default function SitarStringPage() {
                   <span>{hzToLengthCm(play.frequencies[index], speed).toFixed(1)} cm</span>
                   {bend !== 1 && <span>bend {bend > 1 ? '+' : '−'}{Math.abs(1200 * Math.log2(bend)).toFixed(0)} cents · {(play.tension * bend * bend).toFixed(play.tension * bend * bend < 10 ? 2 : 1)} N</span>}
                 </Flex>
-                <PlayPad frequency={hz} gain={play.amplitudes[index]} sounding={held[index]} markers={[]} onPlay={onPad(index)} low={padLow} high={padHigh}/>
+                <PickupGlow levels={engine?.levels ?? null} index={index} color={css(tonneggRgb(Math.log2(hz / COLOR_REFERENCE_HZ), 0.1, LIGHTNESS_RANGE[theme]))}>
+                  <PlayPad frequency={hz} gain={play.amplitudes[index]} sounding={held[index]} markers={[]} onPlay={onPad(index)} low={padLow} high={padHigh}/>
+                </PickupGlow>
               </Stack>
             );
           })}
@@ -521,6 +540,8 @@ export default function SitarStringPage() {
             </Flex>
             <Note>Each column is a step and each row a string: click a square to pluck that string on that step. An empty column is a rest. Swing is the share of each pair of steps given to the first: 50% is even, 67% is a triplet feel. Humanize moves each pluck at random, up to 40 ms early or late and down to half the impetus at 100%. Changes are taken up when the pattern next starts.</Note>
           </Stack>
+          <Switch size="sm" checked={play.snap} onCheckedChange={event => setPlay(current => ({...current, snap: event.checked}))}>Pads pluck the nearest semitone</Switch>
+          <Note>With this on, two strings pressed at the same note are exactly in tune, which a string needs before it answers another: 10 cents apart it answers a fifth as much. A drag still bends freely, once the pointer has moved a little way.</Note>
           <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
             <span>pad range</span>
             <Slider flex="1" size="sm" min={PAD_MIN_MIDI} max={PAD_MAX_MIDI} step={1} minStepsBetweenThumbs={12} value={[padLow, padHigh]} aria-label={['Lowest pad pitch', 'Highest pad pitch']}

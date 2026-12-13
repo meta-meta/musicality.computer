@@ -33,6 +33,8 @@ export class SitarEngine {
   readonly analyser: AnalyserNode;
   /** Displacement of the first string's points over the bridge, sampled once per audio block. */
   readonly probes = new Float32Array(BRIDGE_POINTS);
+  /** Each string's pickup: the envelope of its own force on the bridge, before the output gain, sampled once per audio block. */
+  readonly levels = new Float32Array(STRING_COUNT);
   private node: FaustMonoAudioWorkletNode | null = null;
   private master: GainNode;
   private addresses = new Map<string, string>();
@@ -67,6 +69,8 @@ export class SitarEngine {
       node.setOutputParamHandler((path, value) => {
         const point = Number(/y[\s_]*(\d+)$/.exec(path)?.[1]);
         if (point >= 1 && point <= BRIDGE_POINTS) engine.probes[point - 1] = value;
+        const string = Number(/level[\s_]*(\d+)$/.exec(path)?.[1]);
+        if (string >= 1 && string <= STRING_COUNT) engine.levels[string - 1] = value;
       });
       engine.node = node;
       engine.setValues(values);

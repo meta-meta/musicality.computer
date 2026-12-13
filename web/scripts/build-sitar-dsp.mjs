@@ -47,16 +47,19 @@ export async function render(settings, seconds = 1, sampleRate = 48000, changes 
   if (pluck) processor.setParamValue(address(pluck), 1);
   // `changes` are [{at: seconds after the pluck, settings}], applied to the sounding note in order.
   const samples = [];
+  const levels = [];
   let done = 0;
   for (const change of [...changes, {at: seconds, settings: {}}]) {
     const until = Math.round(Math.min(seconds, change.at) * sampleRate);
     if (until > done) for (const v of run(until - done)) samples.push(v);
     done = Math.max(done, until);
+    // Each string's pickup level at this point, for checks of what one string does to another.
+    levels.push({at: done / sampleRate, levels: [1, 2, 3, 4].map(n => processor.getParamValue(`/sitarString/pickup_level_${n}`))});
     for (const [label, value] of Object.entries(change.settings)) processor.setParamValue(address(label), value);
   }
   const controls = processor.getDescriptors().length;
   processor.destroy();
-  return {samples: Float32Array.from(samples), silence, controls};
+  return {samples: Float32Array.from(samples), silence, controls, levels};
 }
 
 /** Fundamental from the autocorrelation peak nearest the expected period, refined by a parabola. */
