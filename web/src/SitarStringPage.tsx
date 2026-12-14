@@ -805,7 +805,8 @@ export default function SitarStringPage() {
             return (
               <div className="sitar-string-row" data-many={count > 8 ? 'most' : count > 4 ? 'some' : undefined} data-selected={index === selected || undefined}
                 style={{'--string-color': tonnegg(hz)} as CSSProperties}>
-                <StringInterval index={index} hz={play.frequencies[index]} root={play.root} tuning={play.tuning} style={play.ratioStyle} min={MIN_HZ} max={MAX_HZ} colorOf={tonnegg}
+                {/* The picker shows the pitch the string was bent to once its pad is let go, not at every move of the drag. */}
+                <StringInterval index={index} hz={held[index] ? play.frequencies[index] : hz} root={play.root} tuning={play.tuning} style={play.ratioStyle} min={MIN_HZ} max={MAX_HZ} colorOf={tonnegg}
                   onChange={target => { setBends(current => replaced(current, index, 1)); setFrequency(index, target); }}/>
                 <div className="sitar-string-main">
                 <div className="string-info">

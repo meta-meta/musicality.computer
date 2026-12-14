@@ -43,15 +43,15 @@ type DialProps = {
 /**
  * The lab's interval dial: one turn is an octave, twelve o'clock is 1:1 and its octaves, a tick
  * for each landmark of the tuning system, and a handle at the interval's place. Turning it moves
- * through the landmarks only, in whatever octave the turning has reached; drawing the pointer
- * outward makes the motion finer, halving for each step out. Scroll and the arrow keys step to
+ * through the landmarks only, in whatever octave the turning has reached; the handle
+ * follows the pointer's angle at any distance (the lab slows the motion outward; this does not). Scroll and the arrow keys step to
  * the next landmark, Page Up and Down move an octave, Home and End go to the ends.
  */
 export function IntervalDial({value, tuning, min, max, label, onChange, colorOf, compact = false}: DialProps) {
   const dial = useRef<SVGSVGElement>(null);
   const drag = useRef<{raw: number; phase: number} | null>(null);
-  // While dragging: where the pointer is and how fine the motion is there, for the line and caption drawn over the page (the lab's).
-  const [pointer, setPointer] = useState<{x: number; y: number; cx: number; cy: number; ring: number; level: number} | null>(null);
+  // While dragging: where the pointer is and for the line and caption drawn over the page (the lab's).
+  const [pointer, setPointer] = useState<{x: number; y: number; cx: number; cy: number; ring: number} | null>(null);
   const all = candidates(tuning, min, max);
   const live = useRef({value, all, onChange});
   live.current = {value, all, onChange};
@@ -92,26 +92,26 @@ export function IntervalDial({value, tuning, min, max, label, onChange, colorOf,
     const rect = event.currentTarget.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
     const radius = Math.hypot(event.clientX - cx, event.clientY - cy) * 240 / rect.width;
     const phase = Math.atan2(event.clientX - cx, -(event.clientY - cy)) / (2 * Math.PI);
-    // The lab's steps outward, 33 px each from 10 px outside the ring, are kept in screen pixels:
-    // counted in the dial's own units, as they first were here, a small dial halved the motion
-    // every dozen pixels and a short pull outward all but stopped it.
-    const ring = 93 * rect.width / 240, out = Math.hypot(event.clientX - cx, event.clientY - cy) - ring - 10;
-    return {phase: phase < 0 ? phase + 1 : phase, radius, level: out <= 0 ? 0 : Math.min(6, 1 + Math.floor(out / 33)), preview: {x: event.clientX, y: event.clientY, cx, cy, ring}};
+    // The handle follows the pointer's angle at any distance from the dial: farther out is a longer
+    // lever and so a finer hand. The lab's picker slows the motion by half for each step outward,
+    // which suits its many close landmarks; with a tuning system's few, a pull outward left the
+    // handle unable to reach the next one.
+    const ring = 93 * rect.width / 240;
+    return {phase: phase < 0 ? phase + 1 : phase, radius, preview: {x: event.clientX, y: event.clientY, cx, cy, ring}};
   };
   const move = (event: ReactPointerEvent<SVGSVGElement>) => {
     const held = drag.current;
     if (!held) return;
     const where = place(event);
     if (where.radius < 12) return;
-    held.raw = Math.max(min, Math.min(max, held.raw * 2 ** (turnDelta(held.phase, where.phase) / 2 ** where.level)));
+    held.raw = Math.max(min, Math.min(max, held.raw * 2 ** (turnDelta(held.phase, where.phase))));
     held.phase = where.phase;
-    setPointer({...where.preview, level: where.level});
+    setPointer(where.preview);
     if (live.current.all.length) emit(nearest(live.current.all, held.raw));
   };
   const release = () => { drag.current = null; setPointer(null); };
   const handle = at(turn(value), 93);
   const octave = Math.floor(Math.log2(value) + 1e-9), color = colorOf?.(value);
-  const reach = pointer ? Math.max(1, Math.hypot(pointer.x - pointer.cx, pointer.y - pointer.cy)) : 1;
   return (
     <>
     <svg ref={dial} viewBox="0 0 240 240" className="interval-dial" data-compact={compact || undefined} data-off={!member || undefined} role="slider" tabIndex={0}
@@ -131,7 +131,7 @@ export function IntervalDial({value, tuning, min, max, label, onChange, colorOf,
         event.preventDefault(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);
         const raw = Math.max(min, Math.min(max, value * 2 ** turnDelta(turn(value), where.phase)));
         drag.current = {raw, phase: where.phase};
-        setPointer({...where.preview, level: where.level});
+        setPointer(where.preview);
         emit(nearest(all, raw));
       }}
       onPointerMove={move} onPointerUp={event => { move(event); release(); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
@@ -146,9 +146,10 @@ export function IntervalDial({value, tuning, min, max, label, onChange, colorOf,
     </svg>
     {pointer && typeof document !== 'undefined' && createPortal(
       <div className="interval-drag-overlay" aria-hidden="true">
-        <svg><line x1={pointer.cx + (pointer.x - pointer.cx) / reach * pointer.ring} y1={pointer.cy + (pointer.y - pointer.cy) / reach * pointer.ring} x2={pointer.x} y2={pointer.y}/></svg>
+        {/* As the lab's number pickers do: the line runs from the handle, which sits at the landmark, not from the ring under the pointer. The two part whenever the pointer is between landmarks or past a limit. */}
+        <svg><line x1={pointer.cx + (handle.x - 120) * pointer.ring / 93} y1={pointer.cy + (handle.y - 120) * pointer.ring / 93} x2={pointer.x} y2={pointer.y}/></svg>
         <div style={{left: Math.max(8, Math.min(window.innerWidth - 170, pointer.x + 18)), top: Math.max(8, pointer.y - 34)}}>
-          {ratioLabel(value, 'ratio')} · motion 1/{2 ** pointer.level}
+          {ratioLabel(value, 'ratio')}
         </div>
       </div>, document.body)}
     </>
@@ -233,7 +234,7 @@ export function StringInterval({index, hz, root, tuning, style, min, max, colorO
                 }}/>
             </label>
             {error && <p className="interval-picker-error" role="alert">{error}</p>}
-            <p className="interval-picker-help">{member ? '' : 'This string is between landmarks; any move takes it to one. '}Arrows or scroll: the next landmark. Page Up, Page Down: an octave. Draw the pointer outward for finer motion. Only the tuning system's ratios can be chosen.</p>
+            <p className="interval-picker-help">{member ? '' : 'This string is between landmarks; any move takes it to one. '}Arrows or scroll: the next landmark. Page Up, Page Down: an octave. Draw the pointer outward for a finer hand: the handle follows its angle. Only the tuning system's ratios can be chosen.</p>
           </PopoverBody>
         </PopoverContent>
       </PopoverRoot>
