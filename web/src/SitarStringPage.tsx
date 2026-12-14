@@ -228,9 +228,10 @@ function playFrom(raw: unknown, legacyValues?: unknown): PlaySettings {
     level: Number.isFinite(stored.level) ? Math.min(1, Math.max(0, stored.level)) : DEFAULT_PLAY.level,
     repeat: stored.repeat === true,
     // Settings from before each string had its own dials held one set for all, with one tension and density: every string gets those.
+    // So does a string's model that lacks a value (the impetus, shared until later): it takes the old shared one.
     models: (() => {
       const shared = modelFrom({...(legacyValues && typeof legacyValues === 'object' ? legacyValues : {}), ...(typeof saved.tension === 'number' ? {'string/tension': saved.tension} : {}), ...(typeof saved.density === 'number' ? {'string/density': saved.density} : {})});
-      const given = Array.isArray(saved.models) ? saved.models.slice(0, count).map(model => modelFrom(model)) : [];
+      const given = Array.isArray(saved.models) ? saved.models.slice(0, count).map(model => modelFrom(model, shared)) : [];
       return Array.from({length: count}, (_, index) => given[index] ?? given[given.length - 1] ?? shared);
     })(),
     ...(Number.isFinite(stored.padLow) && Number.isFinite(stored.padHigh) && stored.padLow >= 0 && stored.padHigh <= PAD_MAX_MIDI && stored.padHigh - stored.padLow >= 12
@@ -342,7 +343,7 @@ const stringOf = (settings: PlaySettings, index: number, ratio = 1) => ({
 
 export default function SitarStringPage() {
   useTitle('Sitar string · musicality.computer');
-  /** The whole instrument's dials (impetus, body, input, output). Each string's own are in play.models. */
+  /** The whole instrument's dials (body, input, output). Each string's own are in play.models. */
   const [shared, setShared] = useState<Values>(loadValues);
   const [open, setOpen] = useState<string[]>(() => readJson(OPEN_KEY, {list: STAGES.map(stage => stage.id)}).list);
   const [play, setPlay] = useState<PlaySettings>(loadPlay);
@@ -523,14 +524,12 @@ export default function SitarStringPage() {
 
   const latest = useRef(play);
   latest.current = play;
-  const impetus = useRef(values['string/pluck amplitude']);
-  impetus.current = values['string/pluck amplitude'];
-  /** Strength is the share of the impetus dial: the pad's height from a pad, and from Strum the height each string's pad was last pressed at. */
+  /** Strength is the share of the string's impetus dial: the pad's height from a pad, and from Strum the height each string's pad was last pressed at. */
   const heldNow = useRef(held);
   heldNow.current = held;
   /** A string left bent keeps its tension when Strum plucks it; a press on its pad passes 1 and starts it afresh. */
   const pluck = (index: number, frequency = latest.current.frequencies[index], strength = 1, bend = bendsOf.get()[index]) =>
-    running.current?.pluck(index, stringOf({...latest.current, frequencies: replaced(latest.current.frequencies, index, frequency)}, index, bend), impetus.current, strength);
+    running.current?.pluck(index, stringOf({...latest.current, frequencies: replaced(latest.current.frequencies, index, frequency)}, index, bend), latest.current.models[index]['string/pluck amplitude'], strength);
   /** The step of the pattern now playing, for the grid to show; -1 when none. */
   const [playingStep, setPlayingStep] = useState(-1);
   /**
@@ -773,7 +772,7 @@ export default function SitarStringPage() {
               {PRESETS.map(preset => <Button key={preset.id} size="xs" variant="outline" onClick={() => applyPreset(preset)}>{preset.label}</Button>)}
             </Flex>
             <PresetBar capture={captureInstrument} apply={applyInstrument} normalize={normalizeInstrument} onList={setStringPresets}/>
-            <Note>The presets above set strings, tuning and pattern on the instrument as it is. Yours are of three kinds. A string model preset holds one string's own dials (what it is made of, how it is plucked, its end on the bridge, tension and density): pressing it gives them to the selected string, and each string's row has a list to give it one; a string keeps its pitch. A row shows the preset its dials match, or "own dials"; there is no lasting tie, so changing a preset later does not change strings that were given it. An app preset holds the tuning system, how many strings there are and what each is tuned to, the root, the pad range, and the strum pattern with its tempo, swing and humanize; it leaves every string's dials alone. A full preset holds both, for every string, and the instrument's own dials (impetus, body, input, output). None holds the output level, repeat, oversampling, or how intervals are written. Choose the kind, then Save as new keeps that part as it is now (for a string preset, the selected string); Save over replaces the selected preset with it, in the kind it has. To copy a preset, select it and Save as new. They are kept in this browser; Export writes the selected one, or all, to a file, and Import adds a file's presets to the list, each value checked against its range.</Note>
+            <Note>The presets above set strings, tuning and pattern on the instrument as it is. Yours are of three kinds. A string model preset holds one string's own dials (what it is made of, how it is plucked, its impetus, its end on the bridge, tension and density): pressing it gives them to the selected string, and each string's row has a list to give it one; a string keeps its pitch. A row shows the preset its dials match, or "own dials"; there is no lasting tie, so changing a preset later does not change strings that were given it. An app preset holds the tuning system, how many strings there are and what each is tuned to, the root, the pad range, and the strum pattern with its tempo, swing and humanize; it leaves every string's dials alone. A full preset holds both, for every string, and the instrument's own dials (body, input, output). None holds the output level, repeat, oversampling, or how intervals are written. Choose the kind, then Save as new keeps that part as it is now (for a string preset, the selected string); Save over replaces the selected preset with it, in the kind it has. To copy a preset, select it and Save as new. They are kept in this browser; Export writes the selected one, or all, to a file, and Import adds a file's presets to the list, each value checked against its range.</Note>
             <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
               <span>{count} {count === 1 ? 'string' : 'strings'}</span>
               <Button size="2xs" variant="outline" aria-label="One string fewer" disabled={count <= 1} onClick={() => setCount(count - 1)}>−</Button>
@@ -799,12 +798,13 @@ export default function SitarStringPage() {
             <Note>The root is {midiDetail(play.root)}. Every string is a multiple of it, shown beside the string and editable there as a fraction or a decimal (3/2, 1.5). Turning the root moves all the strings together; one turn is an octave, and a click on the number lets you type one.</Note>
             <Note>A preset sets the number of strings, their tuning from the root in just intonation, and the strum pattern; the tanpuras also put the thread under the string, and the sitar takes it out. Every string is the same model with the same settings, so a sympathetic string differs from a played one only in that the pattern leaves it alone. The sitar's sympathetic strings are tuned here to a major scale; players retune them for each raga.</Note>
           </Stack>
-          <Note>Every string sits on one body and has its own pad. Press a pad to pluck that string: pitch across, and up for a harder pluck, to the impetus dial's value at the top. Drag sideways while holding to change its tension: the string follows the pointer to the pitch under it, tighter to the right and slacker to the left, at the length it was plucked at. Letting go leaves it at that pitch and tension; the next press on its pad starts again from the shared tension. Each pad glows, in its string's color, with the level of that string alone. Strum plucks each string as hard as its pad was last pressed (the dot's height; 80% of the impetus dial until it has been) and plays the pattern below once, leaving out any string you are holding.{engine ? '' : ' Start audio first.'}</Note>
+          <Note>Every string sits on one body and has its own pad. Press a pad to pluck that string: pitch across, and up for a harder pluck, to the string's own impetus at the top. The ring on a pad is as large as its string's impetus (the dial under Pluck, for the selected string) and as high as the pad was last pressed. Drag sideways while holding to change its tension: the string follows the pointer to the pitch under it, tighter to the right and slacker to the left, at the length it was plucked at. Letting go leaves it at that pitch and tension; the next press on its pad starts again from the shared tension. Each pad glows, in its string's color, with the level of that string alone. Strum plucks each string as hard as its pad was last pressed (the ring's height; 80% of its impetus until it has been) and plays the pattern below once, leaving out any string you are holding.{engine ? '' : ' Start audio first.'}</Note>
           {play.frequencies.map((_, index) => <Bent key={index} store={bendsOf} index={index}>{bend => {
             const hz = soundingOf(index, bend);
             return (
               <div className="sitar-string-row" data-many={count > 8 ? 'most' : count > 4 ? 'some' : undefined} data-selected={index === selected || undefined}
-                style={{'--string-color': tonnegg(hz)} as CSSProperties}
+                // The pad's ring is 14 px across at the default impetus and grows with the square root, so its area goes with the impetus.
+                style={{'--string-color': tonnegg(hz), '--ring': `${Math.min(34, Math.max(6, 14 * Math.sqrt(play.models[index]['string/pluck amplitude'] / 0.8))).toFixed(1)}px`} as CSSProperties}
                 // A press anywhere on the row selects its string: on its picker, name, preset list or chip as well as its pad.
                 onPointerDown={() => setPlay(current => current.selected === index ? current : {...current, selected: index})}>
                 {/* The picker shows the pitch the string was bent to once its pad is let go, not at every move of the drag. */}
@@ -907,7 +907,7 @@ export default function SitarStringPage() {
             <span>{noteName(padLow, 'jazz')} to {noteName(padHigh, 'jazz')}</span>
           </Flex>
           <Flex gap={4} wrap="wrap" fontSize="xs" color="fg.muted">
-            <span>impetus {values['string/pluck amplitude'].toFixed(2)}</span>
+            <span>string {selected + 1} impetus {values['string/pluck amplitude'].toFixed(2)}</span>
             <Flex alignItems="center" gap={2} minW="12rem">
               <span>output level</span>
               <Slider flex="1" size="sm" min={0} max={1} step={0.01} value={[play.level]} aria-label={['Output level']}
@@ -946,7 +946,7 @@ export default function SitarStringPage() {
               onClick={() => setPlay(current => ({...current, models: current.models.map(() => current.models[current.selected])}))}>Copy its dials to all strings</Button>
           </Flex>
           <Text fontSize="xs" color="fg.muted">
-            The string in signal order. Dials with a bar in the string's color are that string's own: what it is made of, how it is plucked, and its end on the bridge. The others (impetus, body, input, output) are the whole instrument's. Select a string by pressing its pad or its name. Double-click a dial to reset it; click its number to type one.
+            The string in signal order. Dials with a bar in the string's color are that string's own: what it is made of, how it is plucked, and its end on the bridge. The others (body, input, output) are the whole instrument's. Select a string by pressing its pad or its name. Double-click a dial to reset it; click its number to type one.
           </Text>
         </Box>
         {STAGES.map(section)}

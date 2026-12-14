@@ -307,7 +307,8 @@ export class SitarEngine {
   }
 
   setValues(values: Values) {
-    for (const param of PARAMS) this.set(param.path, values[param.path]);
+    // Each string's own dials are set with the string, and its impetus with its pluck.
+    for (const param of PARAMS) if (!PER_STRING.includes(param.path)) this.set(param.path, values[param.path]);
   }
 
   /** Sets one string (0 is the first). The DSP smooths each value, so changing a sounding string slides (length) or bends (tension) the note. */
@@ -319,7 +320,7 @@ export class SitarEngine {
     if (!model) return;
     const sent = this.sentModels[index] ?? (this.sentModels[index] = {});
     for (const path of PER_STRING) {
-      if (path === 'string/tension' || path === 'string/density' || sent[path] === model[path]) continue;
+      if (path === 'string/tension' || path === 'string/density' || path === 'string/pluck amplitude' || sent[path] === model[path]) continue;
       sent[path] = model[path];
       this.set(stringLabel(path, index + 1), model[path]);
     }
@@ -335,7 +336,11 @@ export class SitarEngine {
     this.levels.fill(0, strung.length);
   }
 
-  /** Plucks one string at `strength` (0 to 1) of the pluck amplitude. The amplitude is shared and read as the pluck starts, so plucks that start together use the last one's; the strength is the string's own. */
+  /**
+   * Plucks one string at `strength` (0 to 1) of `amplitude`, the string's own pluck impetus (0 to 4).
+   * The model has one pluck amplitude for all strings and a share of it for each; the shared one is
+   * held at its top, 4, and the string's share carries the string's impetus and the strength.
+   */
   pluck(index: number, string: StringState, amplitude: number, strength = 1) {
     // The pluck is given to the model with the time it is due, SETTLE_MS from now, and plucks asked
     // for within 2 ms of each other (the strings of one strum step) get the same time. The strings
@@ -346,8 +351,8 @@ export class SitarEngine {
     const now = performance.now();
     if (!this.pluckBatch || now - this.pluckBatch.started >= 2) this.pluckBatch = {started: now, at: this.context.currentTime + SETTLE_MS / 1000};
     const {at} = this.pluckBatch;
-    this.set('string/pluck amplitude', Math.min(4, Math.max(0, amplitude)), at);
-    this.set(`strings/pluck strength ${index + 1}`, Math.min(1, Math.max(0, strength)), at);
+    this.set('string/pluck amplitude', 4, at);
+    this.set(`strings/pluck strength ${index + 1}`, Math.min(4, Math.max(0, amplitude)) / 4 * Math.min(1, Math.max(0, strength)), at);
     this.set(`strings/pluck count ${index + 1}`, this.pluckCounts[index] = (this.pluckCounts[index] ?? 0) % 1000000 + 1, at);
   }
 

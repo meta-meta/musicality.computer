@@ -46,9 +46,9 @@ export const PARAMS: SitarParam[] = [
 
 /**
  * What each string has for itself: what it is made of, how it is plucked, and its end on the
- * bridge. The rest (impetus, body, input, output) is the whole instrument's.
+ * bridge. The rest (body, input, output) is the whole instrument's.
  */
-export const PER_STRING = ['string/tension', 'string/density', 'string/pluck position', 'string/pluck noise', 'string/pluck noise cutoff', 'string/decay', 'string/damping',
+export const PER_STRING = ['string/tension', 'string/density', 'string/pluck amplitude', 'string/pluck position', 'string/pluck noise', 'string/pluck noise cutoff', 'string/decay', 'string/damping',
   'dispersion/allpass coefficient', 'bridge/flat bridge', 'bridge/curvature', 'bridge/slope', 'bridge/thread height', 'bridge/stiffness Q', 'bridge/loss d', 'bridge/loss b'];
 /** The model's name for one string's control: 'bridge/curvature' of string 2 is 'strings/curvature 2'. */
 export const stringLabel = (path: string, string: number) => `strings/${path.split('/')[1]} ${string}`;

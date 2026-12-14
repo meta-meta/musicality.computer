@@ -12,7 +12,7 @@
 /* Pluck pad: Tonnegg hue across (set by the page as --pad-hues), fading out toward a soft pluck. */
 .sitar-string .play-pad{background:linear-gradient(to top,var(--chakra-colors-bg) 0%,color-mix(in srgb,var(--chakra-colors-bg) 30%,transparent) 100%),var(--pad-hues)}
 .sitar-string .pad-octave{color:var(--chakra-colors-fg);border-left-color:color-mix(in srgb,var(--chakra-colors-fg) 45%,transparent)}
-.sitar-string .pad-dot{border-color:var(--chakra-colors-fg);background:transparent}
+.sitar-string .pad-dot{border-color:var(--chakra-colors-fg);background:transparent;width:var(--ring,14px);height:var(--ring,14px);margin:calc(var(--ring,14px)/-2) 0 0 calc(var(--ring,14px)/-2)}
 .sitar-string .play-pad.sounding .pad-dot{background:var(--chakra-colors-fg)}
 
 /* A pad for each string. */
