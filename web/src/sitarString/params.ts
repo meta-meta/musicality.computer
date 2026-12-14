@@ -18,6 +18,9 @@ const p = (path: string, name: string, initial: number, min: number, max: number
 
 export const PARAMS: SitarParam[] = [
   p('string/pluck amplitude', 'pluck impetus', 0.8, 0, 4),
+  // A string's tension and density: set through the string's length, tension and density controls, not by these names.
+  p('string/tension', 'tension, newtons', 0.55 / 1000 * (2 * 0.88 * 146.83) ** 2, 1, 4000),
+  p('string/density', 'density, grams per metre', 0.55, 0.2, 3),
   p('string/pluck position', 'pluck position', 0.2, 0.02, 0.98),
   p('string/pluck noise', 'pluck noise', 0, 0, 1),
   p('string/pluck noise cutoff', 'noise cutoff, Hz', 3000, 200, 12000),
@@ -40,6 +43,15 @@ export const PARAMS: SitarParam[] = [
   p('output/split', 'left nut, right body', 0, 0, 1, 'switch'),
   p('output/termination only', 'fixed-end force only', 0, 0, 1, 'switch'),
 ];
+
+/**
+ * What each string has for itself: what it is made of, how it is plucked, and its end on the
+ * bridge. The rest (impetus, body, input, output) is the whole instrument's.
+ */
+export const PER_STRING = ['string/tension', 'string/density', 'string/pluck position', 'string/pluck noise', 'string/pluck noise cutoff', 'string/decay', 'string/damping',
+  'dispersion/allpass coefficient', 'bridge/flat bridge', 'bridge/curvature', 'bridge/slope', 'bridge/thread height', 'bridge/stiffness Q', 'bridge/loss d', 'bridge/loss b'];
+/** The model's name for one string's control: 'bridge/curvature' of string 2 is 'strings/curvature 2'. */
+export const stringLabel = (path: string, string: number) => `strings/${path.split('/')[1]} ${string}`;
 
 export const PARAM = Object.fromEntries(PARAMS.map(param => [param.path, param])) as Record<string, SitarParam>;
 
@@ -75,18 +87,31 @@ export const clampValue = (path: string, value: number) => {
 
 const STORAGE_KEY = 'sitarString.settings.v1';
 
-export function loadValues(): Values {
+/** The model's values from something stored or imported: every known control, clamped to its range, and the defaults for the rest. */
+export function valuesFrom(raw: unknown): Values {
   const values = defaultValues();
+  if (!raw || typeof raw !== 'object') return values;
+  const given = raw as Record<string, unknown>;
+  for (const param of PARAMS) { const value = given[param.path]; if (typeof value === 'number' && Number.isFinite(value)) values[param.path] = clampValue(param.path, value); }
+  // Settings saved when the thread had a position: that was a slope of -2 x curvature x position, and is kept as one.
+  const position = given['bridge/thread position'];
+  if (typeof position === 'number' && position > 0) values['bridge/slope'] = clampValue('bridge/slope', values['bridge/slope'] - 2 * values['bridge/curvature'] * position);
+  return values;
+}
+
+/** One string's own values from something stored or imported: each clamped to its range, and `fallback`'s (or the default) for any missing. */
+export function modelFrom(raw: unknown, fallback?: Values): Values {
+  const all = valuesFrom({...fallback, ...(raw && typeof raw === 'object' ? raw : {})});
+  return Object.fromEntries(PER_STRING.map(path => [path, all[path]]));
+}
+export const sameModel = (a: Values, b: Values) => PER_STRING.every(path => Math.abs(a[path] - b[path]) <= 1e-9 * Math.max(1, Math.abs(a[path])));
+
+export function loadValues(): Values {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-    if (stored?.dsp === 'sitarString' && stored.values && typeof stored.values === 'object') {
-      for (const param of PARAMS) if (typeof stored.values[param.path] === 'number') values[param.path] = clampValue(param.path, stored.values[param.path]);
-      // Settings saved when the thread had a position: that was a slope of -2 x curvature x position, and is kept as one.
-      const position = stored.values['bridge/thread position'];
-      if (typeof position === 'number' && position > 0) values['bridge/slope'] = clampValue('bridge/slope', values['bridge/slope'] - 2 * values['bridge/curvature'] * position);
-    }
+    if (stored?.dsp === 'sitarString') return valuesFrom(stored.values);
   } catch { /* defaults */ }
-  return values;
+  return defaultValues();
 }
 
 export function saveValues(values: Values) {

@@ -1,6 +1,6 @@
 import {FaustMonoDspGenerator} from '@grame/faustwasm';
 import type {FaustMonoAudioWorkletNode, LooseFaustDspFactory} from '@grame/faustwasm';
-import {BRIDGE_POINTS, MAX_STRINGS, oversamplingFor, PARAMS, sizeFor} from './params.ts';
+import {BRIDGE_POINTS, MAX_STRINGS, oversamplingFor, PARAMS, sizeFor, PER_STRING, stringLabel} from './params.ts';
 import type {Values} from './params.ts';
 
 // Runs the compiled sitar string model (public/dsp/sitarString-N.wasm, one for each number of strings in STRING_SIZES, built by
@@ -10,7 +10,8 @@ import type {Values} from './params.ts';
 
 const NAME = 'sitarString';
 /** Length in metres, tension in newtons, density in grams per metre. */
-export type StringState = {length: number; tension: number; density: number};
+/** `model` is the string's own values (PER_STRING), when given. */
+export type StringState = {length: number; tension: number; density: number; model?: Values};
 export const SAMPLE_RATE = 48000;
 /** The DSP smooths length over a few milliseconds; a pluck waits this long after a pitch change. */
 const SETTLE_MS = 20;
@@ -202,6 +203,7 @@ export class SitarEngine {
   private addresses = new Map<string, string>();
   private pluckBatch: {started: number; at: number} | null = null;
   private pluckCounts: number[] = [];
+  private sentModels: Values[] = [];
   private input: {stream: MediaStream; source: MediaStreamAudioSourceNode} | null = null;
 
   private constructor(context: AudioContext) {
@@ -308,12 +310,23 @@ export class SitarEngine {
     for (const param of PARAMS) this.set(param.path, values[param.path]);
   }
 
-  /** Sets one string (0 is the first). The DSP smooths each value, so changing a sounding string slides (length) or bends (tension) the note. Density is shared. */
-  setString(index: number, {length, tension, density}: StringState) {
+  /** Sets one string (0 is the first). The DSP smooths each value, so changing a sounding string slides (length) or bends (tension) the note. */
+  setString(index: number, {length, tension, density, model}: StringState) {
     this.set(`strings/length ${index + 1}`, Math.min(700, Math.max(0.005, length)));
     this.set(`strings/tension ${index + 1}`, Math.min(4000, Math.max(1, tension)));
-    this.set('string/density', Math.min(10, Math.max(0.05, density)));
+    this.set(`strings/density ${index + 1}`, Math.min(10, Math.max(0.05, density)));
+    // The string's own dials. Only what has changed is sent: a pluck sets its string again.
+    if (!model) return;
+    const sent = this.sentModels[index] ?? (this.sentModels[index] = {});
+    for (const path of PER_STRING) {
+      if (path === 'string/tension' || path === 'string/density' || sent[path] === model[path]) continue;
+      sent[path] = model[path];
+      this.set(stringLabel(path, index + 1), model[path]);
+    }
   }
+
+  /** Which string (0 is the first) the model reports the points over the bridge of. */
+  setProbe(index: number) { this.set('probe/string', Math.min(this.size, Math.max(1, index + 1))); }
 
   setStrings(strings: StringState[]) {
     const strung = strings.slice(0, this.size);
@@ -322,8 +335,8 @@ export class SitarEngine {
     this.levels.fill(0, strung.length);
   }
 
-  /** Plucks one string. The pluck amplitude is shared and read as the pluck starts, so plucks that start together use the last one's. */
-  pluck(index: number, string: StringState, amplitude: number) {
+  /** Plucks one string at `strength` (0 to 1) of the pluck amplitude. The amplitude is shared and read as the pluck starts, so plucks that start together use the last one's; the strength is the string's own. */
+  pluck(index: number, string: StringState, amplitude: number, strength = 1) {
     // The pluck is given to the model with the time it is due, SETTLE_MS from now, and plucks asked
     // for within 2 ms of each other (the strings of one strum step) get the same time. The strings
     // of a step then start on the same sample at every sample rate. Left to arrive when they
@@ -334,6 +347,7 @@ export class SitarEngine {
     if (!this.pluckBatch || now - this.pluckBatch.started >= 2) this.pluckBatch = {started: now, at: this.context.currentTime + SETTLE_MS / 1000};
     const {at} = this.pluckBatch;
     this.set('string/pluck amplitude', Math.min(4, Math.max(0, amplitude)), at);
+    this.set(`strings/pluck strength ${index + 1}`, Math.min(1, Math.max(0, strength)), at);
     this.set(`strings/pluck count ${index + 1}`, this.pluckCounts[index] = (this.pluckCounts[index] ?? 0) % 1000000 + 1, at);
   }
 

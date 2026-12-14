@@ -179,3 +179,29 @@
 .interval-drag-overlay svg{position:absolute;inset:0;width:100%;height:100%}
 .interval-drag-overlay line{stroke:var(--chakra-colors-fg);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
 .interval-drag-overlay div{position:absolute;padding:2px 6px;border-radius:4px;font-size:11px;white-space:nowrap;background:var(--chakra-colors-bg);color:var(--chakra-colors-fg);border:1px solid var(--chakra-colors-border)}
+
+/* The user's presets. */
+.sitar-string .preset-bar{display:flex;flex-direction:column;gap:4px;font-size:.75rem}
+.sitar-string .preset-list,.sitar-string .preset-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.sitar-string .preset-heading,.sitar-string .preset-none,.sitar-string .preset-name{color:var(--chakra-colors-fg-muted)}
+.sitar-string .preset-bar button{font:inherit;padding:1px 8px;border-radius:4px;border:1px solid var(--chakra-colors-border);background:transparent;color:var(--chakra-colors-fg);cursor:pointer}
+.sitar-string .preset-bar button:hover:not(:disabled){background:color-mix(in srgb,var(--chakra-colors-fg) 10%,transparent)}
+.sitar-string .preset-bar button:disabled{opacity:.4;cursor:default}
+.sitar-string .preset-chip[aria-pressed=true]{background:var(--chakra-colors-fg);color:var(--chakra-colors-bg)}
+.sitar-string .preset-bar .preset-danger{border-color:var(--chakra-colors-red-500);color:var(--chakra-colors-red-500)}
+.sitar-string .preset-name{display:inline-flex;align-items:center;gap:4px}
+.sitar-string .preset-chip small{margin-left:5px;font-size:.8em;opacity:.65}
+.sitar-string .preset-name select{font:inherit;padding:0 2px;border-radius:4px;border:1px solid var(--chakra-colors-border);background:var(--chakra-colors-bg);color:var(--chakra-colors-fg)}
+.sitar-string .preset-name input{font:inherit;width:11rem;padding:1px 6px;border-radius:4px;border:1px solid var(--chakra-colors-border);background:var(--chakra-colors-bg);color:var(--chakra-colors-fg)}
+.sitar-string .preset-message{color:var(--chakra-colors-fg-muted)}
+
+/* The selected string: its row is framed in its color, and the Model panel names it and marks the dials that are its own. */
+.sitar-string .sitar-string-row{border:1px solid transparent;border-left-width:4px;border-radius:6px}
+.sitar-string .sitar-string-row[data-selected]{border-color:var(--string-color);background:color-mix(in srgb,var(--string-color) 12%,transparent)}
+.sitar-string button.string-name{font:inherit;font-weight:600;border:0;background:transparent;color:inherit;cursor:pointer;padding:0 4px;border-radius:4px}
+.sitar-string button.string-name:hover{background:color-mix(in srgb,var(--chakra-colors-fg) 10%,transparent)}
+.sitar-string button.string-name[data-selected]{background:var(--string-color);color:var(--chakra-colors-bg)}
+.sitar-string .string-preset{font:inherit;max-width:9rem;padding:0 2px;border-radius:4px;border:1px solid var(--chakra-colors-border);background:var(--chakra-colors-bg);color:var(--chakra-colors-fg)}
+.sitar-string .model-editing{font-size:.8rem;margin:2px 0}
+.sitar-string .model-editing-string{font-weight:700;padding:1px 8px;border-radius:4px;background:var(--string-color);color:var(--chakra-colors-bg)}
+.sitar-string .theremin-cell[data-own]{box-shadow:inset 0 3px 0 var(--string-color,transparent)}

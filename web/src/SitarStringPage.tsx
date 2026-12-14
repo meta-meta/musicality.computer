@@ -15,9 +15,11 @@ import {LiveScope, PlayPad} from './thereminVoice/views.tsx';
 import './components/ratePicker/ratePicker.css';
 import './thereminVoice/thereminVoice.css';
 import './sitarString/sitarString.css';
-import {clampValue, DEFAULT_DENSITY, DEFAULT_TENSION, defaultValues, DENSITY_RANGE, hzToLengthCm, hzToMidi, MAX_TENSION, midiToHz, MIN_TENSION, lengthCmToHz, loadValues, MAX_HZ, MIN_HZ, MAX_STRINGS, OVERSAMPLING_FACTORS, oversamplingFor, PARAM, saveValues, sizeFor, TENSION_RANGE, VARIANTS, WAVE_SPEED, waveSpeed} from './sitarString/params.ts';
+import {clampValue, DEFAULT_DENSITY, DEFAULT_TENSION, defaultValues, DENSITY_RANGE, hzToLengthCm, hzToMidi, MAX_TENSION, midiToHz, MIN_TENSION, lengthCmToHz, loadValues, modelFrom, PER_STRING, sameModel, valuesFrom, MAX_HZ, MIN_HZ, MAX_STRINGS, OVERSAMPLING_FACTORS, oversamplingFor, PARAM, saveValues, sizeFor, TENSION_RANGE, VARIANTS, WAVE_SPEED, waveSpeed} from './sitarString/params.ts';
 import type {Values} from './sitarString/params.ts';
 import {SitarEngine} from './sitarString/engine.ts';
+import {PRESET_KINDS, PresetBar} from './sitarString/presets.tsx';
+import type {InstrumentState, PresetKind} from './sitarString/presets.tsx';
 import {BridgeView, COLOR_REFERENCE_HZ, LiveTimbreChip, OutputViews, PickupGlow} from './sitarString/views.tsx';
 import {ColorModeButton} from './colorMode.tsx';
 import {DEFAULT_TUNING, fractionOf, LoadReadout, octaveClass, PadScale, RATIO_STYLES, validTuning, withRatios} from './sitarString/stringParts.tsx';
@@ -137,7 +139,9 @@ type PlaySettings = {
   root: number;
   /** A name for each string, from a preset: '' once the string is retuned. */
   names: string[];
-  level: number; repeat: boolean; tension: number; density: number; padLow: number; padHigh: number;
+  level: number; repeat: boolean; padLow: number; padHigh: number;
+  /** Each string's own model values (PER_STRING): what it is made of, how it is plucked, its end on the bridge. */
+  models: Values[];
   /** The strum pattern: for each step, the strings plucked on it as bits (string 1 is bit 0). 0 is a rest. */
   pattern: number[];
   /** Seconds per step, and the share of each pair of steps that the first one takes: 0.5 is even. */
@@ -185,15 +189,21 @@ const stepStart = (index: number, swing: number) => index - index % 2 + (index %
 // A tanpura-like set on the default note: the string itself, a fifth above, and two an octave above.
 const DEFAULT_PLAY: PlaySettings = {
   frequencies: [1, 1.5, 2, 2].map(ratio => 146.83 * ratio), amplitudes: Array(4).fill(0.8), selected: 0, names: Array(4).fill(''), root: 146.83,
-  level: 0.5, repeat: false, tension: DEFAULT_TENSION, density: DEFAULT_DENSITY, padLow: 24, padHigh: PAD_MAX_MIDI,
+  level: 0.5, repeat: false, padLow: 24, padHigh: PAD_MAX_MIDI, models: Array.from({length: 4}, () => modelFrom(null)),
   // Each string in turn, then two steps of rest.
   pattern: [1, 2, 4, 8, 0, 0], bpm: 150, stepsPerBeat: 1, swing: 0.5, humanize: 0, oversampling: 1, tuning: DEFAULT_TUNING, ratioStyle: 'ratio',
 };
 
-function loadPlay(): PlaySettings {
-  const stored = readJson(PLAY_KEY, DEFAULT_PLAY);
-  // What was saved, without the defaults readJson fills in: settings from before the tempo picker hold a step time and no tempo.
-  const saved = (() => { try { return JSON.parse(window.localStorage.getItem(PLAY_KEY) ?? '{}') as {bpm?: number; stepSeconds?: number} | null; } catch { return null; } })() ?? {};
+const loadPlay = (): PlaySettings => playFrom((() => { try { return JSON.parse(window.localStorage.getItem(PLAY_KEY) ?? 'null') as unknown; } catch { return null; } })(), loadValues());
+
+/** The playing settings from something stored or imported: each part checked and clamped, and the default for any that is missing or wrong. */
+function playFrom(raw: unknown, legacyValues?: unknown): PlaySettings {
+  // What was given, without the defaults filled in: settings from before the tempo picker hold a step time and no tempo.
+  const saved = (raw && typeof raw === 'object' ? raw : {}) as {bpm?: number; stepSeconds?: number; tension?: unknown; density?: unknown; models?: unknown};
+  // The one tension and density of older settings are read below, into every string's model, and not kept.
+  const {tension: _tension, density: _density, ...kept} = saved;
+  void _tension; void _density;
+  const stored: PlaySettings = {...DEFAULT_PLAY, ...kept as object};
   const frequencies = Array.isArray(stored.frequencies) && stored.frequencies.length >= 1 && stored.frequencies.length <= MAX_STRINGS && stored.frequencies.every(Number.isFinite)
     ? stored.frequencies.map(hz => Math.min(MAX_HZ, Math.max(MIN_HZ, hz))) : DEFAULT_PLAY.frequencies;
   const count = frequencies.length;
@@ -215,8 +225,47 @@ function loadPlay(): PlaySettings {
     oversampling: OVERSAMPLING_FACTORS.includes(stored.oversampling) ? stored.oversampling : 1,
     humanize: Number.isFinite(stored.humanize) ? Math.min(1, Math.max(0, stored.humanize)) : 0,
     swing: Number.isFinite(stored.swing) ? Math.min(SWING_RANGE[1], Math.max(SWING_RANGE[0], stored.swing)) : DEFAULT_PLAY.swing,
+    level: Number.isFinite(stored.level) ? Math.min(1, Math.max(0, stored.level)) : DEFAULT_PLAY.level,
+    repeat: stored.repeat === true,
+    // Settings from before each string had its own dials held one set for all, with one tension and density: every string gets those.
+    models: (() => {
+      const shared = modelFrom({...(legacyValues && typeof legacyValues === 'object' ? legacyValues : {}), ...(typeof saved.tension === 'number' ? {'string/tension': saved.tension} : {}), ...(typeof saved.density === 'number' ? {'string/density': saved.density} : {})});
+      const given = Array.isArray(saved.models) ? saved.models.slice(0, count).map(model => modelFrom(model)) : [];
+      return Array.from({length: count}, (_, index) => given[index] ?? given[given.length - 1] ?? shared);
+    })(),
+    ...(Number.isFinite(stored.padLow) && Number.isFinite(stored.padHigh) && stored.padLow >= 0 && stored.padHigh <= PAD_MAX_MIDI && stored.padHigh - stored.padLow >= 12
+      ? {padLow: stored.padLow, padHigh: stored.padHigh} : {padLow: DEFAULT_PLAY.padLow, padHigh: DEFAULT_PLAY.padHigh}),
   };
 }
+
+/** The playing settings no preset holds: those of this visit or this screen. */
+const NOT_INSTRUMENT = ['level', 'repeat', 'oversampling', 'ratioStyle'];
+/** The playing settings that are the string model's, with the model's dials: what every string is made of. The rest of the instrument's are the app's. */
+const STRING_PLAY = ['models'];
+/** The playing settings a preset of a kind holds. */
+const playOf = (play: PlaySettings, kind: PresetKind): Record<string, unknown> => kind === 'string' ? {} : Object.fromEntries(Object.entries(play).filter(([key]) =>
+  !NOT_INSTRUMENT.includes(key) && (kind === 'full' || !STRING_PLAY.includes(key))));
+
+/**
+ * A preset's state from storage or a file, checked; null when it lacks a part its kind has. A
+ * string preset is one string's own values; an app preset the playing settings without the strings'
+ * models; a full preset the whole instrument's values, every string's model and the app's settings.
+ * A preset without a kind is a full one.
+ */
+const normalizeInstrument = (raw: unknown): InstrumentState | null => {
+  const given = raw as {kind?: unknown; values?: unknown; play?: unknown} | null;
+  if (!given || typeof given !== 'object') return null;
+  const kind = PRESET_KINDS.find(option => option.id === given.kind)?.id ?? 'full';
+  const hasValues = !!given.values && typeof given.values === 'object', hasPlay = !!given.play && typeof given.play === 'object';
+  if (kind === 'string') {
+    if (!hasValues) return null;
+    // String presets from before each string had its own dials kept tension and density apart.
+    const old = (hasPlay ? given.play : {}) as {tension?: unknown; density?: unknown};
+    return {kind, values: modelFrom({...(typeof old.tension === 'number' ? {'string/tension': old.tension} : {}), ...(typeof old.density === 'number' ? {'string/density': old.density} : {}), ...given.values as object}), play: {}};
+  }
+  if (!hasPlay || kind === 'full' && !hasValues) return null;
+  return {kind, ...(kind === 'full' ? {values: valuesFrom(given.values)} : {}), play: playOf(playFrom(given.play, given.values), kind)};
+};
 
 const Note = ({children}: {children: ReactNode}) => <Text fontSize="xs" color="fg.muted" lineHeight="1.5">{children}</Text>;
 const midiDetail = (hz: number) => `${noteName(Math.round(hzToMidi(hz)), 'jazz')} · MIDI ${hzToMidi(hz).toFixed(1)}`;
@@ -257,17 +306,34 @@ const PRESETS: Preset[] = [
 ];
 
 // One string as the DSP takes it. A bend keeps the length and changes the tension, as pulling a string sideways does.
+const tensionOf = (settings: PlaySettings, index: number) => settings.models[index]['string/tension'];
+const densityOf = (settings: PlaySettings, index: number) => settings.models[index]['string/density'];
 const stringOf = (settings: PlaySettings, index: number, ratio = 1) => ({
-  length: waveSpeed(settings.tension, settings.density) / (2 * settings.frequencies[index]),
-  tension: settings.tension * ratio * ratio,
-  density: settings.density,
+  // The string's pitch is the app's; its length follows from that and from its own tension and density.
+  length: waveSpeed(tensionOf(settings, index), densityOf(settings, index)) / (2 * settings.frequencies[index]),
+  tension: tensionOf(settings, index) * ratio * ratio,
+  density: densityOf(settings, index),
+  model: settings.models[index],
 });
 
 export default function SitarStringPage() {
   useTitle('Sitar string · musicality.computer');
-  const [values, setValues] = useState<Values>(loadValues);
+  /** The whole instrument's dials (impetus, body, input, output). Each string's own are in play.models. */
+  const [shared, setShared] = useState<Values>(loadValues);
   const [open, setOpen] = useState<string[]>(() => readJson(OPEN_KEY, {list: STAGES.map(stage => stage.id)}).list);
   const [play, setPlay] = useState<PlaySettings>(loadPlay);
+  // What the Model panel shows and edits: the instrument's dials with the selected string's own.
+  const values = useMemo<Values>(() => ({...shared, ...play.models[play.selected]}), [shared, play.models, play.selected]);
+  const valuesNow = useRef(values);
+  valuesNow.current = values;
+  const setValues = (update: Values | ((current: Values) => Values)) => {
+    const next = typeof update === 'function' ? update(valuesNow.current) : update;
+    valuesNow.current = next;
+    setShared(next);
+    setPlay(current => ({...current, models: replaced(current.models, current.selected, modelFrom(next))}));
+  };
+  /** The string presets the user has, for each row's choice. */
+  const [stringPresets, setStringPresets] = useState<{name: string; values: Values}[]>([]);
   const [engine, setEngine] = useState<SitarEngine | null>(null);
   const [starting, setStarting] = useState(false);
   const [engineError, setEngineError] = useState('');
@@ -288,7 +354,7 @@ export default function SitarStringPage() {
     return `linear-gradient(to right, ${stops.join(', ')})`;
   }, [theme, padLow, padHigh]);
 
-  useEffect(() => saveValues(values), [values]);
+  useEffect(() => saveValues(shared), [shared]);
   useEffect(() => writeJson(OPEN_KEY, {list: open}), [open]);
   useEffect(() => writeJson(PLAY_KEY, play), [play]);
 
@@ -336,9 +402,10 @@ export default function SitarStringPage() {
       setInputError(error instanceof Error ? error.message : String(error));
     }
   };
-  useEffect(() => engine?.setValues(values), [engine, values]);
+  useEffect(() => engine?.setValues(shared), [engine, shared]);
+  useEffect(() => engine?.setProbe(play.selected), [engine, play.selected]);
   useEffect(() => engine?.setLevel(play.level), [engine, play.level]);
-  const speed = waveSpeed(play.tension, play.density);
+  const speed = waveSpeed(tensionOf(play, play.selected), densityOf(play, play.selected));
   const tonnegg = useCallback((hz: number) => css(tonneggRgb(Math.log2(hz / COLOR_REFERENCE_HZ), 0.1, LIGHTNESS_RANGE[theme])), [theme]);
   // The octave classes the strings are tuned to: the tuning system keeps those landmarks.
   const tunedClasses = new Set(play.frequencies.map(hz => fractionOf(hz / play.root)).flatMap(fraction => fraction ? [octaveClass(fraction).join(':')] : []));
@@ -347,7 +414,7 @@ export default function SitarStringPage() {
   const sounding = soundingOf(selected);
   // The bridge picture draws the first string.
   const spacing = speed * bends[0] / WAVE_SPEED;
-  useEffect(() => engine?.setStrings(play.frequencies.map((_, index) => stringOf(play, index, bends[index]))), [engine, play.frequencies, play.tension, play.density, bends]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => engine?.setStrings(play.frequencies.map((_, index) => stringOf(play, index, bends[index]))), [engine, play.frequencies, play.models, bends]); // eslint-disable-line react-hooks/exhaustive-deps
   // The model is compiled for 4, 8, 12, 16 and 20 strings; when the count needs another size, audio starts again with it.
   const count = play.frequencies.length;
   useEffect(() => {
@@ -365,6 +432,8 @@ export default function SitarStringPage() {
         ...current,
         frequencies: grow(current.frequencies, current.frequencies[current.frequencies.length - 1]),
         amplitudes: grow(current.amplitudes, 0.8), names: grow(current.names, ''),
+        // A new string is made as the last one is.
+        models: grow(current.models, current.models[current.models.length - 1]),
         selected: Math.min(current.selected, size - 1),
         pattern: current.pattern.map(step => step & (2 ** size - 1)),
       };
@@ -375,16 +444,36 @@ export default function SitarStringPage() {
     const root = Math.min(ROOT_RANGE[1], Math.max(ROOT_RANGE[0], hz));
     setPlay(current => ({...current, root, frequencies: current.frequencies.map(f => Math.min(MAX_HZ, Math.max(MIN_HZ, f * root / current.root)))}));
   };
+  // A preset of the user's is the whole instrument: the model's values and the playing settings but
+  // for those that belong to this visit or this screen (output level, repeat, oversampling, how intervals are written).
+  const captureInstrument = (kind: PresetKind): InstrumentState => kind === 'string'
+    ? {kind, values: {...latest.current.models[latest.current.selected]}, play: {}}
+    : {kind, ...(kind === 'full' ? {values: {...shared}} : {}), play: playOf(latest.current, kind)};
+  /** Gives one string a string preset's values. Its pitch stays: that is the app's. */
+  const assignModel = (index: number, model: Values) => {
+    setBends(current => replaced(current, index, 1));
+    setPlay(current => ({...current, models: replaced(current.models, index, modelFrom(model))}));
+  };
+  const applyInstrument = (state: InstrumentState) => {
+    // A string preset goes to the selected string and leaves the rest as it is.
+    if (state.kind === 'string') { if (state.values) assignModel(latest.current.selected, state.values); return; }
+    setBends(UNBENT);
+    stopStrum();
+    if (state.values) setShared(valuesFrom(state.values));
+    // The preset's settings go over the current ones, so the part it does not hold stays as it is.
+    setPlay(current => ({...playFrom({...current, ...state.play}), level: current.level, repeat: false, oversampling: current.oversampling, ratioStyle: current.ratioStyle}));
+  };
   const applyPreset = (preset: Preset) => {
     setBends(UNBENT);
     setPlay(current => ({
       ...current, selected: 0,
       frequencies: preset.strings.map(([, ratio]) => Math.min(MAX_HZ, Math.max(MIN_HZ, current.root * ratio))), names: preset.strings.map(([name]) => name),
       amplitudes: Array(preset.strings.length).fill(0.8), pattern: preset.pattern, ...tempoOf(preset.stepSeconds),
+      // Every string is made as the first was, with what the preset sets (the thread).
+      models: preset.strings.map(() => modelFrom({...current.models[0], ...preset.values})),
       // A preset's intervals join the tuning system, as cloning a Tonnegg adds its interval in the lab.
       tuning: withRatios(current.tuning, preset.strings.map(([, ratio]) => ratio)),
     }));
-    if (preset.values) setValues(current => ({...current, ...preset.values}));
   };
   // The model has no state that recovers from a non-finite sample; start it again if one appears.
   const restart = useRef(startAudio);
@@ -403,14 +492,14 @@ export default function SitarStringPage() {
   latest.current = play;
   const impetus = useRef(values['string/pluck amplitude']);
   impetus.current = values['string/pluck amplitude'];
-  /** Strength is the share of the impetus dial: 1 from the buttons, the pad's height from a pad. */
+  /** Strength is the share of the impetus dial: the pad's height from a pad, and from Strum the height each string's pad was last pressed at. */
   const heldNow = useRef(held);
   heldNow.current = held;
   const bendsNow = useRef(bends);
   bendsNow.current = bends;
   /** A string left bent keeps its tension when Strum plucks it; a press on its pad passes 1 and starts it afresh. */
   const pluck = (index: number, frequency = latest.current.frequencies[index], strength = 1, bend = bendsNow.current[index]) =>
-    running.current?.pluck(index, stringOf({...latest.current, frequencies: replaced(latest.current.frequencies, index, frequency)}, index, bend), impetus.current * strength);
+    running.current?.pluck(index, stringOf({...latest.current, frequencies: replaced(latest.current.frequencies, index, frequency)}, index, bend), impetus.current, strength);
   /** The step of the pattern now playing, for the grid to show; -1 when none. */
   const [playingStep, setPlayingStep] = useState(-1);
   /**
@@ -423,10 +512,10 @@ export default function SitarStringPage() {
     const {pattern, swing, humanize} = latest.current;
     const stepSeconds = stepSecondsOf(latest.current);
     strumTimers.current = pattern.map((_, step) => window.setTimeout(() => setPlayingStep(step), stepStart(step, swing) * stepSeconds * 1000));
-    // Each pluck gets its own random shift in time, so strings on one step spread a little; the
-    // strength is drawn once for a step, because the model has one pluck strength for all strings.
+    // Each pluck gets its own random shift in time, so strings on one step spread a little, and its
+    // own softening; the softening is of the impetus its string's pad was last pressed with.
     pattern.forEach((strings, step) => {
-      const strength = 1 - humanize * (1 - HUMANIZE_SOFTEST) * Math.random();
+      const soften = () => 1 - humanize * (1 - HUMANIZE_SOFTEST) * Math.random();
       // Strings due at the same moment are plucked from one timer, so the engine gets them together
       // and starts them on the same sample; from separate timers they can come milliseconds apart.
       const due = new Map<number, number[]>();
@@ -437,7 +526,7 @@ export default function SitarStringPage() {
         due.set(delay, [...due.get(delay) ?? [], index]);
       }
       for (const [delay, indexes] of due) {
-        strumTimers.current.push(window.setTimeout(() => { for (const index of indexes) if (!heldNow.current[index]) pluck(index, undefined, strength); }, delay));
+        strumTimers.current.push(window.setTimeout(() => { for (const index of indexes) if (!heldNow.current[index]) pluck(index, undefined, latest.current.amplitudes[index] * soften()); }, delay));
       }
     });
     strumTimers.current.push(window.setTimeout(() => {
@@ -450,13 +539,9 @@ export default function SitarStringPage() {
     const hz = Math.min(MAX_HZ, Math.max(MIN_HZ, frequency));
     setPlay(current => ({...current, selected: index, frequencies: replaced(current.frequencies, index, hz), names: replaced(current.names, index, '')}));
   };
-  /** A new tension or density keeps every string's length, so the pitches move, as they do at a tuning peg. */
-  const setString = (tension: number, density: number) => {
-    const current = latest.current;
-    const ratio = waveSpeed(tension, density) / waveSpeed(current.tension, current.density);
-    // The root moves with them, so each string keeps its multiple.
-    setPlay(now => ({...now, tension, density, root: Math.min(ROOT_RANGE[1], Math.max(ROOT_RANGE[0], now.root * ratio)), frequencies: now.frequencies.map(hz => Math.min(MAX_HZ, Math.max(MIN_HZ, hz * ratio)))}));
-  };
+  /** The selected string's tension and density. Its pitch is kept, so its length changes with them. */
+  const setString = (tension: number, density: number) =>
+    setValues(current => ({...current, 'string/tension': tension, 'string/density': density}));
   useEffect(() => {
     if (!engine || !play.repeat) return;
     strum();
@@ -486,8 +571,8 @@ export default function SitarStringPage() {
       const base = latest.current;
       // The bend is measured from where the pad was pressed.
       const hz = base.frequencies[index] * pointer / press.hz;
-      const highest = Math.min(MAX_HZ / base.frequencies[index], Math.sqrt(MAX_TENSION / base.tension));
-      const lowest = Math.max(MIN_HZ / base.frequencies[index], Math.sqrt(MIN_TENSION / base.tension));
+      const highest = Math.min(MAX_HZ / base.frequencies[index], Math.sqrt(MAX_TENSION / tensionOf(base, index)));
+      const lowest = Math.max(MIN_HZ / base.frequencies[index], Math.sqrt(MIN_TENSION / tensionOf(base, index)));
       setBends(current => replaced(current, index, Math.min(highest, Math.max(lowest, hz / base.frequencies[index]))));
     }
     // Letting go leaves the string at the tension it was dragged to, until its pad is pressed again.
@@ -510,11 +595,11 @@ export default function SitarStringPage() {
   const cell = (path: string) => {
     const param = PARAM[path];
     return param.kind === 'switch' ? (
-      <Box key={path} className="theremin-cell theremin-cell-wide theremin-switch">
+      <Box key={path} className="theremin-cell theremin-cell-wide theremin-switch" data-own={PER_STRING.includes(path) || undefined}>
         <Switch size="sm" checked={values[path] >= 0.5} onCheckedChange={event => set(path, event.checked ? 1 : 0)}>{param.name}</Switch>
       </Box>
     ) : (
-      <Box key={path} className="theremin-cell">
+      <Box key={path} className="theremin-cell" data-own={PER_STRING.includes(path) || undefined}>
         <SpiralDial label={param.name} value={values[path]} min={param.min} max={param.max} initial={param.initial}
           perTurn={(param.max - param.min) / 4} detail={param.unit} onChange={value => set(path, value)}/>
       </Box>
@@ -540,7 +625,7 @@ export default function SitarStringPage() {
         {isOpen && (
           <Stack id={`sitar-section-${stage.id}`} gap={3} pl={3} pb={1} borderLeftWidth="2px" borderLeftColor={color}>
             <Note>{stage.about}</Note>
-            {stage.id === 'bridge' && <BridgeView values={values} probes={engine?.probes ?? null} shapes={engine?.shapes ?? null} frequency={soundingOf(0)} spacing={spacing} oversampling={engine?.oversampling ?? oversamplingFor(count, play.oversampling)}/>}
+            {stage.id === 'bridge' && <BridgeView values={values} probes={engine?.probes ?? null} shapes={engine?.shapes ?? null} frequency={soundingOf(selected)} spacing={spacing} oversampling={engine?.oversampling ?? oversamplingFor(count, play.oversampling)}/>}
             {stage.id === 'input' && (
               <Stack gap={1}>
                 <Switch size="sm" disabled={!engine} checked={inputOn} onCheckedChange={event => void toggleInput(event.checked)}>Use the audio input{engine ? '' : ' (start audio first)'}</Switch>
@@ -558,15 +643,15 @@ export default function SitarStringPage() {
                 </Box>
               )}
               {stage.id === 'waveguide' && (
-                <Box className="theremin-cell">
-                  <SpiralDial label="tension, newtons" value={play.tension} min={TENSION_RANGE[0]} max={TENSION_RANGE[1]} initial={DEFAULT_TENSION}
-                    perTurn={30} format={n => n.toFixed(1)} onChange={n => setString(Math.min(TENSION_RANGE[1], Math.max(TENSION_RANGE[0], n)), play.density)}/>
+                <Box className="theremin-cell" data-own>
+                  <SpiralDial label="tension, newtons" value={values['string/tension']} min={TENSION_RANGE[0]} max={TENSION_RANGE[1]} initial={DEFAULT_TENSION}
+                    perTurn={30} format={n => n.toFixed(1)} onChange={n => setString(Math.min(TENSION_RANGE[1], Math.max(TENSION_RANGE[0], n)), values['string/density'])}/>
                 </Box>
               )}
               {stage.id === 'waveguide' && (
-                <Box className="theremin-cell">
-                  <SpiralDial label="density, grams per metre" value={play.density} min={DENSITY_RANGE[0]} max={DENSITY_RANGE[1]} initial={DEFAULT_DENSITY}
-                    perTurn={0.7} format={g => g.toFixed(2)} onChange={g => setString(play.tension, Math.min(DENSITY_RANGE[1], Math.max(DENSITY_RANGE[0], g)))}/>
+                <Box className="theremin-cell" data-own>
+                  <SpiralDial label="density, grams per metre" value={values['string/density']} min={DENSITY_RANGE[0]} max={DENSITY_RANGE[1]} initial={DEFAULT_DENSITY}
+                    perTurn={0.7} format={g => g.toFixed(2)} onChange={g => setString(values['string/tension'], Math.min(DENSITY_RANGE[1], Math.max(DENSITY_RANGE[0], g)))}/>
                 </Box>
               )}
               {!stage.groups && stage.paths.map(cell)}
@@ -604,7 +689,7 @@ export default function SitarStringPage() {
   };
 
   return (
-    <Flex direction={{base: 'column', lg: 'row'}} h={CONTROLS_ONLY ? '100vh' : {lg: '100vh'}} minH="100vh" textAlign="left" className="rate-picker-scope theremin-voice sitar-string" style={{'--pad-hues': padHues} as CSSProperties}>
+    <Flex direction={{base: 'column', lg: 'row'}} h={CONTROLS_ONLY ? '100vh' : {lg: '100vh'}} minH="100vh" textAlign="left" className="rate-picker-scope theremin-voice sitar-string" style={{'--pad-hues': padHues, '--string-color': tonnegg(play.frequencies[play.selected])} as CSSProperties}>
       <Stack display={CONTROLS_ONLY ? 'none' : 'flex'} flex="1" minW={0} p={3} gap={3} overflowY={{lg: 'auto'}} borderRightWidth={{lg: '1px'}}>
         <Flex alignItems="flex-start" gap={2}>
           <Box flex="1">
@@ -651,6 +736,8 @@ export default function SitarStringPage() {
             <Flex gap={1} wrap="wrap">
               {PRESETS.map(preset => <Button key={preset.id} size="xs" variant="outline" onClick={() => applyPreset(preset)}>{preset.label}</Button>)}
             </Flex>
+            <PresetBar capture={captureInstrument} apply={applyInstrument} normalize={normalizeInstrument} onList={setStringPresets}/>
+            <Note>The presets above set strings, tuning and pattern on the instrument as it is. Yours are of three kinds. A string model preset holds one string's own dials (what it is made of, how it is plucked, its end on the bridge, tension and density): pressing it gives them to the selected string, and each string's row has a list to give it one; a string keeps its pitch. A row shows the preset its dials match, or "own dials"; there is no lasting tie, so changing a preset later does not change strings that were given it. An app preset holds the tuning system, how many strings there are and what each is tuned to, the root, the pad range, and the strum pattern with its tempo, swing and humanize; it leaves every string's dials alone. A full preset holds both, for every string, and the instrument's own dials (impetus, body, input, output). None holds the output level, repeat, oversampling, or how intervals are written. Choose the kind, then Save as new keeps that part as it is now (for a string preset, the selected string); Save over replaces the selected preset with it, in the kind it has. To copy a preset, select it and Save as new. They are kept in this browser; Export writes the selected one, or all, to a file, and Import adds a file's presets to the list, each value checked against its range.</Note>
             <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
               <span>{count} {count === 1 ? 'string' : 'strings'}</span>
               <Button size="2xs" variant="outline" aria-label="One string fewer" disabled={count <= 1} onClick={() => setCount(count - 1)}>−</Button>
@@ -676,16 +763,26 @@ export default function SitarStringPage() {
             <Note>The root is {midiDetail(play.root)}. Every string is a multiple of it, shown beside the string and editable there as a fraction or a decimal (3/2, 1.5). Turning the root moves all the strings together; one turn is an octave, and a click on the number lets you type one.</Note>
             <Note>A preset sets the number of strings, their tuning from the root in just intonation, and the strum pattern; the tanpuras also put the thread under the string, and the sitar takes it out. Every string is the same model with the same settings, so a sympathetic string differs from a played one only in that the pattern leaves it alone. The sitar's sympathetic strings are tuned here to a major scale; players retune them for each raga.</Note>
           </Stack>
-          <Note>Every string sits on one body and has its own pad. Press a pad to pluck that string: pitch across, and up for a harder pluck, to the impetus dial's value at the top. Drag sideways while holding to change its tension: the string follows the pointer to the pitch under it, tighter to the right and slacker to the left, at the length it was plucked at. Letting go leaves it at that pitch and tension; the next press on its pad starts again from the shared tension. Each pad glows, in its string's color, with the level of that string alone. Strum plays the pattern below once, leaving out any string you are holding.{engine ? '' : ' Start audio first.'}</Note>
+          <Note>Every string sits on one body and has its own pad. Press a pad to pluck that string: pitch across, and up for a harder pluck, to the impetus dial's value at the top. Drag sideways while holding to change its tension: the string follows the pointer to the pitch under it, tighter to the right and slacker to the left, at the length it was plucked at. Letting go leaves it at that pitch and tension; the next press on its pad starts again from the shared tension. Each pad glows, in its string's color, with the level of that string alone. Strum plucks each string as hard as its pad was last pressed (the dot's height; 80% of the impetus dial until it has been) and plays the pattern below once, leaving out any string you are holding.{engine ? '' : ' Start audio first.'}</Note>
           {play.frequencies.map((_, index) => {
             const hz = soundingOf(index), bend = bends[index];
             return (
-              <div key={index} className="sitar-string-row" data-many={count > 8 ? 'most' : count > 4 ? 'some' : undefined}>
+              <div key={index} className="sitar-string-row" data-many={count > 8 ? 'most' : count > 4 ? 'some' : undefined} data-selected={index === selected || undefined}
+                style={{'--string-color': tonnegg(hz)} as CSSProperties}>
                 <StringInterval index={index} hz={play.frequencies[index]} root={play.root} tuning={play.tuning} style={play.ratioStyle} min={MIN_HZ} max={MAX_HZ} colorOf={tonnegg}
                   onChange={target => { setBends(current => replaced(current, index, 1)); setFrequency(index, target); }}/>
                 <div className="sitar-string-main">
                 <div className="string-info">
-                  <span className="string-name" data-selected={index === selected || undefined}>String {index + 1}{play.names[index] ? ` · ${play.names[index]}` : ''}</span>
+                  <button type="button" className="string-name" data-selected={index === selected || undefined} aria-pressed={index === selected}
+                    title={index === selected ? 'Selected: the Model panel shows this string\'s dials' : 'Select this string, to see and edit its dials in the Model panel'}
+                    onClick={() => setPlay(current => ({...current, selected: index}))}>String {index + 1}{play.names[index] ? ` · ${play.names[index]}` : ''}{index === selected ? ' · selected' : ''}</button>
+                  {stringPresets.length > 0 && (
+                    <select className="string-preset" aria-label={`String ${index + 1} string preset`} value={stringPresets.find(preset => sameModel(preset.values, play.models[index]))?.name ?? ''}
+                      onChange={event => { const preset = stringPresets.find(option => option.name === event.target.value); if (preset) assignModel(index, preset.values); }}>
+                      <option value="">own dials</option>
+                      {stringPresets.map(preset => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
+                    </select>
+                  )}
                   <span aria-hidden="true">×</span>
                   <input key={`${index}:${play.frequencies[index]}:${play.root}`} className="string-multiple" aria-label={`String ${index + 1} as a multiple of the root`}
                     defaultValue={multipleText(play.frequencies[index] / play.root)} size={6}
@@ -700,7 +797,7 @@ export default function SitarStringPage() {
                     }}/>
                   <span>{hz.toFixed(1)} Hz · {midiDetail(hz)}</span>
                   <span className="string-length">{hzToLengthCm(play.frequencies[index], speed).toFixed(1)} cm</span>
-                  {bend !== 1 && <span>bend {bend > 1 ? '+' : '−'}{Math.abs(1200 * Math.log2(bend)).toFixed(0)} cents · {(play.tension * bend * bend).toFixed(play.tension * bend * bend < 10 ? 2 : 1)} N</span>}
+                  {bend !== 1 && <span>bend {bend > 1 ? '+' : '−'}{Math.abs(1200 * Math.log2(bend)).toFixed(0)} cents · {(tensionOf(play, index) * bend * bend).toFixed(tensionOf(play, index) * bend * bend < 10 ? 2 : 1)} N</span>}
                 </div>
                 <PadScale side="top" low={padLow} high={padHigh} root={play.root} tuning={play.tuning} style={play.ratioStyle} labels={count <= 4 || index === 0}/>
                 <PickupGlow levels={engine?.levels ?? null} index={index} color={css(tonneggRgb(Math.log2(hz / COLOR_REFERENCE_HZ), 0.1, LIGHTNESS_RANGE[theme]))}>
@@ -804,13 +901,18 @@ export default function SitarStringPage() {
       <Stack w={CONTROLS_ONLY ? 'full' : {base: 'full', lg: PANEL_WIDTH}} flex={CONTROLS_ONLY ? 1 : undefined} flexShrink={0} minH={0} p={3} gap={3} overflowY={CONTROLS_ONLY ? 'auto' : {lg: 'auto'}}>
         <Box>
           <Heading as="h2" size="md">Model</Heading>
+          <Flex className="model-editing" alignItems="center" gap={2} wrap="wrap" style={{'--string-color': tonnegg(play.frequencies[selected])} as CSSProperties}>
+            <span className="model-editing-string">String {selected + 1}{play.names[selected] ? ` · ${play.names[selected]}` : ''}</span>
+            <Button size="2xs" variant="outline" disabled={count < 2} title="Give every string this string's own dials. Their pitches stay."
+              onClick={() => setPlay(current => ({...current, models: current.models.map(() => current.models[current.selected])}))}>Copy its dials to all strings</Button>
+          </Flex>
           <Text fontSize="xs" color="fg.muted">
-            The string in signal order. Double-click a dial to reset it; click its number to type one.
+            The string in signal order. Dials with a bar in the string's color are that string's own: what it is made of, how it is plucked, and its end on the bridge. The others (impetus, body, input, output) are the whole instrument's. Select a string by pressing its pad or its name. Double-click a dial to reset it; click its number to type one.
           </Text>
         </Box>
         {STAGES.map(section)}
         <Box borderTopWidth="1px" pt={2}>
-          <Button size="sm" variant="ghost" onClick={() => setValues(defaultValues())}>Reset all dials</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setShared(defaultValues()); setPlay(current => ({...current, models: current.models.map(() => modelFrom(null))})); }}>Reset all dials, on every string</Button>
         </Box>
       </Stack>
     </Flex>

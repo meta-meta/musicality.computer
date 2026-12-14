@@ -44,6 +44,10 @@ for (const [os, sizes] of Object.entries(OVERSAMPLING).map(([key, list]) => [Num
 }
 if (!generator) throw new Error(`No model was compiled for ${testSize} strings at ${testOs}x.`);
 
+/** The controls each string has for itself, by the names they had when all strings shared them. */
+export const PER_STRING = ['string/density', 'string/pluck position', 'string/pluck noise', 'string/pluck noise cutoff', 'string/decay', 'string/damping', 'dispersion/allpass coefficient',
+  'bridge/flat bridge', 'bridge/curvature', 'bridge/slope', 'bridge/thread height', 'bridge/stiffness Q', 'bridge/loss d', 'bridge/loss b'];
+
 /** Renders one plucked note. `settings` maps control labels (such as 'bridge/flat bridge') to values. */
 export async function render(settings, seconds = 1, sampleRate = rate, changes = []) {
   const processor = await generator.createOfflineProcessor(sampleRate, 128);
@@ -58,6 +62,14 @@ export async function render(settings, seconds = 1, sampleRate = rate, changes =
   const {'string/frequency': hz, 'string/tension': allTension, input, pluck = 'strings/pluck 1', ...rest} = settings;
   if (allTension) for (let n = 1; n <= testSize; n++) rest[`strings/tension ${n}`] ??= allTension;
   if (hz) rest['strings/length 1'] = Math.sqrt((rest['strings/tension 1'] ?? 36.73) / ((rest['string/density'] ?? 0.55) / 1000)) / (2 * hz);
+  // What a string is made of and its end on the bridge are each string's own in the model
+  // ('strings/curvature 2'). The checks still name them once, as when all strings shared them, and
+  // that sets every string.
+  for (const label of PER_STRING) {
+    if (!(label in rest)) continue;
+    for (let n = 1; n <= testSize; n++) rest[`strings/${label.split('/')[1]} ${n}`] ??= rest[label];
+    delete rest[label];
+  }
   let clock = 0;
   // The second output: the same as the first unless 'output/split' is on.
   const rightSamples = [];
