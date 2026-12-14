@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import type {CSSProperties} from 'react';
 import type {ReactNode} from 'react';
 import {Box, Button, Flex, Grid, Heading, HStack, Link, Stack, Text} from '@chakra-ui/react';
@@ -272,6 +272,30 @@ const midiDetail = (hz: number) => `${noteName(Math.round(hzToMidi(hz)), 'jazz')
 const replaced = <T,>(list: T[], index: number, value: T) => list.map((item, i) => i === index ? value : item);
 const UNBENT: number[] = Array(MAX_STRINGS).fill(1);
 
+/**
+ * The strings' bends, kept outside the page's state: a drag on a pad changes one many times a
+ * second, and only what shows that string's bend is to draw again, not the page.
+ */
+type BendStore = {get: () => number[]; set: (next: number[] | ((current: number[]) => number[])) => void; subscribe: (listener: () => void) => () => void};
+const bendStore = (): BendStore => {
+  let bends = UNBENT;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => bends,
+    set: next => {
+      const value = typeof next === 'function' ? next(bends) : next;
+      if (value === bends || value.every((bend, index) => bend === bends[index])) return;
+      bends = value;
+      listeners.forEach(listener => listener());
+    },
+    subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  };
+};
+/** Draws its children with one string's bend, again whenever that bend changes. */
+function Bent({store, index, children}: {store: BendStore; index: number; children: (bend: number) => ReactNode}) {
+  return children(useSyncExternalStore(store.subscribe, () => store.get()[index]));
+}
+
 // Tunings to start from. Ratios are to the root (Sa), in just intonation. The string orders follow common descriptions of the instruments; the sitar's
 // sympathetic strings are retuned for each raga, and the set here is a major scale (Bilawal).
 type Preset = {id: string; label: string; strings: [name: string, ratio: number][]; pattern: number[]; stepSeconds: number; values?: Values};
@@ -339,7 +363,9 @@ export default function SitarStringPage() {
   const [engineError, setEngineError] = useState('');
   const [held, setHeld] = useState<boolean[]>(() => Array(MAX_STRINGS).fill(false));
   /** Pitch ratio of each string's bend, set by dragging on its pad and kept after letting go: its tension is the shared one times the square. */
-  const [bends, setBends] = useState<number[]>(UNBENT);
+  const bendsNow = useRef<BendStore>(null as unknown as BendStore);
+  bendsNow.current ??= bendStore();
+  const bendsOf = bendsNow.current, setBends = bendsOf.set;
   const [inputOn, setInputOn] = useState(false);
   const [inputError, setInputError] = useState('');
   const padLow = Math.min(PAD_MAX_MIDI - 12, Math.max(PAD_MIN_MIDI, play.padLow));
@@ -410,11 +436,18 @@ export default function SitarStringPage() {
   // The octave classes the strings are tuned to: the tuning system keeps those landmarks.
   const tunedClasses = new Set(play.frequencies.map(hz => fractionOf(hz / play.root)).flatMap(fraction => fraction ? [octaveClass(fraction).join(':')] : []));
   const selected = play.selected;
-  const soundingOf = (index: number) => Math.min(MAX_HZ, play.frequencies[index] * bends[index]);
-  const sounding = soundingOf(selected);
-  // The bridge picture draws the first string.
-  const spacing = speed * bends[0] / WAVE_SPEED;
-  useEffect(() => engine?.setStrings(play.frequencies.map((_, index) => stringOf(play, index, bends[index]))), [engine, play.frequencies, play.models, bends]); // eslint-disable-line react-hooks/exhaustive-deps
+  const soundingOf = (index: number, bend: number) => Math.min(MAX_HZ, play.frequencies[index] * bend);
+  useEffect(() => engine?.setStrings(play.frequencies.map((_, index) => stringOf(play, index, bendsOf.get()[index]))), [engine, play.frequencies, play.models, bendsOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A bend goes to the model as it is made, without the page drawing again.
+  useEffect(() => {
+    if (!engine) return;
+    let sent = bendsOf.get();
+    return bendsOf.subscribe(() => {
+      const bends = bendsOf.get(), now = latest.current;
+      now.frequencies.forEach((_, index) => { if (bends[index] !== sent[index]) engine.setString(index, stringOf(now, index, bends[index])); });
+      sent = bends;
+    });
+  }, [engine, bendsOf]);
   // The model is compiled for 4, 8, 12, 16 and 20 strings; when the count needs another size, audio starts again with it.
   const count = play.frequencies.length;
   useEffect(() => {
@@ -495,10 +528,8 @@ export default function SitarStringPage() {
   /** Strength is the share of the impetus dial: the pad's height from a pad, and from Strum the height each string's pad was last pressed at. */
   const heldNow = useRef(held);
   heldNow.current = held;
-  const bendsNow = useRef(bends);
-  bendsNow.current = bends;
   /** A string left bent keeps its tension when Strum plucks it; a press on its pad passes 1 and starts it afresh. */
-  const pluck = (index: number, frequency = latest.current.frequencies[index], strength = 1, bend = bendsNow.current[index]) =>
+  const pluck = (index: number, frequency = latest.current.frequencies[index], strength = 1, bend = bendsOf.get()[index]) =>
     running.current?.pluck(index, stringOf({...latest.current, frequencies: replaced(latest.current.frequencies, index, frequency)}, index, bend), impetus.current, strength);
   /** The step of the pattern now playing, for the grid to show; -1 when none. */
   const [playingStep, setPlayingStep] = useState(-1);
@@ -576,7 +607,7 @@ export default function SitarStringPage() {
       setBends(current => replaced(current, index, Math.min(highest, Math.max(lowest, hz / base.frequencies[index]))));
     }
     // Letting go leaves the string at the tension it was dragged to, until its pad is pressed again.
-    setHeld(current => replaced(current, index, down));
+    setHeld(current => current[index] === down ? current : replaced(current, index, down));
   };
 
   const variant = VARIANTS.find(v => (values['bridge/flat bridge'] >= 0.5 ? 1 : 0) === v.bridge && (values['dispersion/allpass coefficient'] > 0) === v.dispersion);
@@ -625,7 +656,12 @@ export default function SitarStringPage() {
         {isOpen && (
           <Stack id={`sitar-section-${stage.id}`} gap={3} pl={3} pb={1} borderLeftWidth="2px" borderLeftColor={color}>
             <Note>{stage.about}</Note>
-            {stage.id === 'bridge' && <BridgeView values={values} probes={engine?.probes ?? null} shapes={engine?.shapes ?? null} frequency={soundingOf(selected)} spacing={spacing} oversampling={engine?.oversampling ?? oversamplingFor(count, play.oversampling)}/>}
+            {stage.id === 'bridge' && (
+              // The picture is of the selected string, at the tension it is bent to.
+              <Bent store={bendsOf} index={selected}>{bend => (
+                <BridgeView values={values} probes={engine?.probes ?? null} shapes={engine?.shapes ?? null} frequency={soundingOf(selected, bend)} spacing={speed * bend / WAVE_SPEED} oversampling={engine?.oversampling ?? oversamplingFor(count, play.oversampling)}/>
+              )}</Bent>
+            )}
             {stage.id === 'input' && (
               <Stack gap={1}>
                 <Switch size="sm" disabled={!engine} checked={inputOn} onCheckedChange={event => void toggleInput(event.checked)}>Use the audio input{engine ? '' : ' (start audio first)'}</Switch>
@@ -764,10 +800,10 @@ export default function SitarStringPage() {
             <Note>A preset sets the number of strings, their tuning from the root in just intonation, and the strum pattern; the tanpuras also put the thread under the string, and the sitar takes it out. Every string is the same model with the same settings, so a sympathetic string differs from a played one only in that the pattern leaves it alone. The sitar's sympathetic strings are tuned here to a major scale; players retune them for each raga.</Note>
           </Stack>
           <Note>Every string sits on one body and has its own pad. Press a pad to pluck that string: pitch across, and up for a harder pluck, to the impetus dial's value at the top. Drag sideways while holding to change its tension: the string follows the pointer to the pitch under it, tighter to the right and slacker to the left, at the length it was plucked at. Letting go leaves it at that pitch and tension; the next press on its pad starts again from the shared tension. Each pad glows, in its string's color, with the level of that string alone. Strum plucks each string as hard as its pad was last pressed (the dot's height; 80% of the impetus dial until it has been) and plays the pattern below once, leaving out any string you are holding.{engine ? '' : ' Start audio first.'}</Note>
-          {play.frequencies.map((_, index) => {
-            const hz = soundingOf(index), bend = bends[index];
+          {play.frequencies.map((_, index) => <Bent key={index} store={bendsOf} index={index}>{bend => {
+            const hz = soundingOf(index, bend);
             return (
-              <div key={index} className="sitar-string-row" data-many={count > 8 ? 'most' : count > 4 ? 'some' : undefined} data-selected={index === selected || undefined}
+              <div className="sitar-string-row" data-many={count > 8 ? 'most' : count > 4 ? 'some' : undefined} data-selected={index === selected || undefined}
                 style={{'--string-color': tonnegg(hz)} as CSSProperties}>
                 <StringInterval index={index} hz={play.frequencies[index]} root={play.root} tuning={play.tuning} style={play.ratioStyle} min={MIN_HZ} max={MAX_HZ} colorOf={tonnegg}
                   onChange={target => { setBends(current => replaced(current, index, 1)); setFrequency(index, target); }}/>
@@ -808,7 +844,7 @@ export default function SitarStringPage() {
                 <LiveTimbreChip analyser={engine?.stringAnalysers[index] ?? null} frequency={hz} theme={theme} label={`String ${index + 1}`}/>
               </div>
             );
-          })}
+          }}</Bent>)}
           <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
             <Button size="xs" variant="outline" disabled={count >= MAX_STRINGS} onClick={() => setCount(count + 1)}>+ string</Button>
             {count >= MAX_STRINGS && <span>{MAX_STRINGS} is the most</span>}
@@ -894,7 +930,7 @@ export default function SitarStringPage() {
         </Stack>
         <div className="output-sticky">
           <OutputViews analyser={engine?.analyser ?? null} theme={theme}
-            scope={view => <LiveScope analyser={engine?.analyser ?? null} frequency={sounding} {...view}/>}/>
+            scope={view => <Bent store={bendsOf} index={selected}>{bend => <LiveScope analyser={engine?.analyser ?? null} frequency={soundingOf(selected, bend)} {...view}/>}</Bent>}/>
         </div>
       </Stack>
 
