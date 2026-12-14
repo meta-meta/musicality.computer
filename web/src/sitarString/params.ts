@@ -26,9 +26,8 @@ export const PARAMS: SitarParam[] = [
   p('dispersion/allpass coefficient', 'allpass coefficient', 0.6, 0, 0.9),
   p('bridge/flat bridge', 'flat bridge', 1, 0, 1, 'switch'),
   p('bridge/curvature', 'curvature', 0.0005, 0, 0.01),
-  p('bridge/slope', 'slope', 0, 0, 0.05),
+  p('bridge/slope', 'slope', 0, -0.05, 0.05),
   p('bridge/thread height', 'thread height', 0, 0, 0.1),
-  p('bridge/thread position', 'thread position, points', 0, 0, 8),
   p('bridge/stiffness Q', 'stiffness Q', 0, 0, 0.05),
   p('bridge/loss d', 'loss d', 0.00005, 0, 0.002),
   p('bridge/loss b', 'loss b', 0.97, 0, 1),
@@ -82,6 +81,9 @@ export function loadValues(): Values {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
     if (stored?.dsp === 'sitarString' && stored.values && typeof stored.values === 'object') {
       for (const param of PARAMS) if (typeof stored.values[param.path] === 'number') values[param.path] = clampValue(param.path, stored.values[param.path]);
+      // Settings saved when the thread had a position: that was a slope of -2 x curvature x position, and is kept as one.
+      const position = stored.values['bridge/thread position'];
+      if (typeof position === 'number' && position > 0) values['bridge/slope'] = clampValue('bridge/slope', values['bridge/slope'] - 2 * values['bridge/curvature'] * position);
     }
   } catch { /* defaults */ }
   return values;
@@ -103,7 +105,7 @@ export const VARIANTS: {id: string; label: string; bridge: number; dispersion: b
 export const bridgeHeight = (values: Values, point: number, spacing = 1) => {
   const x = point * spacing;
   const curvature = values['bridge/curvature'];
-  return -(values['bridge/thread height'] + (values['bridge/slope'] - 2 * curvature * values['bridge/thread position']) * x + curvature * x * x);
+  return -(values['bridge/thread height'] + values['bridge/slope'] * x + curvature * x * x);
 };
 
 // String length. In the model a higher note is a shorter string at the same wave speed: the bridge

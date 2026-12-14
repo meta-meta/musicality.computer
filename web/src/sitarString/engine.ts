@@ -45,6 +45,15 @@ let processorId = 0;
  * It relies on three things faustwasm 0.23 does in the worklet: it reads `sampleRate` and
  * `registerProcessor` from the global scope when its module is evaluated, and `currentFrame` from
  * the global scope in every block, to place timed parameter changes.
+ *
+ * It also times the model, at every factor including 1: the time each block took to compute as a
+ * share of the block's own duration, sent to the page about twice a second as its average and its
+ * worst block. Where the worklet has no fine clock, only a 1 ms one, the average is still right
+ * over hundreds of blocks but a single block cannot be timed, and `fine` says so.
+ *
+ * And it photographs the first string's points over the bridge: after every 128 samples the model
+ * computes, their displacements with the model's time at that sample, sent in batches. Faust's own
+ * report of them comes every sixth block with no time, too sparse to strobe.
  */
 const oversampleModule = (factor: number) => `(() => {
   const OS = ${factor};
@@ -52,8 +61,12 @@ const oversampleModule = (factor: number) => `(() => {
   const realFrame = find('currentFrame').get.bind(globalThis);
   const realRate = sampleRate;
   let frame = 0;
-  Object.defineProperty(globalThis, 'sampleRate', {value: realRate * OS, configurable: true});
-  Object.defineProperty(globalThis, 'currentFrame', {get: () => frame, configurable: true});
+  if (OS > 1) {
+    Object.defineProperty(globalThis, 'sampleRate', {value: realRate * OS, configurable: true});
+    Object.defineProperty(globalThis, 'currentFrame', {get: () => frame, configurable: true});
+  }
+  const fine = typeof performance === 'object' && typeof performance.now === 'function';
+  const clock = fine ? () => performance.now() : () => Date.now();
   const TAPS = 40 * OS + 1, BETA = 7.857, CUT = 22000 / (realRate * OS);
   const i0 = x => { let sum = 1, term = 1; for (let k = 1; k < 30; k++) { term *= (x / (2 * k)) ** 2; sum += term; } return sum; };
   const fir = new Float32Array(TAPS);
@@ -66,7 +79,42 @@ const oversampleModule = (factor: number) => `(() => {
   for (let i = 0; i < TAPS; i++) fir[i] /= total;
   const register = registerProcessor;
   globalThis.registerProcessor = (name, Base) => register(name, class extends Base {
+    snap(endFrame) {
+      const dsp = this.fDSPCode;
+      if (!this.snapPaths) {
+        if (!dsp || !dsp.fOutputsItems || !dsp.fOutputsItems.length) return;
+        const number = path => Number((/y[\\s_]*(\\d+)$/.exec(path) || [])[1]);
+        // Faust lists a bargraph once for each place its signal is used, so a path can come twice.
+        this.snapPaths = [...new Set(dsp.fOutputsItems)].filter(path => number(path) >= 1).sort((a, b) => number(a) - number(b));
+        this.snapTimes = new Float64Array(4 * OS);
+        this.snapData = new Float32Array(4 * OS * this.snapPaths.length);
+        this.snapCount = 0;
+      }
+      const points = this.snapPaths.length;
+      if (!points) return;
+      this.snapTimes[this.snapCount] = endFrame / (realRate * OS);
+      for (let i = 0; i < points; i++) this.snapData[this.snapCount * points + i] = dsp.getParamValue(this.snapPaths[i]);
+      if (++this.snapCount === this.snapTimes.length) {
+        this.port.postMessage({type: 'sitar-shapes', points, times: this.snapTimes.slice(), data: this.snapData.slice()});
+        this.snapCount = 0;
+      }
+    }
     process(inputs, outputs, parameters) {
+      const began = clock();
+      const first = OS > 1 ? 0 : realFrame();
+      const alive = OS > 1 ? this.oversampled(inputs, outputs, parameters) : super.process(inputs, outputs, parameters);
+      if (OS === 1) this.snap(first + (outputs[0] && outputs[0][0] ? outputs[0][0].length : 128));
+      const took = clock() - began, n = outputs[0] && outputs[0][0] ? outputs[0][0].length : 128;
+      this.loadSpent = (this.loadSpent || 0) + took;
+      this.loadWorst = Math.max(this.loadWorst || 0, took);
+      this.loadFrames = (this.loadFrames || 0) + n;
+      if (this.loadFrames >= realRate / 2) {
+        this.port.postMessage({type: 'sitar-load', average: this.loadSpent / 1000 / (this.loadFrames / realRate), peak: this.loadWorst / 1000 / (n / realRate), fine});
+        this.loadSpent = this.loadWorst = this.loadFrames = 0;
+      }
+      return alive;
+    }
+    oversampled(inputs, outputs, parameters) {
       const out = outputs[0], n = out[0] ? out[0].length : 128, input = inputs[0] || [];
       if (!this.osOut || this.osOut.length !== out.length || this.osN !== n) {
         this.osN = n;
@@ -102,10 +150,14 @@ const oversampleModule = (factor: number) => `(() => {
         frame = start + k * n;
         alive = super.process([this.osIn.slice(0, input.length)], [this.osOut], this.osParams) && alive;
         for (let c = 0; c < out.length; c++) this.osHistory[c].set(this.osOut[c], TAPS - 1 + k * n);
+        this.snap(start + (k + 1) * n);
       }
       for (let c = 0; c < input.length; c++) this.osLast[c] = input[c][n - 1];
       for (let c = 0; c < out.length; c++) {
         const history = this.osHistory[c], to = out[c];
+        // Past the two channels that are heard come the strings' own, read only for their spectra and
+        // already low-passed in the model: every OS-th sample is taken, without the filter's cost.
+        if (c >= 2) { for (let i = 0; i < n; i++) to[i] = history[TAPS - 1 + i * OS + OS - 1]; history.copyWithin(0, n * OS); continue; }
         for (let i = 0; i < n; i++) {
           let sum = 0;
           for (let j = 0, at = i * OS + OS - 1; j < TAPS; j++) sum += fir[j] * history[at + j];
@@ -118,17 +170,31 @@ const oversampleModule = (factor: number) => `(() => {
   });
 })();`;
 
+export const SHAPE_COUNT = 1024;
+export const SHAPE_POINTS = BRIDGE_POINTS * 4;
+
 export class SitarEngine {
   readonly context: AudioContext;
   readonly analyser: AnalyserNode;
-  /** Displacement of the first string's points over the bridge, sampled once per audio block. */
-  readonly probes = new Float32Array(BRIDGE_POINTS);
+  /** Displacement of the first string's points over the bridge, sampled once per audio block: the first 8 × oversampling entries are in use. */
+  readonly probes = new Float32Array(BRIDGE_POINTS * 4);
   /** Each string's pickup: the envelope of its own force on the bridge, before the output gain, sampled once per audio block. */
   readonly levels = new Float32Array(MAX_STRINGS);
+  /** One analyser for each string of the model, on that string's own force on the bridge (not on the output, and not changed by the output level). */
+  readonly stringAnalysers: AnalyserNode[] = [];
   /** How many strings the loaded model was compiled for; it can string any number up to that. */
   size = 0;
   /** The oversampling factor running: the model's rate is this many times the context's 48 kHz. */
   oversampling = 1;
+  /**
+   * The last SHAPE_COUNT photographs of the first string's points over the bridge (oversampleModule),
+   * as a ring: photograph i, counted from the start, is at index i % SHAPE_COUNT, `written` is how
+   * many there have been, `times` the model's time of each in seconds, and `data` holds `points`
+   * displacements for each, SHAPE_POINTS apart.
+   */
+  readonly shapes = {times: new Float64Array(SHAPE_COUNT), data: new Float32Array(SHAPE_COUNT * SHAPE_POINTS), written: 0, points: BRIDGE_POINTS};
+  /** The audio thread's load as the worklet last measured it (oversampleModule): shares of a block's duration. */
+  load: {average: number; peak: number; fine: boolean} | null = null;
   /** The factor that was asked for when this engine was made. */
   asked = 1;
   private node: FaustMonoAudioWorkletNode | null = null;
@@ -169,18 +235,28 @@ export class SitarEngine {
       engine.oversampling = factor;
       engine.asked = oversampling;
       const loaded = await loadFactory(engine.size, factor);
-      if (factor > 1) {
-        const url = URL.createObjectURL(new Blob([oversampleModule(factor)], {type: 'text/javascript'}));
-        try { await context.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
-      }
+      const url = URL.createObjectURL(new Blob([oversampleModule(factor)], {type: 'text/javascript'}));
+      try { await context.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
       const node = await new FaustMonoDspGenerator().createNode(context, undefined, loaded, false, 128, `sitar_string_${++processorId}`);
       if (!node) throw new Error('The browser could not create the Faust AudioWorklet.');
       for (const descriptor of node.getDescriptors()) engine.addresses.set(descriptor.label, descriptor.address);
       node.setOutputParamHandler((path, value) => {
-        const point = Number(/y[\s_]*(\d+)$/.exec(path)?.[1]);
-        if (point >= 1 && point <= BRIDGE_POINTS) engine.probes[point - 1] = value;
         const string = Number(/level[\s_]*(\d+)$/.exec(path)?.[1]);
         if (string >= 1 && string <= MAX_STRINGS) engine.levels[string - 1] = value;
+      });
+      node.port.addEventListener('message', event => {
+        const data = event.data as {type?: string; average: number; peak: number; fine: boolean; points: number; times: Float64Array; data: Float32Array} | null;
+        if (data?.type === 'sitar-load') engine.load = {average: data.average, peak: data.peak, fine: data.fine};
+        if (data?.type === 'sitar-shapes' && data.points <= SHAPE_POINTS) {
+          const {shapes} = engine;
+          shapes.points = data.points;
+          for (let i = 0; i < data.times.length; i++, shapes.written++) {
+            const at = shapes.written % SHAPE_COUNT;
+            shapes.times[at] = data.times[i];
+            shapes.data.set(data.data.subarray(i * data.points, (i + 1) * data.points), at * SHAPE_POINTS);
+          }
+          engine.probes.set(data.data.subarray(data.data.length - data.points));
+        }
       });
       engine.node = node;
       engine.setValues(values);
@@ -193,7 +269,27 @@ export class SitarEngine {
       silence.offset.value = 0;
       silence.connect(node);
       silence.start();
-      node.connect(engine.analyser);
+      // The node's one output has two channels to hear and then one for each string of the model:
+      // the first two go on to the output, each of the others to that string's analyser only.
+      const outputs = 2 + engine.size;
+      const splitter = context.createChannelSplitter(outputs);
+      const heard = context.createChannelMerger(2);
+      node.connect(splitter);
+      splitter.connect(heard, 0, 0);
+      splitter.connect(heard, 1, 1);
+      heard.connect(engine.analyser);
+      // An analyser is only run when it leads to the output: each goes on to a gain of nothing.
+      const sink = context.createGain();
+      sink.gain.value = 0;
+      sink.connect(context.destination);
+      for (let i = 0; i < engine.size; i++) {
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 4096;
+        analyser.smoothingTimeConstant = 0;
+        splitter.connect(analyser, 2 + i);
+        analyser.connect(sink);
+        engine.stringAnalysers.push(analyser);
+      }
       await context.resume();
       return engine;
     } catch (error) {

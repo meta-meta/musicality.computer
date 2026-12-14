@@ -19,7 +19,7 @@ import("stdfaust.lib");
 // spacings is scaled by OS so that the dials mean the same string at every rate.
 OS = 1;
 M = 8 * OS;   // finite-difference points over the bridge (not from the paper)
-NPROBE = 8;   // points reported to the page: every OS-th one
+NPROBE = M;   // points reported to the page: all of them
 NAP = 8;      // allpass sections in the dispersion cascade (the paper says "several")
 MAXDELAY = 65536 * OS;   // a 1 Hz string is 48000 samples round at 48 kHz
 NS = 4;       // strings (not from the paper, which has one); the build script compiles this file once for each size it lists
@@ -47,13 +47,14 @@ mute      = button("string/mute");
 dispersion = hslider("dispersion/allpass coefficient", 0.6, 0, 0.9, 0.001) : si.smoo;
 
 bridgeOn  = hslider("bridge/flat bridge", 1, 0, 1, 1);
-slope     = hslider("bridge/slope", 0, 0, 0.05, 0.0001) : si.smoo;
+// A negative slope has the surface rise toward the string before the curvature turns it down: its
+// crown lies ahead of the string's end, by -slope / (2 * curvature).
+slope     = hslider("bridge/slope", 0, -0.05, 0.05, 0.0001) : si.smoo;
 curvature = hslider("bridge/curvature", 0.0005, 0, 0.01, 0.00001) : si.smoo;
 // Not from the paper: the thread (jiva) a tanpura player puts between string and bridge. It lifts the
-// string's end off the surface by its height, and the surface's crown lies its position along the
-// bridge, so the surface first rises toward the string and then falls away.
+// string's end off the surface by its height. (Its place along the bridge is the slope: sliding the
+// string's end back along a curved bridge is the same surface as a negative slope.)
 threadH   = hslider("bridge/thread height", 0, 0, 0.1, 0.0001) : si.smoo;
-threadPos = hslider("bridge/thread position", 0, 0, 8, 0.01) : si.smoo;
 // Q is given for 48 kHz. The same stiffness on a grid OS times finer is OS squared times the Q, and
 // the scheme allows no more than 1/4, so it is held to 0.2: at 4x the dial's upper end is out of reach.
 stiffQ    = hslider("bridge/stiffness Q", 0, 0, 0.05, 0.0001) : si.smoo : *(OS * OS) : min(0.2);
@@ -110,7 +111,7 @@ newYp(i) = Yb(i);
 // segment's own points, which is the force at the string's end plus every contact force.
 R = 2 * M + 2;
 y(i) = ba.selector(i - 1, R);
-probe(i) = y(i * OS) : hbargraph("probe/y%2i", -1, 1);
+probe(i) = y(i) : hbargraph("probe/y%2i", -1, 1);
 total = si.bus(R) <: ba.selector(2 * M + 1, R), (y(M) : mem : *(-1)), par(i, M, y(i + 1) <: _, (mem : *(-2)), @(2) :> *(-1)) :> *(OS);   // times OS: a slope is OS times smaller between points OS times closer
 pick(f, t) = select2(termination, f, t);
 force = si.bus(R) <: (total, (y(1) : mem : *(OS))) : pick;
@@ -226,7 +227,7 @@ with {
 
   // The bridge: a curved surface that the string leaves at its end, in the displacement unit of the
   // pluck amplitude. It moves with the body.
-  bridge(i) = 0 - (threadH + (slope - 2 * curvature * threadPos) * x + curvature * x * x) with { x = i * spacing / OS; };
+  bridge(i) = 0 - (threadH + slope * x + curvature * x * x) with { x = i * spacing / OS; };
   newY(i) = si.bus(N) <: free(i), (bodyB : surfaceLag(OS)) : clamp with { clamp(x, b) = select2(bridgeOn, x, max(x, bridge(i) + b)); };
 
   loop = si.bus(N) <: par(i, M, newY(i + 1)), par(i, M, newYp(i + 1)), q1, yM1;
@@ -249,8 +250,10 @@ bodyMove = _ <: (par(k, 6, fi.resonlp(bodyHz(k), bodyQ, bodyWeight(k))) :> _), (
 bodyRing = _ <: par(k, 6, fi.resonbp(bodyHz(k), bodyQ, bodyWeight(k))) :> _;
 inForce = *(inBody * 0.05);   // an input of full scale pushes about as hard as a firmly plucked string
 
-// (bridge displacement, input) -> (force on the body, bridge force heard, force on the nut, input)
-strings = (_, _) <: (par(i, NS, string(i + 1)) :> _, _, _), (!, _);
+// (bridge displacement, input) -> (force on the body, bridge force heard, force on the nut, input,
+// then each string's own bridge force as heard, for the page's per-string pictures)
+strings = (_, _) <: (par(i, NS, string(i + 1)) <: (si.bus(3 * NS) :> _, _, _), par(i, NS, (!, _, !))), (!, _)
+  : si.bus(3), (si.bus(NS + 1) <: (par(i, NS, !), _), (si.bus(NS), !));
 // At full coupling a steady force moves the bridge a tenth as far as it moves the string's nearest
 // point. At a fifth of that a string plucked beside another at the same pitch moved it too little
 // to see or hear.
@@ -266,4 +269,8 @@ with {
   mix = f + bodyLevel * ring;
 };
 
-process = (strings ~ bridgeOf) : heard : par(i, 2, clean(OS) : fi.dcblockerat(38) : *(level));
+// After the two outputs that are heard, one more for each string: its own force on the bridge, kept
+// to the audio band and at a set gain that the output level does not change. They are not meant to
+// be listened to; the page reads each string's spectrum from them.
+TAP_GAIN = 8;
+process = (strings ~ bridgeOf) : (heard : par(i, 2, clean(OS) : fi.dcblockerat(38) : *(level))), par(i, NS, clean(OS) : *(TAP_GAIN));

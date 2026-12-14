@@ -15,11 +15,15 @@ import {LiveScope, PlayPad} from './thereminVoice/views.tsx';
 import './components/ratePicker/ratePicker.css';
 import './thereminVoice/thereminVoice.css';
 import './sitarString/sitarString.css';
-import {clampValue, DEFAULT_DENSITY, DEFAULT_TENSION, defaultValues, DENSITY_RANGE, hzToLengthCm, hzToMidi, MAX_TENSION, midiToHz, MIN_TENSION, lengthCmToHz, loadValues, MAX_HZ, MIN_HZ, MAX_STRINGS, OVERSAMPLING, OVERSAMPLING_FACTORS, oversamplingFor, PARAM, saveValues, sizeFor, TENSION_RANGE, VARIANTS, WAVE_SPEED, waveSpeed} from './sitarString/params.ts';
+import {clampValue, DEFAULT_DENSITY, DEFAULT_TENSION, defaultValues, DENSITY_RANGE, hzToLengthCm, hzToMidi, MAX_TENSION, midiToHz, MIN_TENSION, lengthCmToHz, loadValues, MAX_HZ, MIN_HZ, MAX_STRINGS, OVERSAMPLING_FACTORS, oversamplingFor, PARAM, saveValues, sizeFor, TENSION_RANGE, VARIANTS, WAVE_SPEED, waveSpeed} from './sitarString/params.ts';
 import type {Values} from './sitarString/params.ts';
 import {SitarEngine} from './sitarString/engine.ts';
-import {BridgeView, COLOR_REFERENCE_HZ, LiveTimbreChip, PickupGlow, Spectrogram} from './sitarString/views.tsx';
+import {BridgeView, COLOR_REFERENCE_HZ, LiveTimbreChip, OutputViews, PickupGlow} from './sitarString/views.tsx';
 import {ColorModeButton} from './colorMode.tsx';
+import {DEFAULT_TUNING, fractionOf, LoadReadout, octaveClass, PadScale, RATIO_STYLES, validTuning, withRatios} from './sitarString/stringParts.tsx';
+import {StringInterval, TuningControl} from './sitarString/tuning.tsx';
+import type {RatioStyle, TuningSystem} from './sitarString/stringParts.tsx';
+import {PracticeTempoInput} from './lumatone/practice/PracticeTempoInput.tsx';
 import {CONTROLS_ONLY} from './spiral/remote.ts';
 
 // A sitar string after S. Siddiq, "A Physical Model of the Nonlinear Sitar String", Archives of
@@ -31,7 +35,11 @@ import {CONTROLS_ONLY} from './spiral/remote.ts';
 const PANEL_WIDTH = '640px';
 const PAPER = 'https://doi.org/10.2478/v10168-012-0010-y';
 
-type Stage = {id: string; emoji: string; title: string; step: number; about: string; paths: string[]; note?: string};
+type Stage = {
+  id: string; emoji: string; title: string; step: number; about: string; paths: string[]; note?: string;
+  /** The stage's controls under headings of their own, each with its note, in place of one grid. */
+  groups?: {title: string; paths: string[]; note: string}[];
+};
 
 const STAGES: Stage[] = [
   {
@@ -54,12 +62,25 @@ const STAGES: Stage[] = [
   },
   {
     id: 'bridge', emoji: '🌉', title: '4 · Flat bridge', step: 7,
-    about: 'The last eight samples of string before its fixed end are worked out point by point (the paper\'s Eq. 13). A point cannot pass below the bridge\'s curved surface: it is held on it, and the energy of that motion is lost. As the string wraps and unwraps, its sounding length changes within each cycle, which is the sitar\'s buzz. Every string has this bridge; the picture shows string 1.',
-    paths: ['bridge/flat bridge', 'bridge/curvature', 'bridge/slope', 'bridge/thread height', 'bridge/thread position', 'bridge/stiffness Q', 'bridge/loss d', 'bridge/loss b'],
-    note: 'The surface drops by slope × n + curvature × n² at point n, in the displacement unit of the pluck impetus; the paper gives no profile. With both at 0 the bridge is a plane the string rests on, and the note dies in under a second. The thread is the tanpura\'s jiva, also not from the paper: its height lifts the string\'s end off the surface, and its position is how far the surface\'s crown lies in front of it, in points of the default string, so the surface rises toward the string before it falls away. The string grazes the crown when the height is near curvature × position². Stiffness Q is Eq. 13\'s dispersion term, which is unstable as printed; the page slows this segment to keep it stable, which detunes the note, by about 12 cents at its largest. Loss d and b are the paper\'s values.',
+    about: 'The last stretch of string before its fixed end, eight samples of wave travel at 48 kHz, is worked out point by point: 8 points, or 16 or 32 on the same stretch when oversampled, as the picture shows (the paper\'s Eq. 13). A point cannot pass below the bridge\'s curved surface: it is held on it, and the energy of that motion is lost. As the string wraps and unwraps, its sounding length changes within each cycle, which is the sitar\'s buzz. Every string has this bridge; the picture shows string 1.',
+    paths: ['bridge/flat bridge', 'bridge/curvature', 'bridge/slope', 'bridge/thread height', 'bridge/stiffness Q', 'bridge/loss d', 'bridge/loss b'],
+    groups: [
+      {
+        title: 'Bridge shape', paths: ['bridge/flat bridge', 'bridge/curvature', 'bridge/slope'],
+        note: 'Not from the paper, which gives no profile. From the string\'s end the surface drops by slope × n + curvature × n² at n points\' distance, in points of the default string and in the displacement unit of the pluck impetus. With both at 0 the bridge is a plane the string rests on, and the note dies in under a second. A negative slope has the surface rise toward the string before the curvature turns it down, so its crown lies ahead of the string\'s end, by −slope ÷ (2 × curvature) points; that is the same surface as sliding the string\'s end back along the bridge, and the picture draws it so. This is where the thread\'s place along the bridge is set (it was a dial of its own, "thread position"; position p is slope −2 × curvature × p). The switch takes the surface away and leaves the paper\'s plain fixed end.',
+      },
+      {
+        title: 'Thread', paths: ['bridge/thread height'],
+        note: 'The tanpura\'s jiva, not from the paper. Height lifts the string\'s end clear of the surface under it, which the shape dials cannot do: with them alone the surface always meets the string at its end. The string grazes the crown when the height is near slope² ÷ (4 × curvature). Rendered offline on one string without the body, at the default curvature: a slope of −0.004 alone made the note much brighter and shorter (a third of the level after a second), height 0.002 alone changed little, and the two together were brighter again, most of all from one to two seconds in. The tanpura presets set both.',
+      },
+      {
+        title: 'Loss and stiffness', paths: ['bridge/loss d', 'bridge/loss b', 'bridge/stiffness Q'],
+        note: 'These act only on the stretch of string over the bridge. Loss d is how much is taken from the string at every step of the calculation there (a step is one sample at 48 kHz, whatever the oversampling). Loss b divides that between two things: the share b is plain damping, the same for every partial, so the motion shrinks by b × d a step; the rest, (1 − b) × d, pulls the string back toward rest like a weak spring, which damps nothing and raises the lowest motions slightly. At b = 1 it is all damping, at b = 0 none. With the paper\'s values, 0.00005 and 0.97, a wave would fade to a third in about 0.4 s if it stayed over the bridge; it is there for about a twentieth of each period of the default string, so this loss alone would take some seconds, and the loop\'s own decay and the bridge\'s contact usually end the note first. This reading is worked out from the equation as it is coded here, not quoted from the paper. Stiffness Q is Eq. 13\'s dispersion term, which is unstable as printed; the page slows this stretch to keep it stable, which detunes the note, by about 12 cents at its largest.',
+      },
+    ],
   },
   {
-    id: 'body', emoji: '🪘', title: '5 · Body', step: 8,
+    id: 'body', emoji: '🎃', title: '5 · Body', step: 8,
     about: 'Not from the paper, which has one string and no body. Every string pulls on one bridge, the bridge sits on a body with six damped resonances, and the body moves the bridge a little under every string. That movement is how a string that was not plucked comes to ring when another sounds a pitch it shares.',
     paths: ['body/coupling', 'body/size', 'body/resonance', 'body/level'],
     note: 'Coupling is how far the bridge yields: 0 is the paper\'s fixed end, and at 1 a steady pull moves the bridge a tenth as far as the string\'s nearest point. The more coupling, the sooner the strings give their energy to the body and to each other, so they ring for less time. Size scales every resonance, larger being lower; they start at 98, 185, 272, 405, 610 and 880 Hz, which are not measured from an instrument. Resonance Q is how long they ring. Level is how much of the body\'s ringing is added to the sound. A string tighter or heavier than the default is heard louder but does not move the bridge more.',
@@ -120,16 +141,17 @@ type PlaySettings = {
   /** The strum pattern: for each step, the strings plucked on it as bits (string 1 is bit 0). 0 is a rest. */
   pattern: number[];
   /** Seconds per step, and the share of each pair of steps that the first one takes: 0.5 is even. */
-  stepSeconds: number; swing: number;
+  /** Strum tempo, and how many pattern steps make a beat. */
+  bpm: number; stepsPerBeat: number; swing: number;
   /** 0 to 1: how far each pluck of the pattern strays, at random, in time and strength. */
   humanize: number;
   /** Oversampling asked for: 1, 2 or 4 times 48 kHz, with as many times the points over the bridge. */
   oversampling: number;
-  /** Whether a press on a pad takes the nearest semitone, so that strings can be put on exactly the same note. */
-  snap: boolean;
+  /** The just tuning system the strings' Tonneggs choose from and the pads' upper scale shows. */
+  tuning: TuningSystem;
+  /** How intervals from the root are written. */
+  ratioStyle: RatioStyle;
 };
-/** How far, as a share of the pad's width, the pointer must travel from a press before it bends the string. */
-const BEND_START = 0.015;
 /** At full humanize a pluck lands up to this many seconds early or late, and is as soft as this share of the impetus. */
 const HUMANIZE_SECONDS = 0.04;
 const HUMANIZE_SOFTEST = 0.5;
@@ -149,7 +171,14 @@ function parseMultiple(text: string) {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 const MAX_STEPS = 16;
-const STEP_SECONDS_RANGE = [0.05, 2] as const;
+const BPM_RANGE = [10, 420] as const;
+const STEPS_PER_BEAT = [1, 2, 3, 4, 6, 8];
+const stepSecondsOf = (settings: {bpm: number; stepsPerBeat: number}) => 60 / (settings.bpm * settings.stepsPerBeat);
+/** A step time as a tempo: the fewest steps to a beat that keep it at or under 240 BPM. */
+function tempoOf(stepSeconds: number) {
+  const stepsPerBeat = STEPS_PER_BEAT.find(steps => 60 / (stepSeconds * steps) <= 240) ?? 8;
+  return {stepsPerBeat, bpm: Math.min(BPM_RANGE[1], Math.max(BPM_RANGE[0], Number((60 / (stepSeconds * stepsPerBeat)).toFixed(3))))};
+}
 const SWING_RANGE = [0.5, 0.8] as const;
 /** When step `index` starts, in steps from the start of the pattern. Swing delays every second step. */
 const stepStart = (index: number, swing: number) => index - index % 2 + (index % 2 ? 2 * swing : 0);
@@ -158,11 +187,13 @@ const DEFAULT_PLAY: PlaySettings = {
   frequencies: [1, 1.5, 2, 2].map(ratio => 146.83 * ratio), amplitudes: Array(4).fill(0.8), selected: 0, names: Array(4).fill(''), root: 146.83,
   level: 0.5, repeat: false, tension: DEFAULT_TENSION, density: DEFAULT_DENSITY, padLow: 24, padHigh: PAD_MAX_MIDI,
   // Each string in turn, then two steps of rest.
-  pattern: [1, 2, 4, 8, 0, 0], stepSeconds: 0.4, swing: 0.5, humanize: 0, snap: true, oversampling: 1,
+  pattern: [1, 2, 4, 8, 0, 0], bpm: 150, stepsPerBeat: 1, swing: 0.5, humanize: 0, oversampling: 1, tuning: DEFAULT_TUNING, ratioStyle: 'ratio',
 };
 
 function loadPlay(): PlaySettings {
   const stored = readJson(PLAY_KEY, DEFAULT_PLAY);
+  // What was saved, without the defaults readJson fills in: settings from before the tempo picker hold a step time and no tempo.
+  const saved = (() => { try { return JSON.parse(window.localStorage.getItem(PLAY_KEY) ?? '{}') as {bpm?: number; stepSeconds?: number} | null; } catch { return null; } })() ?? {};
   const frequencies = Array.isArray(stored.frequencies) && stored.frequencies.length >= 1 && stored.frequencies.length <= MAX_STRINGS && stored.frequencies.every(Number.isFinite)
     ? stored.frequencies.map(hz => Math.min(MAX_HZ, Math.max(MIN_HZ, hz))) : DEFAULT_PLAY.frequencies;
   const count = frequencies.length;
@@ -175,7 +206,12 @@ function loadPlay(): PlaySettings {
     selected: Number.isInteger(stored.selected) && stored.selected >= 0 && stored.selected < count ? stored.selected : 0,
     pattern: Array.isArray(stored.pattern) && stored.pattern.length >= 1 && stored.pattern.length <= MAX_STEPS && stored.pattern.every(Number.isInteger)
       ? stored.pattern.map(step => step & (2 ** count - 1)) : DEFAULT_PLAY.pattern,
-    stepSeconds: Number.isFinite(stored.stepSeconds) ? Math.min(STEP_SECONDS_RANGE[1], Math.max(STEP_SECONDS_RANGE[0], stored.stepSeconds)) : DEFAULT_PLAY.stepSeconds,
+    // Settings saved before the tempo picker held a step time in seconds.
+    ...(Number.isFinite(saved.bpm) && Number.isFinite(stored.bpm) && STEPS_PER_BEAT.includes(stored.stepsPerBeat)
+      ? {bpm: Math.min(BPM_RANGE[1], Math.max(BPM_RANGE[0], stored.bpm)), stepsPerBeat: stored.stepsPerBeat}
+      : tempoOf(Number.isFinite(saved.stepSeconds) ? Math.min(2, Math.max(0.05, saved.stepSeconds!)) : 0.4)),
+    tuning: withRatios(validTuning(stored.tuning), frequencies.map(hz => hz / (Number.isFinite(stored.root) ? stored.root : DEFAULT_PLAY.root))),
+    ratioStyle: RATIO_STYLES.some(option => option.id === stored.ratioStyle) ? stored.ratioStyle : 'ratio',
     oversampling: OVERSAMPLING_FACTORS.includes(stored.oversampling) ? stored.oversampling : 1,
     humanize: Number.isFinite(stored.humanize) ? Math.min(1, Math.max(0, stored.humanize)) : 0,
     swing: Number.isFinite(stored.swing) ? Math.min(SWING_RANGE[1], Math.max(SWING_RANGE[0], stored.swing)) : DEFAULT_PLAY.swing,
@@ -190,7 +226,8 @@ const UNBENT: number[] = Array(MAX_STRINGS).fill(1);
 // Tunings to start from. Ratios are to the root (Sa), in just intonation. The string orders follow common descriptions of the instruments; the sitar's
 // sympathetic strings are retuned for each raga, and the set here is a major scale (Bilawal).
 type Preset = {id: string; label: string; strings: [name: string, ratio: number][]; pattern: number[]; stepSeconds: number; values?: Values};
-const JIVA: Values = {'bridge/thread height': 0.002, 'bridge/thread position': 4};
+// The crown four points ahead of the string's end, at the default curvature: slope = -2 x 0.0005 x 4.
+const JIVA: Values = {'bridge/thread height': 0.002, 'bridge/slope': -0.004};
 const NO_THREAD: Values = {'bridge/thread height': 0};
 const tanpura = (id: string, label: string, first: [string, number]): Preset => ({
   id, label, strings: [first, ['Sa', 1], ['Sa', 1], ['Sa, low', 1 / 2]], pattern: [1, 2, 4, 8, 0], stepSeconds: 0.55, values: JIVA,
@@ -302,6 +339,9 @@ export default function SitarStringPage() {
   useEffect(() => engine?.setValues(values), [engine, values]);
   useEffect(() => engine?.setLevel(play.level), [engine, play.level]);
   const speed = waveSpeed(play.tension, play.density);
+  const tonnegg = useCallback((hz: number) => css(tonneggRgb(Math.log2(hz / COLOR_REFERENCE_HZ), 0.1, LIGHTNESS_RANGE[theme])), [theme]);
+  // The octave classes the strings are tuned to: the tuning system keeps those landmarks.
+  const tunedClasses = new Set(play.frequencies.map(hz => fractionOf(hz / play.root)).flatMap(fraction => fraction ? [octaveClass(fraction).join(':')] : []));
   const selected = play.selected;
   const soundingOf = (index: number) => Math.min(MAX_HZ, play.frequencies[index] * bends[index]);
   const sounding = soundingOf(selected);
@@ -340,7 +380,9 @@ export default function SitarStringPage() {
     setPlay(current => ({
       ...current, selected: 0,
       frequencies: preset.strings.map(([, ratio]) => Math.min(MAX_HZ, Math.max(MIN_HZ, current.root * ratio))), names: preset.strings.map(([name]) => name),
-      amplitudes: Array(preset.strings.length).fill(0.8), pattern: preset.pattern, stepSeconds: preset.stepSeconds,
+      amplitudes: Array(preset.strings.length).fill(0.8), pattern: preset.pattern, ...tempoOf(preset.stepSeconds),
+      // A preset's intervals join the tuning system, as cloning a Tonnegg adds its interval in the lab.
+      tuning: withRatios(current.tuning, preset.strings.map(([, ratio]) => ratio)),
     }));
     if (preset.values) setValues(current => ({...current, ...preset.values}));
   };
@@ -378,7 +420,8 @@ export default function SitarStringPage() {
    */
   const strum = () => {
     strumTimers.current.forEach(clearTimeout);
-    const {pattern, stepSeconds, swing, humanize} = latest.current;
+    const {pattern, swing, humanize} = latest.current;
+    const stepSeconds = stepSecondsOf(latest.current);
     strumTimers.current = pattern.map((_, step) => window.setTimeout(() => setPlayingStep(step), stepStart(step, swing) * stepSeconds * 1000));
     // Each pluck gets its own random shift in time, so strings on one step spread a little; the
     // strength is drawn once for a step, because the model has one pluck strength for all strings.
@@ -433,18 +476,15 @@ export default function SitarStringPage() {
     if (down && !held[index]) {
       press.hz = pointer;
       press.bending = false;
-      // Semitones are counted from the root, so the root and its octaves are always among them.
-      const root = latest.current.root;
-      const hz = latest.current.snap ? Math.min(MAX_HZ, Math.max(MIN_HZ, root * 2 ** (Math.round(12 * Math.log2(pointer / root)) / 12))) : pointer;
+      const hz = pointer;
       setBends(current => replaced(current, index, 1));
       setPlay(current => ({...current, selected: index, frequencies: replaced(current.frequencies, index, hz), amplitudes: replaced(current.amplitudes, index, amplitude), names: replaced(current.names, index, '')}));
       pluck(index, hz, amplitude, 1);
     } else if (down) {
-      const semitones = 12 * Math.log2(pointer / press.hz);
-      if (!press.bending && Math.abs(semitones) < BEND_START * (padHigh - padLow)) { setHeld(current => replaced(current, index, down)); return; }
+      // No dead zone: the note bends from the first movement.
       press.bending = true;
       const base = latest.current;
-      // The bend is measured from where the pad was pressed, so a snapped note bends from its own pitch.
+      // The bend is measured from where the pad was pressed.
       const hz = base.frequencies[index] * pointer / press.hz;
       const highest = Math.min(MAX_HZ / base.frequencies[index], Math.sqrt(MAX_TENSION / base.tension));
       const lowest = Math.max(MIN_HZ / base.frequencies[index], Math.sqrt(MIN_TENSION / base.tension));
@@ -467,6 +507,20 @@ export default function SitarStringPage() {
     }));
   };
 
+  const cell = (path: string) => {
+    const param = PARAM[path];
+    return param.kind === 'switch' ? (
+      <Box key={path} className="theremin-cell theremin-cell-wide theremin-switch">
+        <Switch size="sm" checked={values[path] >= 0.5} onCheckedChange={event => set(path, event.checked ? 1 : 0)}>{param.name}</Switch>
+      </Box>
+    ) : (
+      <Box key={path} className="theremin-cell">
+        <SpiralDial label={param.name} value={values[path]} min={param.min} max={param.max} initial={param.initial}
+          perTurn={(param.max - param.min) / 4} detail={param.unit} onChange={value => set(path, value)}/>
+      </Box>
+    );
+  };
+
   const section = (stage: Stage) => {
     const isOpen = open.includes(stage.id);
     const color = css(tonneggRgb(stage.step / 12, 0, [lightness, lightness]));
@@ -486,7 +540,7 @@ export default function SitarStringPage() {
         {isOpen && (
           <Stack id={`sitar-section-${stage.id}`} gap={3} pl={3} pb={1} borderLeftWidth="2px" borderLeftColor={color}>
             <Note>{stage.about}</Note>
-            {stage.id === 'bridge' && <BridgeView values={values} probes={engine?.probes ?? null} spacing={spacing}/>}
+            {stage.id === 'bridge' && <BridgeView values={values} probes={engine?.probes ?? null} shapes={engine?.shapes ?? null} frequency={soundingOf(0)} spacing={spacing} oversampling={engine?.oversampling ?? oversamplingFor(count, play.oversampling)}/>}
             {stage.id === 'input' && (
               <Stack gap={1}>
                 <Switch size="sm" disabled={!engine} checked={inputOn} onCheckedChange={event => void toggleInput(event.checked)}>Use the audio input{engine ? '' : ' (start audio first)'}</Switch>
@@ -515,20 +569,15 @@ export default function SitarStringPage() {
                     perTurn={0.7} format={g => g.toFixed(2)} onChange={g => setString(play.tension, Math.min(DENSITY_RANGE[1], Math.max(DENSITY_RANGE[0], g)))}/>
                 </Box>
               )}
-              {stage.paths.map(path => {
-                const param = PARAM[path];
-                return param.kind === 'switch' ? (
-                  <Box key={path} className="theremin-cell theremin-cell-wide theremin-switch">
-                    <Switch size="sm" checked={values[path] >= 0.5} onCheckedChange={event => set(path, event.checked ? 1 : 0)}>{param.name}</Switch>
-                  </Box>
-                ) : (
-                  <Box key={path} className="theremin-cell">
-                    <SpiralDial label={param.name} value={values[path]} min={param.min} max={param.max} initial={param.initial}
-                      perTurn={(param.max - param.min) / 4} detail={param.unit} onChange={value => set(path, value)}/>
-                  </Box>
-                );
-              })}
+              {!stage.groups && stage.paths.map(cell)}
             </Grid>
+            {stage.groups?.map(group => (
+              <Stack key={group.title} gap={2} role="group" aria-label={group.title}>
+                <Text fontSize="sm" fontWeight="semibold" color={color}>{group.title}</Text>
+                <Note>{group.note}</Note>
+                <Grid className="theremin-grid" gap={3}>{group.paths.map(cell)}</Grid>
+              </Stack>
+            ))}
             {stage.id === 'pluck' && (
               <Stack gap={1}>
                 <Note>Pluck position at simple fractions of the string from the bridge. At p/q an ideal string has no partial q, 2q, 3q and so on. The second row has the in-between places and the same nodes counted from the far end.</Note>
@@ -593,8 +642,8 @@ export default function SitarStringPage() {
               <Text fontSize="xs" color="fg.muted">
                 {engine ? `running ${engine.oversampling}×, ${48 * engine.oversampling} kHz, ${8 * engine.oversampling} points over the bridge` : `${8 * oversamplingFor(count, play.oversampling)} points over the bridge`}
               </Text>
+              <LoadReadout engine={engine}/>
             </Flex>
-            {oversamplingFor(count, play.oversampling) < play.oversampling && <Text fontSize="xs" color="orange.500">{play.oversampling}× is built for up to {Math.max(...OVERSAMPLING[play.oversampling])} strings; with {count} it runs {oversamplingFor(count, play.oversampling)}×.</Text>}
             <Note>The points over the bridge lie one sample of wave travel apart, so the model resolves the bridge only as finely as its sample rate. At 2× and 4× the model runs at 96 and 192 kHz with 16 and 32 points on the same length of bridge, which the paper's author advises. The browser's audio stays at 48 kHz: the model is run faster inside it and its sound brought back down here, with nothing above 22 kHz kept. It costs about that many times squared in work, and every string runs whether it is plucked or not, so many strings at 4× may be more than the audio thread can do in time: the sound then breaks up. Changing it starts audio again.</Note>
           </Stack>
           <Stack gap={1}>
@@ -608,11 +657,22 @@ export default function SitarStringPage() {
               <Button size="2xs" variant="outline" aria-label="One string more" disabled={count >= MAX_STRINGS} onClick={() => setCount(count + 1)}>+</Button>
               <span>up to {MAX_STRINGS}</span>
             </Flex>
-            <Box className="theremin-cell" alignSelf="flex-start">
-              <SpiralDial label="root (Sa), Hz" value={Math.log2(play.root)} min={Math.log2(ROOT_RANGE[0])} max={Math.log2(ROOT_RANGE[1])} initial={Math.log2(DEFAULT_PLAY.root)}
-                perTurn={1} format={octaves => (2 ** octaves).toFixed(2)} parse={hz => Math.log2(Math.max(1, hz))}
-                onChange={octaves => setRoot(2 ** octaves)}/>
-            </Box>
+            <Flex gap={4} wrap="wrap" alignItems="flex-start">
+              <Box className="theremin-cell" alignSelf="flex-start" style={{'--rp-accent': tonnegg(play.root)} as CSSProperties}>
+                <SpiralDial label="root (Sa), Hz" value={Math.log2(play.root)} min={Math.log2(ROOT_RANGE[0])} max={Math.log2(ROOT_RANGE[1])} initial={Math.log2(DEFAULT_PLAY.root)}
+                  perTurn={1} format={octaves => (2 ** octaves).toFixed(2)} parse={hz => Math.log2(Math.max(1, hz))}
+                  onChange={octaves => setRoot(2 ** octaves)}/>
+              </Box>
+              <TuningControl tuning={play.tuning} inUse={tunedClasses} style={play.ratioStyle} colorOf={ratio => tonnegg(play.root * ratio)} onChange={tuning => setPlay(current => ({...current, tuning}))}/>
+            </Flex>
+            <Flex alignItems="center" gap={1} wrap="wrap" fontSize="xs" color="fg.muted">
+              <span>write intervals as</span>
+              {RATIO_STYLES.map(option => (
+                <Button key={option.id} size="2xs" variant={play.ratioStyle === option.id ? 'solid' : 'outline'} aria-pressed={play.ratioStyle === option.id}
+                  onClick={() => setPlay(current => ({...current, ratioStyle: option.id}))}>{option.label}</Button>
+              ))}
+            </Flex>
+            <Note>The tuning system beside the root is the set of just intervals the strings can be tuned to: its landmarks, each standing for itself in every octave. In the lattice each step right multiplies by one prime and each step up by another, folded into one octave; a solid ring is a landmark, a dashed one a candidate, and pressing a node adds it or takes it out (1:1 and intervals in use stay). The small dial at the left of each string is its interval picker: one turn is an octave, twelve o'clock is the root, and it moves only through the landmarks; the interval under it opens the whole picker. The same landmarks are marked along the top of each pad, and the twelve equal semitones along the bottom. An interval can be written as its frequency ratio (2:1), as the share of the root's string length that sounds it (1/2), or both. A preset or a typed multiple adds the landmarks it needs; a string pressed on its pad between landmarks stays there, shown dashed, until its picker is moved.</Note>
             <Note>The root is {midiDetail(play.root)}. Every string is a multiple of it, shown beside the string and editable there as a fraction or a decimal (3/2, 1.5). Turning the root moves all the strings together; one turn is an octave, and a click on the number lets you type one.</Note>
             <Note>A preset sets the number of strings, their tuning from the root in just intonation, and the strum pattern; the tanpuras also put the thread under the string, and the sitar takes it out. Every string is the same model with the same settings, so a sympathetic string differs from a played one only in that the pattern leaves it alone. The sitar's sympathetic strings are tuned here to a major scale; players retune them for each raga.</Note>
           </Stack>
@@ -620,28 +680,43 @@ export default function SitarStringPage() {
           {play.frequencies.map((_, index) => {
             const hz = soundingOf(index), bend = bends[index];
             return (
-              <Stack key={index} gap={0.5} className="sitar-string-row" data-many={count > 8 ? 'most' : count > 4 ? 'some' : undefined}>
-                <Flex gap={3} wrap="wrap" alignItems="baseline" fontSize="xs" color="fg.muted">
-                  <Text as="span" fontWeight="semibold" color={index === selected ? 'fg' : 'fg.muted'}>String {index + 1}{play.names[index] ? ` · ${play.names[index]}` : ''}</Text>
+              <div key={index} className="sitar-string-row" data-many={count > 8 ? 'most' : count > 4 ? 'some' : undefined}>
+                <StringInterval index={index} hz={play.frequencies[index]} root={play.root} tuning={play.tuning} style={play.ratioStyle} min={MIN_HZ} max={MAX_HZ} colorOf={tonnegg}
+                  onChange={target => { setBends(current => replaced(current, index, 1)); setFrequency(index, target); }}/>
+                <div className="sitar-string-main">
+                <div className="string-info">
+                  <span className="string-name" data-selected={index === selected || undefined}>String {index + 1}{play.names[index] ? ` · ${play.names[index]}` : ''}</span>
                   <span aria-hidden="true">×</span>
                   <input key={`${index}:${play.frequencies[index]}:${play.root}`} className="string-multiple" aria-label={`String ${index + 1} as a multiple of the root`}
                     defaultValue={multipleText(play.frequencies[index] / play.root)} size={6}
                     onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
                     onBlur={event => {
                       const multiple = parseMultiple(event.currentTarget.value);
-                      if (multiple && Math.abs(multiple - play.frequencies[index] / play.root) > 1e-9) setFrequency(index, play.root * multiple);
+                      if (multiple && Math.abs(multiple - play.frequencies[index] / play.root) > 1e-9) {
+                        setFrequency(index, play.root * multiple);
+                        setPlay(current => ({...current, tuning: withRatios(current.tuning, [multiple])}));
+                      }
                       else event.currentTarget.value = multipleText(play.frequencies[index] / play.root);
                     }}/>
                   <span>{hz.toFixed(1)} Hz · {midiDetail(hz)}</span>
                   <span className="string-length">{hzToLengthCm(play.frequencies[index], speed).toFixed(1)} cm</span>
                   {bend !== 1 && <span>bend {bend > 1 ? '+' : '−'}{Math.abs(1200 * Math.log2(bend)).toFixed(0)} cents · {(play.tension * bend * bend).toFixed(play.tension * bend * bend < 10 ? 2 : 1)} N</span>}
-                </Flex>
+                </div>
+                <PadScale side="top" low={padLow} high={padHigh} root={play.root} tuning={play.tuning} style={play.ratioStyle} labels={count <= 4 || index === 0}/>
                 <PickupGlow levels={engine?.levels ?? null} index={index} color={css(tonneggRgb(Math.log2(hz / COLOR_REFERENCE_HZ), 0.1, LIGHTNESS_RANGE[theme]))}>
                   <PlayPad frequency={hz} gain={play.amplitudes[index]} sounding={held[index]} markers={[]} onPlay={onPad(index)} low={padLow} high={padHigh}/>
                 </PickupGlow>
-              </Stack>
+                <PadScale side="bottom" low={padLow} high={padHigh} root={play.root} tuning={play.tuning} style={play.ratioStyle} labels={count <= 4 || index === count - 1}/>
+                </div>
+                <LiveTimbreChip analyser={engine?.stringAnalysers[index] ?? null} frequency={hz} theme={theme} label={`String ${index + 1}`}/>
+              </div>
             );
           })}
+          <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
+            <Button size="xs" variant="outline" disabled={count >= MAX_STRINGS} onClick={() => setCount(count + 1)}>+ string</Button>
+            {count >= MAX_STRINGS && <span>{MAX_STRINGS} is the most</span>}
+          </Flex>
+          <Note>The chip at the right of each string is its timbre chip: the first 32 partials of that string's note on a spiral of octaves, as on the theremin voice page, but measured: from that string's own force on the bridge, before the body and the output level, so a chip lights only for what its own string does. Each arc is an outline, filled more the stronger that partial is against the string's strongest: empty at 50 dB under it or less. Octaves of a partial lie on one spoke. A string that was not plucked still lights, faintly, when the others set it ringing through the body. Plucked at one fifth, an ideal string leaves the 5th, 10th and 15th dark; the bridge lights them. Stretched partials are looked for within 2% of their harmonic place, and notes below about 70 Hz are too low for this picture to separate.</Note>
           <Stack gap={1} className="strum-pattern">
             <Text fontSize="xs" fontWeight="semibold">Strum pattern</Text>
             <div className="strum-grid" style={{gridTemplateColumns: `2.5rem repeat(${play.pattern.length}, minmax(0, 1.6rem))`}}>
@@ -663,13 +738,17 @@ export default function SitarStringPage() {
               <span>{play.pattern.length} steps</span>
               <Button size="2xs" variant="outline" aria-label="One step fewer" disabled={play.pattern.length <= 1} onClick={() => setPlay(current => ({...current, pattern: current.pattern.slice(0, -1)}))}>−</Button>
               <Button size="2xs" variant="outline" aria-label="One step more" disabled={play.pattern.length >= MAX_STEPS} onClick={() => setPlay(current => ({...current, pattern: [...current.pattern, 0]}))}>+</Button>
-              <span>one pass {(play.pattern.length * play.stepSeconds).toFixed(2)} s</span>
+              <span>one pass {(play.pattern.length * stepSecondsOf(play)).toFixed(2)} s</span>
             </Flex>
-            <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
-              <Text as="span" minW="4.5rem">step time</Text>
-              <Slider flex="1" size="sm" min={Math.log2(STEP_SECONDS_RANGE[0])} max={Math.log2(STEP_SECONDS_RANGE[1])} step={0.01} value={[Math.log2(play.stepSeconds)]} aria-label={['Step time']}
-                onValueChange={event => setPlay(current => ({...current, stepSeconds: 2 ** event.value[0]}))}/>
-              <Text as="span" minW="3.5rem" textAlign="right">{play.stepSeconds.toFixed(2)} s</Text>
+            <Flex alignItems="center" gap={2} wrap="wrap" fontSize="xs" color="fg.muted">
+              <Text as="span" minW="4.5rem">tempo</Text>
+              <PracticeTempoInput bpm={play.bpm} disabled={false} label="Strum tempo" onChange={bpm => setPlay(current => ({...current, bpm: Math.min(BPM_RANGE[1], Math.max(BPM_RANGE[0], bpm))}))}/>
+              <span>BPM ·</span>
+              {STEPS_PER_BEAT.map(steps => (
+                <Button key={steps} size="2xs" variant={play.stepsPerBeat === steps ? 'solid' : 'outline'} aria-pressed={play.stepsPerBeat === steps} aria-label={`${steps} steps to a beat`}
+                  onClick={() => setPlay(current => ({...current, stepsPerBeat: steps}))}>{steps}</Button>
+              ))}
+              <span>{play.stepsPerBeat === 1 ? 'step' : 'steps'} to a beat</span>
             </Flex>
             <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
               <Text as="span" minW="4.5rem">swing</Text>
@@ -685,8 +764,6 @@ export default function SitarStringPage() {
             </Flex>
             <Note>Each column is a step and each row a string: click a square to pluck that string on that step. An empty column is a rest. Swing is the share of each pair of steps given to the first: 50% is even, 67% is a triplet feel. Humanize moves each pluck at random, up to 40 ms early or late and down to half the impetus at 100%. Changes are taken up when the pattern next starts.</Note>
           </Stack>
-          <Switch size="sm" checked={play.snap} onCheckedChange={event => setPlay(current => ({...current, snap: event.checked}))}>Pads pluck the nearest semitone</Switch>
-          <Note>With this on, a press takes the nearest of the twelve equal semitones counted from the root, so two strings pressed at the same note are exactly in tune, which a string needs before it answers another: 10 cents apart it answers a fifth as much. A drag still bends freely, once the pointer has moved a little way.</Note>
           <Flex alignItems="center" gap={2} fontSize="xs" color="fg.muted">
             <span>pad range</span>
             <Slider flex="1" size="sm" min={PAD_MIN_MIDI} max={PAD_MAX_MIDI} step={1} minStepsBetweenThumbs={12} value={[padLow, padHigh]} aria-label={['Lowest pad pitch', 'Highest pad pitch']}
@@ -714,21 +791,14 @@ export default function SitarStringPage() {
           </Flex>
         </Stack>
         <Stack gap={1}>
-          <Text fontSize="sm" fontWeight="semibold">Timbre chip</Text>
-          <Flex gap={3} alignItems="center">
-            <LiveTimbreChip analyser={engine?.analyser ?? null} frequency={sounding}/>
-            <Note>The first 32 partials of the sounding note on a spiral of octaves, as on the theremin voice page, but measured from the browser's output: each arc is brighter the stronger that partial is against the strongest one. Octaves of a partial lie on one spoke. Plucked at one fifth, an ideal string leaves the 5th, 10th and 15th dark; the bridge lights them. Stretched partials are looked for within 2% of their harmonic place, and notes below about 70 Hz are too low for this picture to separate.</Note>
-          </Flex>
-        </Stack>
-        <Stack gap={1}>
-          <Text fontSize="sm" fontWeight="semibold">Spectrogram</Text>
+          <Text fontSize="sm" fontWeight="semibold">Spectrogram and waveform</Text>
           <Note>The browser's output, 0 to 8 kHz, in Tonnegg colors as the pad is: hue by place in the octave with C red, lighter with each octave up. The paper's Fig. 1 shows bands of strong partials that fall in frequency as a sitar note rings, and its Fig. 9 shows them in the model only when dispersion and the bridge are both on.</Note>
-          <Spectrogram analyser={engine?.analyser ?? null}/>
+          <Note>Both stay at the bottom of this column while the rest scrolls. The waveform is the output over some periods of the selected string's note. Each has a row of controls, kept in this browser: the spectrogram's top frequency, a linear or logarithmic frequency scale (logarithmic starts at 40 Hz and puts octaves at equal distances), the level drawn as nothing (its floor), and its height; the waveform's number of periods, its vertical scale (fitted to its own peak, which hides how loud it is, or a fixed zoom from ×1, full scale, to ×64, at which a wave is cut off at the edge when it is larger than the picture), whether it is drawn as on a phosphor screen (a glowing green trace that fades over about a fifth of a second, so successive sweeps overlay and an unsteady wave shows as a blur) or as a plain line wiped each frame, and its height. Changing a spectrogram control clears its history.</Note>
         </Stack>
-        <Stack gap={1}>
-          <Text fontSize="sm" fontWeight="semibold">Waveform</Text>
-          <LiveScope analyser={engine?.analyser ?? null} frequency={sounding}/>
-        </Stack>
+        <div className="output-sticky">
+          <OutputViews analyser={engine?.analyser ?? null} theme={theme}
+            scope={view => <LiveScope analyser={engine?.analyser ?? null} frequency={sounding} {...view}/>}/>
+        </div>
       </Stack>
 
       <Stack w={CONTROLS_ONLY ? 'full' : {base: 'full', lg: PANEL_WIDTH}} flex={CONTROLS_ONLY ? 1 : undefined} flexShrink={0} minH={0} p={3} gap={3} overflowY={CONTROLS_ONLY ? 'auto' : {lg: 'auto'}}>

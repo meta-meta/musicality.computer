@@ -31,6 +31,8 @@ export function partialColor(n: number) {
   return color;
 }
 const chipAlpha = (amplitude: number) => Math.min(1, Math.abs(amplitude)) ** 0.2;
+/** How strongly a silent partial's outline is drawn, where a chip has outlines. */
+const OUTLINE_OPACITY = 0.3;
 
 // ---- Timbre chip: SpiralTimbreViz -------------------------------------------------------------
 
@@ -48,7 +50,12 @@ function arcPath(theta: number, half: number, radius: number) {
   return `M${x0} ${y0}A${radius} ${radius} 0 ${half * 2 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-export function TimbreChip({partials}: {partials: Partial[]}) {
+/**
+ * `outline` is not SpiralTimbreViz's: with it every partial is drawn as an outline in its color on
+ * the ground color given, and filled by `alphaOf` of its level (the chip's own opacity rule when
+ * not given), so a silent partial is an empty outline instead of a faint arc.
+ */
+export function TimbreChip({partials, outline, alphaOf = chipAlpha}: {partials: Partial[]; outline?: string; alphaOf?: (weight: number) => number}) {
   const highest = partials.length;
   const maxAngle = 360 * Math.log2(highest);
   const highestOctave = Math.floor(Math.log2(highest));
@@ -80,10 +87,21 @@ export function TimbreChip({partials}: {partials: Partial[]}) {
         const theta = 360 * Math.log2(p.n);
         const half = theta === 0 ? 179.9 : 5 - theta / 720;
         const radius = radiusAt(theta);
-        const opacity = chipAlpha(p.weight);
-        if (theta === 0) return <circle key={p.n} r={PER_OCTAVE * 0.4} fill={partialColor(p.n)} opacity={opacity}/>;
-        return <path key={p.n} d={arcPath(theta, half, radius)} fill="none" stroke={partialColor(p.n)}
-          strokeWidth={PER_OCTAVE * 0.8} opacity={opacity}/>;
+        const opacity = alphaOf(p.weight);
+        const edge = PER_OCTAVE * 0.07;
+        if (theta === 0) return (
+          <g key={p.n}>
+            {outline && <circle r={PER_OCTAVE * 0.4 - edge / 2} fill={outline} stroke={partialColor(p.n)} strokeOpacity={OUTLINE_OPACITY} strokeWidth={edge}/>}
+            <circle r={PER_OCTAVE * 0.4} fill={partialColor(p.n)} opacity={opacity}/>
+          </g>
+        );
+        return (
+          <g key={p.n} fill="none">
+            {outline && <path d={arcPath(theta, half, radius)} stroke={partialColor(p.n)} strokeOpacity={OUTLINE_OPACITY} strokeWidth={PER_OCTAVE * 0.8}/>}
+            {outline && <path d={arcPath(theta, Math.max(0.1, half - edge / radius * 180 / Math.PI), radius)} stroke={outline} strokeWidth={PER_OCTAVE * 0.8 - edge * 2}/>}
+            <path d={arcPath(theta, half, radius)} stroke={partialColor(p.n)} strokeWidth={PER_OCTAVE * 0.8} opacity={opacity}/>
+          </g>
+        );
       })}
     </svg>
   );
@@ -268,10 +286,18 @@ export function ResponsePlot({values, sampleRate, fundamental}: {values: Values;
 
 // ---- Live scope of the browser's output --------------------------------------------------------
 
-export function LiveScope({analyser, frequency}: {analyser: AnalyserNode | null; frequency: number}) {
+/**
+ * `periods` is how many periods of `frequency` to show (as many as the analyser's buffer holds, if
+ * fewer); `fit` scales the trace to its own peak, and off it draws against +-1 / `zoom`.
+ * `phosphor` draws it as on a cathode-ray tube's screen: a glowing trace on a dark ground that fades
+ * over about a fifth of a second instead of being wiped each frame, so successive sweeps overlay.
+ */
+export function LiveScope({analyser, frequency, periods = 3, fit = true, zoom = 1, phosphor = false}: {analyser: AnalyserNode | null; frequency: number; periods?: number; fit?: boolean; zoom?: number; phosphor?: boolean}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frequencyRef = useRef(frequency);
   frequencyRef.current = frequency;
+  const view = useRef({periods, fit, zoom, phosphor});
+  view.current = {periods, fit, zoom, phosphor};
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -280,36 +306,59 @@ export function LiveScope({analyser, frequency}: {analyser: AnalyserNode | null;
     let frame = 0;
     const draw = () => {
       frame = requestAnimationFrame(draw);
-      const {width, height} = canvas;
+      // The canvas has as many pixels as it takes on screen, so the trace and its text are not stretched.
+      const scale = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth, height = canvas.clientHeight;
+      if (!width || !height) return;
+      if (canvas.width !== Math.round(width * scale) || canvas.height !== Math.round(height * scale)) {
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+      }
+      g.setTransform(scale, 0, 0, scale, 0, 0);
       const style = getComputedStyle(canvas);
-      g.clearRect(0, 0, width, height);
+      const glow = view.current.phosphor;
+      if (glow) {
+        // What is on the screen loses a sixth of its light each frame; the readout's corner is wiped so its numbers do not smear.
+        g.globalCompositeOperation = 'destination-out';
+        g.fillStyle = 'rgba(0,0,0,0.16)';
+        g.fillRect(0, 0, width, height);
+        g.globalCompositeOperation = 'source-over';
+        g.clearRect(0, 0, Math.min(width, 330), 19);
+      } else g.clearRect(0, 0, width, height);
+      g.globalAlpha = glow ? 0.25 : 1;
       g.strokeStyle = style.getPropertyValue('--scope-grid') || '#444';
       g.lineWidth = 1;
       g.beginPath(); g.moveTo(0, height / 2); g.lineTo(width, height / 2); g.stroke();
+      g.globalAlpha = 1;
       if (!analyser) return;
       analyser.getFloatTimeDomainData(buffer);
       const period = analyser.context.sampleRate / frequencyRef.current;
-      const span = Math.min(buffer.length / 2, Math.max(64, Math.round(period * 3)));
+      const span = Math.min(buffer.length / 2, Math.max(64, Math.round(period * view.current.periods)));
       // Trigger on a rising zero crossing so a steady note stands still.
       let start = 0;
       for (let i = 1; i < buffer.length - span; i++) if (buffer[i - 1] < 0 && buffer[i] >= 0) { start = i; break; }
-      const peak = Math.max(0.05, peakOf(buffer));
-      g.strokeStyle = style.getPropertyValue('--scope-ink') || '#4dd';
+      // Not fitted, the picture's top and bottom are +-1 / zoom, and what goes past them is cut off at the edge.
+      const peak = view.current.fit ? Math.max(0.05, peakOf(buffer)) : 1 / view.current.zoom;
+      const ink = (glow && style.getPropertyValue('--scope-phosphor')) || style.getPropertyValue('--scope-ink') || '#4dd';
+      g.strokeStyle = ink;
       g.lineWidth = 1.5;
+      if (glow) { g.shadowColor = ink; g.shadowBlur = 7; g.globalCompositeOperation = 'lighter'; }
       g.beginPath();
       for (let i = 0; i < span; i++) {
-        const px = width * i / span, py = height / 2 - buffer[start + i] / peak * (height / 2 - 4);
+        const px = width * i / span, py = height / 2 - Math.max(-1, Math.min(1, buffer[start + i] / peak)) * (height / 2 - 4);
         if (i) g.lineTo(px, py); else g.moveTo(px, py);
       }
       g.stroke();
+      g.shadowBlur = 0; g.globalCompositeOperation = 'source-over';
       g.fillStyle = style.getPropertyValue('--scope-grid') || '#888';
       g.font = '11px JetBrains Mono, monospace';
-      g.fillText(`peak ${peakOf(buffer).toFixed(3)} · 3 periods`, 6, 14);
+      const shown = span / period;
+      g.fillText(`peak ${peakOf(buffer).toFixed(3)} · ${Number.isInteger(shown) ? shown : shown.toFixed(1)} periods · ${view.current.fit ? 'fitted to the peak' : `±${Number((1 / view.current.zoom).toPrecision(3))} top to bottom`}`, 6, 14);
     };
     draw();
     return () => cancelAnimationFrame(frame);
   }, [analyser]);
-  return <canvas ref={canvasRef} className="live-scope" width={640} height={160} aria-label="Live waveform of the browser's output"/>;
+  return <canvas ref={canvasRef} className="live-scope" data-phosphor={phosphor || undefined} width={640} height={160} aria-label="Live waveform of the browser's output"/>;
 }
 
 // ---- Play pad ----------------------------------------------------------------------------------
@@ -346,7 +395,10 @@ export function PlayPad({frequency, gain, sounding, markers, onPlay, low = PAD_L
       className={`play-pad ${sounding ? 'sounding' : ''}`}
       role="application"
       aria-label="Play pad: pitch across, volume up. Hold to sound."
+      onContextMenu={event => event.preventDefault()}
       onPointerDown={event => {
+        // Nothing else is to come of a press here: no text selection, and no menu or callout from a long hold on a touch screen.
+        event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         const {hz, gain: g} = read(event);
         onPlay(hz, g, true);

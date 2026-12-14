@@ -2,6 +2,10 @@
 .sitar-string .sitar-spectrogram{position:relative;border-radius:6px;overflow:hidden;background:#000}
 .sitar-string .sitar-spectrogram canvas{width:100%;height:220px;display:block;image-rendering:pixelated}
 .sitar-string .sitar-spectrogram span{position:absolute;left:6px;font-size:10px;color:#9aa;pointer-events:none}
+.sitar-string .sitar-spectrogram[data-theme=light]{background:#fff;border:1px solid var(--chakra-colors-border)}
+.sitar-string .sitar-spectrogram[data-theme=light] span{color:#566}
+.sitar-string .live-timbre-chip{display:contents}
+.sitar-string .live-timbre-chip[data-theme=light] .timbre-chip{background:#fff;border:1px solid var(--chakra-colors-border)}
 .sitar-string .sitar-spectrogram-top{top:4px}
 .sitar-string .sitar-spectrogram-bottom{bottom:4px}
 
@@ -27,7 +31,7 @@
 .sitar-string .pickup-glow{--glow:0;position:relative;border-radius:8px;box-shadow:0 0 calc(var(--glow)*22px) calc(var(--glow)*5px) color-mix(in srgb,var(--glow-color) calc(var(--glow)*100%),transparent)}
 .sitar-string .pickup-glow::after{content:'';position:absolute;inset:0;border-radius:8px;pointer-events:none;opacity:var(--glow);box-shadow:inset 0 0 0 2px var(--glow-color),inset 0 0 18px var(--glow-color)}
 .sitar-string .pickup-glow .play-pad{border-color:color-mix(in srgb,var(--glow-color) calc(var(--glow)*100%),var(--chakra-colors-border))}
-.sitar-string .sitar-string-row{padding:0 4px}
+.sitar-string .sitar-string-row{padding:0 4px;margin-bottom:2px}
 
 /* Lower pads when there are many strings. */
 .sitar-string .sitar-string-row[data-many=some] .play-pad{height:56px}
@@ -37,3 +41,141 @@
 
 /* Each string's multiple of the root, editable in place. */
 .sitar-string .string-multiple{width:4.2rem;font:inherit;color:var(--chakra-colors-fg);background:transparent;border:1px solid var(--chakra-colors-border);border-radius:4px;padding:0 4px}
+
+/* A string's row: its Tonnegg at the left, then one line of facts, the tuning system's members
+   along the top of the pad and the semitones along the bottom. The line never wraps and has a set
+   height, so a bend's readout appearing does not move the pads. */
+.sitar-string .sitar-string-row{display:grid;grid-template-columns:5.6rem minmax(0,1fr) auto;column-gap:8px;align-items:center}
+.sitar-string .sitar-string-row[data-many=some]{grid-template-columns:4.2rem minmax(0,1fr) auto}
+.sitar-string .sitar-string-row[data-many=most]{grid-template-columns:2.8rem minmax(0,1fr) auto}
+/* The row's four lines (info, top scale, pad, bottom scale) are the grid's rows, so the picker can sit level with the pad's middle. */
+.sitar-string .sitar-string-main{display:contents}
+.sitar-string .sitar-string-main>*{grid-column:2;min-width:0}
+.sitar-string .sitar-string-row>.live-timbre-chip{display:flex;align-items:center;grid-column:3;grid-row:3;align-self:center;height:0}
+.sitar-string .string-info{display:flex;align-items:center;gap:.75rem;height:1.5rem;white-space:nowrap;overflow:hidden;font-size:.75rem;color:var(--chakra-colors-fg-muted)}
+.sitar-string .string-info>*{flex:none}
+.sitar-string .string-name{font-weight:600}
+.sitar-string .string-name[data-selected]{color:var(--chakra-colors-fg)}
+.sitar-string .sitar-string-row .pad-octave{display:none}
+
+/* A string's interval picker: the small dial and, under it, the interval, which opens the whole picker. */
+/* Level with the pad's middle and as tall as the pad; it takes no height of its own, so it does not stretch the pad's line. */
+.sitar-string .string-interval{position:relative;display:flex;align-items:center;justify-content:center;grid-column:1;grid-row:3;align-self:center;height:0}
+.sitar-string .string-interval .interval-dial{width:5.4rem;height:5.4rem;flex:none}
+.sitar-string .sitar-string-row[data-many=some] .string-interval .interval-dial{width:4rem;height:4rem}
+.sitar-string .sitar-string-row[data-many=most] .string-interval .interval-dial{width:2.6rem;height:2.6rem}
+/* The label sits in the dial's middle, in the page's background color on the Tonnegg color: the interval within an octave, chevrons above or below for the octaves (the lab's IntervalLabel). */
+.sitar-string .string-interval-label{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:50%;height:50%;border-radius:50%;border:0;background:transparent;cursor:pointer;padding:0;display:grid;grid-template-rows:.55em 1.1em .55em;justify-items:center;align-items:center;align-content:center;font-size:.9rem;font-weight:700;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--chakra-colors-bg)}
+.sitar-string .string-interval-label[data-long]{font-size:.72rem}
+.sitar-string .string-interval-label .octave-marks{display:inline-flex;font-size:.75em;line-height:1;height:1em;align-items:center}
+.sitar-string .string-interval-label .octave-below>span{display:inline-block;transform:rotate(180deg)}
+.sitar-string .sitar-string-row[data-many=some] .string-interval-label{font-size:.68rem}
+.sitar-string .sitar-string-row[data-many=most] .string-interval-label{font-size:.46rem}
+.sitar-string .string-interval-label[data-off]{font-style:italic}
+.sitar-string .string-interval-label:hover{background:color-mix(in srgb,var(--chakra-colors-bg) 25%,transparent)}
+.sitar-string .string-interval-label:focus-visible,.interval-dial:focus-visible{outline:2px solid var(--chakra-colors-blue-400);outline-offset:1px}
+
+/* The interval dial (also drawn in the picker's popover, outside .sitar-string). */
+.interval-dial{display:block;touch-action:none;cursor:grab;border-radius:50%}
+.interval-dial .interval-ring{fill:none;stroke:color-mix(in srgb,var(--chakra-colors-fg) 30%,transparent);stroke-width:8}
+.interval-dial[data-compact] .interval-ring{stroke-width:14}
+.interval-dial .interval-body{stroke:none}
+.interval-dial .interval-notch{fill:var(--chakra-colors-fg-muted)}
+.interval-dial .interval-tick{stroke:var(--chakra-colors-fg);stroke-width:3;stroke-linecap:round}
+.interval-dial[data-compact] .interval-tick{stroke-width:6}
+.interval-dial .interval-handle{fill:var(--chakra-colors-cyan-400);stroke:var(--chakra-colors-bg);stroke-width:3}
+.interval-dial[data-off] .interval-handle{fill:transparent;stroke:var(--chakra-colors-cyan-400);stroke-dasharray:6 5}
+.interval-dial .interval-handle-centre{fill:var(--chakra-colors-bg)}
+.interval-picker{font-size:.75rem;display:flex;flex-direction:column;gap:6px}
+.interval-picker-title{font-weight:600}
+.interval-picker-clock,.interval-picker-help{color:var(--chakra-colors-fg-muted);font-size:.68rem;line-height:1.4;margin:0}
+.interval-picker-dial{position:relative;width:100%;aspect-ratio:1}
+.interval-picker-dial .interval-dial{width:100%;height:100%}
+.interval-picker-centre{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:none;font-size:.62rem;color:var(--chakra-colors-fg-muted)}
+.interval-picker-centre strong{font-size:1.3rem;line-height:1.1;white-space:pre;text-align:center;color:var(--chakra-colors-fg)}
+.interval-picker-centre strong[data-off]{font-style:italic;font-weight:400}
+.interval-picker-octaves{display:flex;align-items:center;justify-content:space-between;color:var(--chakra-colors-fg-muted)}
+.interval-picker button,.tuning-control button{font:inherit;color:var(--chakra-colors-fg);background:transparent;border:1px solid var(--chakra-colors-border);border-radius:4px;padding:1px 6px;cursor:pointer}
+.interval-picker button:disabled,.tuning-control button:disabled{opacity:.35;cursor:default}
+.interval-picker button:hover:not(:disabled),.tuning-control button:hover:not(:disabled){background:color-mix(in srgb,var(--chakra-colors-fg) 10%,transparent)}
+.interval-picker-landmarks{display:flex;flex-wrap:wrap;gap:4px}
+.interval-picker-landmarks button{white-space:pre;line-height:1.15}
+.interval-picker-landmarks button[aria-pressed=true]{background:var(--chakra-colors-fg);color:var(--chakra-colors-bg)}
+.interval-picker-entry{display:flex;flex-direction:column;gap:2px;color:var(--chakra-colors-fg-muted)}
+.interval-picker-entry input,.tuning-control input,.tuning-control select{font:inherit;color:var(--chakra-colors-fg);background:transparent;border:1px solid var(--chakra-colors-border);border-radius:4px;padding:1px 4px}
+.interval-picker-error{color:var(--chakra-colors-red-500);margin:0;font-size:.75rem}
+
+/* The tuning system control beside the root. */
+.sitar-string .tuning-control{flex:1;min-width:16rem;display:flex;flex-direction:column;gap:6px;font-size:.75rem;color:var(--chakra-colors-fg-muted)}
+.sitar-string .tuning-control-heading{display:flex;justify-content:space-between;gap:8px;font-size:.65rem;letter-spacing:.04em}
+.sitar-string .tuning-name{font-weight:600;font-size:.85rem!important}
+.sitar-string .tuning-recipe{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.sitar-string .tuning-recipe label{display:flex;align-items:center;gap:3px;white-space:nowrap}
+.sitar-string .tuning-recipe input{width:2.6rem}
+.sitar-string .tuning-lattice-viewport{overflow:auto;max-width:100%}
+.sitar-string .tuning-lattice{display:grid;gap:4px;width:max-content;margin:0 auto}
+.sitar-string .tuning-node{position:relative;width:3.5rem;height:3.5rem;padding:0!important;border:0!important;border-radius:50%!important;display:grid;place-items:center}
+.sitar-string .tuning-node svg{position:absolute;inset:0;width:100%;height:100%}
+.sitar-string .tuning-node span{position:relative;font-size:.68rem;font-variant-numeric:tabular-nums}
+.sitar-string .tuning-node:disabled{opacity:1!important}
+.sitar-string .tuning-node .lattice-ring{fill:none;stroke:var(--chakra-colors-fg-muted);stroke-width:1.5;stroke-dasharray:3 3}
+.sitar-string .tuning-node[data-member] .lattice-ring{stroke:var(--chakra-colors-fg);stroke-dasharray:none;stroke-width:3;fill:color-mix(in srgb,var(--chakra-colors-fg) 8%,transparent)}
+
+.sitar-string .tuning-node:not([data-member]) span{color:var(--chakra-colors-fg-muted)}
+.sitar-string .tuning-node .lattice-landmark{stroke:var(--chakra-colors-fg-muted);stroke-width:.8}
+.sitar-string .tuning-node .lattice-own{stroke:var(--chakra-colors-cyan-400);stroke-width:2.5;stroke-linecap:round}
+.sitar-string .tuning-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.68rem}
+.sitar-string .tuning-legend i{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;border:1.5px dashed var(--chakra-colors-fg-muted);margin-right:4px;vertical-align:-1px}
+.sitar-string .tuning-legend i[data-member]{border:2px solid var(--chakra-colors-fg)}
+.sitar-string .tuning-actions,.sitar-string .tuning-others,.sitar-string .tuning-add{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.sitar-string .tuning-add input{flex:1;min-width:9rem}
+
+/* Scales along a pad's pitch axis. */
+.sitar-string .pad-scale{position:relative;height:5px;font-size:9px;line-height:10px;color:var(--chakra-colors-fg-muted);pointer-events:none}
+.sitar-string .pad-scale[data-labels]{height:16px}
+.sitar-string .pad-scale[data-two-lines]{height:26px}
+.sitar-string .pad-scale-tick{position:absolute;width:0;height:4px;border-left:1px solid color-mix(in srgb,var(--chakra-colors-fg) 40%,transparent)}
+.sitar-string .pad-scale-tick[data-major]{height:5px;border-left-color:var(--chakra-colors-fg)}
+.sitar-string .pad-scale[data-side=top] .pad-scale-tick{bottom:0}
+.sitar-string .pad-scale[data-side=bottom] .pad-scale-tick{top:0}
+.sitar-string .pad-scale-tick>span{position:absolute;left:0;transform:translateX(-50%);white-space:pre;text-align:center}
+.sitar-string .pad-scale[data-side=top] .pad-scale-tick>span{bottom:5px}
+.sitar-string .pad-scale[data-side=bottom] .pad-scale-tick>span{top:5px}
+.sitar-string .pad-scale-tick[data-major]>span{color:var(--chakra-colors-fg)}
+
+.sitar-string .audio-load{font-size:.75rem;font-variant-numeric:tabular-nums;color:var(--chakra-colors-fg-muted)}
+.sitar-string .audio-load[data-level=near]{color:var(--chakra-colors-orange-500)}
+.sitar-string .audio-load[data-level=over]{color:var(--chakra-colors-red-500);font-weight:600}
+
+/* The bridge picture stays at the top of its section while the section's dials scroll under it. */
+/* The column it scrolls in has 12px of padding at its top, where what scrolls past would show above the picture: it sticks that much higher and covers it. */
+.sitar-string .bridge-sticky{position:sticky;top:-12px;z-index:3;background:var(--chakra-colors-bg);padding:14px 0 6px;border-bottom:1px solid var(--chakra-colors-border)}
+.sitar-string .stage-plot.bridge-sticky:not(.transfer-plot){max-width:none}
+.sitar-string .bridge-sticky svg{max-height:34vh;max-width:520px}
+
+/* Each string's timbre chip, at the right of its row. */
+.sitar-string .sitar-string-row .timbre-chip{width:5.4rem;height:5.4rem;border-radius:8px}
+.sitar-string .sitar-string-row[data-many=some] .timbre-chip{width:3.8rem;height:3.8rem}
+.sitar-string .sitar-string-row[data-many=most] .timbre-chip{width:2.5rem;height:2.5rem;border-radius:5px}
+
+/* The spectrogram and waveform stay at the bottom of the playing column (12px lower, over the column's padding). */
+.sitar-string .output-sticky{position:sticky;bottom:-12px;z-index:3;background:var(--chakra-colors-bg);padding:6px 0 12px;border-top:1px solid var(--chakra-colors-border);display:flex;flex-direction:column;gap:4px}
+.sitar-string .output-sticky .sitar-spectrogram canvas{height:var(--spectrogram-height,110px)}
+.sitar-string .output-sticky .live-scope{height:var(--scope-height,80px)}
+.sitar-string .output-controls{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:11px;color:var(--chakra-colors-fg-muted)}
+.sitar-string .output-controls b{font-weight:600;color:var(--chakra-colors-fg);min-width:6.2rem}
+.sitar-string .output-controls label{display:inline-flex;align-items:center;gap:4px}
+.sitar-string .output-controls select{font:inherit;color:var(--chakra-colors-fg);background:var(--chakra-colors-bg);border:1px solid var(--chakra-colors-border);border-radius:4px;padding:0 2px}
+
+/* The waveform as on a phosphor screen: dark on both themes, P31 green. */
+.sitar-string .live-scope[data-phosphor]{background:#030a06;--scope-phosphor:#56ff9a;--scope-grid:#3f8f62}
+
+/* Held and dragged things: a long hold on a touch screen selects nothing and opens no callout, and a drag does not scroll. */
+.sitar-string .play-pad,.sitar-string .pickup-glow,.sitar-string .pad-scale,.sitar-string .string-interval,.interval-dial,.sitar-string .strum-grid,.sitar-string .timbre-chip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.sitar-string .string-interval-label{touch-action:manipulation}
+
+/* While a picker is dragged: a line from its ring to the pointer and how fine the motion is there (the lab's drag overlay). */
+.interval-drag-overlay{position:fixed;inset:0;z-index:3000;pointer-events:none}
+.interval-drag-overlay svg{position:absolute;inset:0;width:100%;height:100%}
+.interval-drag-overlay line{stroke:var(--chakra-colors-fg);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
+.interval-drag-overlay div{position:absolute;padding:2px 6px;border-radius:4px;font-size:11px;white-space:nowrap;background:var(--chakra-colors-bg);color:var(--chakra-colors-fg);border:1px solid var(--chakra-colors-border)}
