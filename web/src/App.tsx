@@ -16,6 +16,7 @@ const SpiralSpectrogramPage = lazy(() => import('./SpiralSpectrogramPage.tsx'));
 const SpiralStereoPage = lazy(() => import('./SpiralStereoPage.tsx'));
 const ThereminVoicePage = lazy(() => import('./ThereminVoicePage.tsx'));
 const SitarStringPage = lazy(() => import('./SitarStringPage.tsx'));
+const AcousticsPage = lazy(() => import('./AcousticsPage.tsx'));
 
 function App() {
 
@@ -29,6 +30,7 @@ function App() {
           {/*<Route path="/mm?/*" element={null}/>*/}
           <Route path="/theremin/voice" element={null}/>
           <Route path="/sitar/string" element={null}/>
+          <Route path="/acoustics" element={null}/>
           <Route path="*" element={<ColorMode/>}/>
         </Routes>
 
@@ -42,6 +44,7 @@ function App() {
           <Route path="/spiral/stereo" element={<Suspense fallback={<div>Loading spiral spectrogram…</div>}><SpiralStereoPage/></Suspense>}/>
           <Route path="/theremin/voice" element={<Suspense fallback={<div>Loading theremin voice…</div>}><ThereminVoicePage/></Suspense>}/>
           <Route path="/sitar/string" element={<Suspense fallback={<div>Loading sitar string…</div>}><SitarStringPage/></Suspense>}/>
+          <Route path="/acoustics" element={<Suspense fallback={<div>Loading acoustics…</div>}><AcousticsPage/></Suspense>}/>
           <Route path="/theremin/*" element={<Theremin/>}/>
           {/*<Route path="/mm/:panX?/:panY?/:zoom?" element={<MandelbrotMuse/>}/>*/}
         </Routes>
