@@ -6,7 +6,7 @@
 export type ParamKind = 'linear' | 'hertz' | 'midi' | 'switch';
 
 export type VoiceParam = {
-  /** Faust parameter ID, or -1 for the voice's own shape-mix frequency fade. */
+  /** Faust parameter ID, or -1 for the voice's own mix fade with pitch (presets: shapeMixFrequencyFade). */
   id: number;
   path: string;
   initial: number;
@@ -67,12 +67,14 @@ export const PARAMS: VoiceParam[] = [
 if (PARAMS.some((param, index) => param.id !== index)) throw new Error('thereminVoice PARAMS are out of ID order.');
 
 /** Not a Faust parameter: FaustThereminVoice fades shape/mix out with pitch over the rolloff range. */
-export const SHAPE_MIX_FADE = p(SHAPE_MIX_FADE_ID, 'shape/mix frequency fade', 0, 0, 1);
+export const SHAPE_MIX_FADE = p(SHAPE_MIX_FADE_ID, 'shape/mix fade with pitch', 0, 0, 1);
 
 export const GROUPS = ['source', 'shape', 'tone', 'filter', 'phase', 'antialias'] as const;
 export type Group = typeof GROUPS[number];
 
 export const groupOf = (param: VoiceParam) => param.path.slice(0, param.path.indexOf('/')) as Group;
+/** A voice parameter by ID, including the mix fade with pitch (SHAPE_MIX_FADE_ID); undefined if none. */
+export const paramById = (id: number): VoiceParam => id === SHAPE_MIX_FADE_ID ? SHAPE_MIX_FADE : PARAMS[id];
 export const nameOf = (param: VoiceParam) => param.path.slice(param.path.indexOf('/') + 1);
 
 export const visibleParams = (group: Group) => [
@@ -86,6 +88,12 @@ export const valuePerTurn = (param: VoiceParam) => param.kind === 'switch' ? 1 :
 // Settings are stored in the same shape as DevelopmentTheremin's snapshot files (version 3), so
 // Unity can read the page's entry with the snapshot loader's checks and apply it the same way.
 export const STORAGE_KEY = 'thereminVoice.settings.v1';
+/**
+ * Whether rectify and waveshape run 2x oversampled: true or false as JSON, true when absent. Not part
+ * of the settings or presets: it picks which of two builds of the voice runs (the browser's wasm,
+ * Unity's plugin), so turning it off saves CPU. DevelopmentTheremin reads it with the settings.
+ */
+export const OVERSAMPLING_KEY = 'thereminVoice.oversampling.v1';
 export const DSP_NAME = 'thereminSquareOctFifth';
 
 export type VoiceSettings = {
@@ -159,20 +167,6 @@ export function saveValues(values: Values) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(toSettings(values)));
   } catch {
     // Without storage the values still apply on this page; Unity will not see them.
-  }
-}
-
-// A command for the headset, read the way the settings are: DevelopmentTheremin's two 440 Hz test
-// buttons. `seq` changes with every press so a repeated press is a new command.
-export const COMMAND_KEY = 'thereminVoice.command.v1';
-export type Audition = 'off' | 'faust' | 'unity';
-export type VoiceCommand = {audition: Audition; seq: number};
-
-export function sendCommand(audition: Audition) {
-  try {
-    localStorage.setItem(COMMAND_KEY, JSON.stringify({audition, seq: Date.now()} satisfies VoiceCommand));
-  } catch {
-    // Nothing to tell.
   }
 }
 

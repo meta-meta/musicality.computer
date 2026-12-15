@@ -1,16 +1,18 @@
-import {useEffect, useMemo, useRef} from 'react';
-import type {PointerEvent as ReactPointerEvent} from 'react';
+import {useEffect, useId, useMemo, useRef, useState} from 'react';
+import type {PointerEvent as ReactPointerEvent, ReactNode} from 'react';
 import Color from 'colorjs.io';
 import {magnitudeDb, peakOf, toneResponse} from './model.ts';
 import type {Partial} from './model.ts';
 import type {Values} from './params.ts';
 import {hzToMidi, midiToHz, ID} from './params.ts';
 
-const INK = 'var(--chakra-colors-fg)';
 const MUTED = 'var(--chakra-colors-fg-muted)';
 const EDGE = 'var(--chakra-colors-border)';
 const ACCENT = 'var(--chakra-colors-cyan-400)';
 const WARN = 'var(--chakra-colors-orange-400)';
+/** What the pitch rolloff and the Nyquist fade take off each partial, on the bars and their legend. */
+const ROLLOFF_COLOR = 'var(--chakra-colors-orange-400)';
+const NYQUIST_COLOR = 'var(--chakra-colors-pink-400)';
 
 // ---- Partial colour: SpiralTimbreViz.FreqToColor ----------------------------------------------
 
@@ -55,7 +57,23 @@ function arcPath(theta: number, half: number, radius: number) {
  * the ground color given, and filled by `alphaOf` of its level (the chip's own opacity rule when
  * not given), so a silent partial is an empty outline instead of a faint arc.
  */
-export function TimbreChip({partials, outline, alphaOf = chipAlpha}: {partials: Partial[]; outline?: string; alphaOf?: (weight: number) => number}) {
+/**
+ * Each odd harmonic's angle, as a number outside the spiral: the first harmonic at that angle, since
+ * its doublings share it. A number too close to one already placed goes on a second ring.
+ */
+function chipNumbers(highest: number, ring: number) {
+  const labels: {n: number; angle: number; radius: number}[] = [];
+  const odd = Array.from({length: Math.ceil(highest / 2)}, (_, i) => 2 * i + 1).filter(n => n <= highest);
+  const placed: number[] = [];
+  for (const {n, angle} of odd.map(n => ({n, angle: (360 * Math.log2(n)) % 360})).sort((a, b) => a.angle - b.angle)) {
+    const near = placed.some(a => Math.min(Math.abs(a - angle), 360 - Math.abs(a - angle)) < 7);
+    if (!near) placed.push(angle);
+    labels.push({n, angle, radius: near ? ring + PER_OCTAVE * 0.7 : ring});
+  }
+  return labels;
+}
+
+export function TimbreChip({partials, outline, alphaOf = chipAlpha, numbers = false}: {partials: Partial[]; outline?: string; alphaOf?: (weight: number) => number; numbers?: boolean}) {
   const highest = partials.length;
   const maxAngle = 360 * Math.log2(highest);
   const highestOctave = Math.floor(Math.log2(highest));
@@ -77,11 +95,16 @@ export function TimbreChip({partials, outline, alphaOf = chipAlpha}: {partials: 
     }
     return lines.join('');
   }, [highest, highestOctave]);
-  const extent = radiusAt(maxAngle) + PER_OCTAVE;
+  const ring = radiusAt(maxAngle) + PER_OCTAVE * 1.15;
+  const extent = numbers ? ring + PER_OCTAVE * 1.15 : radiusAt(maxAngle) + PER_OCTAVE;
 
   return (
     <svg className="timbre-chip" viewBox={`${-extent} ${-extent} ${extent * 2} ${extent * 2}`} role="img"
-      aria-label="Timbre chip: each partial on a spiral of octaves, opacity by level">
+      aria-label={`Timbre chip: each partial on a spiral of octaves, opacity by level${numbers ? '; numbers mark the first harmonic at each angle' : ''}`}>
+      {numbers && chipNumbers(highest, ring).map(({n, angle, radius}) => {
+        const [x, y] = polar(angle, radius);
+        return <text key={n} x={x} y={y} style={{fontSize: PER_OCTAVE * 0.5}} textAnchor="middle" dominantBaseline="central" fill={MUTED}>{n}</text>;
+      })}
       <path d={guide + spokes} fill="none" stroke="rgba(128,128,128,0.5)" strokeWidth={PER_OCTAVE * 0.075}/>
       {partials.map(p => {
         const theta = 360 * Math.log2(p.n);
@@ -112,10 +135,18 @@ export function TimbreChip({partials, outline, alphaOf = chipAlpha}: {partials: 
 const FLOOR_DB = -60;
 const dbOf = (x: number) => Math.max(FLOOR_DB, 20 * Math.log10(Math.max(1e-9, Math.abs(x))));
 
+/** Diagonal hatching in one color, for what a fade takes off a bar. */
+const Hatch = ({id, color, angle}: {id: string; color: string; angle: number}) => (
+  <pattern id={id} width={3} height={3} patternUnits="userSpaceOnUse" patternTransform={`rotate(${angle})`}>
+    <line x1={0} y1={0} x2={0} y2={3} stroke={color} strokeWidth={1.4}/>
+  </pattern>
+);
+
 export function PartialBars({partials, sampleRate}: {partials: Partial[]; sampleRate: number}) {
   const W = 320, H = 150, BAR = W / partials.length, GAP = 14, PH = 80;
+  const id = useId();
   const y = (db: number) => H * db / FLOOR_DB;
-  const curve = partials.map((p, i) => `${i ? 'L' : 'M'}${(i + 0.5) * BAR} ${y(dbOf(p.rolloff * p.fade))}`).join('');
+  const line = (gain: (p: Partial) => number) => partials.map((p, i) => `${i ? 'L' : 'M'}${(i + 0.5) * BAR} ${y(dbOf(gain(p)))}`).join('');
   // Phase relative to a cosine (the DSP's π/2 start), wrapped to ±180°: 0 peaks at the start of
   // the cycle, positive is earlier, ±180° is inverted.
   const top = H + GAP;
@@ -126,15 +157,19 @@ export function PartialBars({partials, sampleRate}: {partials: Partial[]; sample
   const py = (degrees: number) => top + PH / 2 - degrees / 180 * (PH / 2);
   const level = (p: Partial) => Math.max(0, 1 + dbOf(p.weight) / -FLOOR_DB);
   return (
-    <svg className="partial-bars" viewBox={`-40 -6 ${W + 44} ${top + PH + 22}`} role="img"
-      aria-label="Partial levels in decibels relative to the fundamental, and each partial's phase relative to a cosine">
+    <svg className="partial-bars" viewBox={`-26 -10 ${W + 30} ${top + PH + 24}`} role="img"
+      aria-label="Partial levels in decibels relative to the fundamental, with what the pitch rolloff and the Nyquist fade take off, and each partial's phase relative to a cosine">
+      <defs>
+        <Hatch id={`${id}-rolloff`} color={ROLLOFF_COLOR} angle={45}/>
+        <Hatch id={`${id}-nyquist`} color={NYQUIST_COLOR} angle={-45}/>
+      </defs>
       {[0, -20, -40, -60].map(db => (
         <g key={db}>
           <line x1={0} x2={W} y1={y(db)} y2={y(db)} stroke={EDGE} strokeWidth={0.5}/>
-          <text x={-4} y={y(db) + 3} fontSize={8} textAnchor="end" fill={MUTED}>{db}</text>
+          <text x={-3} y={y(db) + 2} style={{fontSize: 6}} textAnchor="end" fill={MUTED}>{db}</text>
         </g>
       ))}
-      <text x={W} y={-1} fontSize={7} textAnchor="end" fill={MUTED}>level, dB</text>
+      <text x={W} y={-3} style={{fontSize: 6}} textAnchor="end" fill={MUTED}>level, dB</text>
       {partials.map((p, i) => {
         const x = i * BAR + 1;
         const aboveNyquist = p.hz >= sampleRate / 2;
@@ -143,17 +178,21 @@ export function PartialBars({partials, sampleRate}: {partials: Partial[]; sample
             <title>{`Partial ${p.n}: ${p.hz.toFixed(1)} Hz · pulse ${p.coefficient.toFixed(3)} · rolloff ×${p.rolloff.toFixed(3)} · Nyquist fade ×${p.fade.toFixed(3)} · phase ${relative(p).toFixed(0)}° from cosine`}</title>
             <rect x={x} width={BAR - 2} y={y(dbOf(p.coefficient))} height={Math.max(0, H - y(dbOf(p.coefficient)))} fill={partialColor(p.n)} opacity={0.22}/>
             <rect x={x} width={BAR - 2} y={y(dbOf(p.weight))} height={Math.max(0, H - y(dbOf(p.weight)))} fill={partialColor(p.n)} opacity={chipAlpha(p.weight) * 0.85 + 0.15}/>
+            {/* Top down: the coefficient, then what the rolloff takes off, then what the Nyquist fade takes off the rest. */}
+            <rect x={x} width={BAR - 2} y={y(dbOf(p.coefficient))} height={Math.max(0, y(dbOf(p.coefficient * p.rolloff)) - y(dbOf(p.coefficient)))} fill={`url(#${id}-rolloff)`}/>
+            <rect x={x} width={BAR - 2} y={y(dbOf(p.coefficient * p.rolloff))} height={Math.max(0, y(dbOf(p.weight)) - y(dbOf(p.coefficient * p.rolloff)))} fill={`url(#${id}-nyquist)`}/>
           </g>
         );
       })}
-      <path d={curve} fill="none" stroke={INK} strokeWidth={1} strokeDasharray="3 2" opacity={0.7}/>
+      <path d={line(p => p.rolloff)} fill="none" stroke={ROLLOFF_COLOR} strokeWidth={1} strokeDasharray="4 2"/>
+      <path d={line(p => p.fade)} fill="none" stroke={NYQUIST_COLOR} strokeWidth={1.2} strokeDasharray="1 1.5"/>
       {[180, 90, 0, -90, -180].map(d => (
         <g key={d}>
           <line x1={0} x2={W} y1={py(d)} y2={py(d)} stroke={EDGE} strokeWidth={d === 0 ? 0.8 : 0.4} strokeDasharray={d === 0 ? undefined : '2 2'}/>
-          <text x={-4} y={py(d) + 3} fontSize={7} textAnchor="end" fill={MUTED}>{d === 180 || d === -180 ? '±180' : `${d > 0 ? '+' : ''}${d}`}</text>
+          <text x={-3} y={py(d) + 2} style={{fontSize: 5.5}} textAnchor="end" fill={MUTED}>{d === 180 || d === -180 ? '±180' : `${d > 0 ? '+' : ''}${d}`}</text>
         </g>
       ))}
-      <text x={W} y={top - 3} fontSize={7} textAnchor="end" fill={MUTED}>phase from cosine, degrees</text>
+      <text x={W} y={top - 3} style={{fontSize: 6}} textAnchor="end" fill={MUTED}>phase from cosine, degrees</text>
       {partials.map((p, i) => {
         const silent = Math.abs(p.weight) < 1e-6;
         return (
@@ -164,9 +203,51 @@ export function PartialBars({partials, sampleRate}: {partials: Partial[]; sample
         );
       })}
       {[1, 4, 8, 16, 32].map(n => (
-        <text key={n} x={(n - 0.5) * BAR} y={top + PH + 14} fontSize={8} textAnchor="middle" fill={MUTED}>{n}</text>
+        <text key={n} x={(n - 0.5) * BAR} y={top + PH + 11} style={{fontSize: 6}} textAnchor="middle" fill={MUTED}>{n}</text>
       ))}
     </svg>
+  );
+}
+
+// ---- The bank pictures' legend ---------------------------------------------------------------
+
+const LEGEND_KEY = 'thereminVoice.bankLegend.open';
+
+/** A small picture of one mark, as the bullet of its legend line. */
+function Swatch({children}: {children: ReactNode}) {
+  return <svg className="legend-swatch" viewBox="0 0 16 12" aria-hidden="true">{children}</svg>;
+}
+
+/** The oscillator bank pictures' legend: one bulleted line per mark, folded away until opened. */
+export function BankLegend({children}: {children?: ReactNode}) {
+  const id = useId();
+  const [open, setOpen] = useState(() => { try { return window.localStorage.getItem(LEGEND_KEY) === '1'; } catch { return false; } });
+  const bar = partialColor(3);
+  const items: [ReactNode, ReactNode][] = [
+    [<rect x={4} y={1} width={8} height={11} fill={bar} opacity={0.22}/>, 'Faint bar: the pulse coefficient alone, in dB against the fundamental.'],
+    [<rect x={4} y={4} width={8} height={8} fill={bar}/>, 'Solid bar: the level played, after the pitch rolloff and the Nyquist fade.'],
+    [<><defs><Hatch id={`${id}-r`} color={ROLLOFF_COLOR} angle={45}/></defs><rect x={4} y={1} width={8} height={10} fill={`url(#${id}-r)`}/></>, 'Orange hatching: what the pitch rolloff takes off.'],
+    [<><defs><Hatch id={`${id}-n`} color={NYQUIST_COLOR} angle={-45}/></defs><rect x={4} y={1} width={8} height={10} fill={`url(#${id}-n)`}/></>, 'Pink hatching: what the Nyquist fade takes off the rest.'],
+    [<path d="M1 3L8 3L15 9" fill="none" stroke={ROLLOFF_COLOR} strokeWidth={1.4} strokeDasharray="4 2"/>, 'Orange dashes: the pitch rolloff\'s gain for each partial.'],
+    [<path d="M1 3L9 3L15 10" fill="none" stroke={NYQUIST_COLOR} strokeWidth={1.6} strokeDasharray="1 1.8"/>, 'Pink dots: the Nyquist fade\'s gain for each partial.'],
+    [<rect x={4} y={1} width={8} height={11} fill={bar} opacity={0.35}/>, 'Dimmed bar: a partial at or above Nyquist, which the fade silences.'],
+    [<><line x1={8} y1={6} x2={8} y2={2} stroke={bar} strokeWidth={1}/><circle cx={8} cy={2.5} r={2} fill={bar}/><line x1={0} x2={16} y1={6} y2={6} stroke="currentColor" strokeWidth={0.5} opacity={0.5}/></>,
+      'Dot below: the partial\'s phase against a cosine, which peaks at the start of the cycle; ±180° is inverted, and dot size follows level. Dispersion draws a curve; an odd or even offset draws a slope across that family\'s dots (n × offset, wrapping at ±180°); a negative pulse coefficient sits at ±180° unless absolute amplitudes is on.'],
+    [<><path d="M8 6m-4 0a4 4 0 1 1 8 0" fill="none" stroke={bar} strokeWidth={2}/><text x={8} y={11.5} style={{fontSize: 4}} textAnchor="middle" fill="currentColor">3</text></>,
+      'Chip: as MusicalityVR\'s SpiralTimbreViz, one turn per octave from twelve o\'clock, opacity by level. The numbers round it mark the first harmonic at each angle; its doublings (×2, ×4, …) share it.'],
+  ];
+  return (
+    <details className="bank-legend" open={open} onToggle={event => {
+      const next = (event.currentTarget as HTMLDetailsElement).open;
+      setOpen(next);
+      try { window.localStorage.setItem(LEGEND_KEY, next ? '1' : '0'); } catch { /* not kept */ }
+    }}>
+      <summary>Legend</summary>
+      <ul>
+        {items.map(([swatch, text], i) => <li key={i}><Swatch>{swatch}</Swatch><span>{text}</span></li>)}
+      </ul>
+      {children && <p>{children}</p>}
+    </details>
   );
 }
 
@@ -257,16 +338,16 @@ export function ResponsePlot({values, sampleRate, fundamental}: {values: Values;
         {[12, 0, -12, -24, -36].map(db => (
           <g key={db}>
             <line x1={0} x2={W} y1={y(db)} y2={y(db)} stroke={EDGE} strokeWidth={0.5}/>
-            <text x={-4} y={y(db) + 3} fontSize={8} textAnchor="end" fill={MUTED}>{db}</text>
+            <text x={-4} y={y(db) + 3} style={{fontSize: 8}} textAnchor="end" fill={MUTED}>{db}</text>
           </g>
         ))}
         {[100, 1000, 10000].filter(hz => hz < high).map(hz => (
-          <text key={hz} x={x(hz)} y={H + 12} fontSize={8} textAnchor="middle" fill={MUTED}>{hz >= 1000 ? `${hz / 1000}k` : hz}</text>
+          <text key={hz} x={x(hz)} y={H + 12} style={{fontSize: 8}} textAnchor="middle" fill={MUTED}>{hz >= 1000 ? `${hz / 1000}k` : hz}</text>
         ))}
         {marks.map(m => m.hz < high && (
           <g key={m.label}>
             <line x1={x(m.hz)} x2={x(m.hz)} y1={0} y2={H} stroke={MUTED} strokeWidth={0.5} strokeDasharray="2 2"/>
-            <text x={x(m.hz) + (x(m.hz) > W - 40 ? -2 : 2)} y={8 + 9 * marks.indexOf(m)} fontSize={7} textAnchor={x(m.hz) > W - 40 ? 'end' : 'start'} fill={MUTED}>{m.label}</text>
+            <text x={x(m.hz) + (x(m.hz) > W - 40 ? -2 : 2)} y={8 + 9 * marks.indexOf(m)} style={{fontSize: 7}} textAnchor={x(m.hz) > W - 40 ? 'end' : 'start'} fill={MUTED}>{m.label}</text>
           </g>
         ))}
         <path d={tilt} fill="none" stroke={WARN} strokeWidth={1} strokeDasharray="4 2"/>
@@ -366,6 +447,15 @@ export function LiveScope({analyser, frequency, periods = 3, fit = true, zoom = 
 export const PAD_LOW_MIDI = 24;
 export const PAD_HIGH_MIDI = 108;
 
+/**
+ * A region of the pad for the browser audition's sweep: pitch from `low` to `high` (MIDI numbers),
+ * gain from `bottom` to `top` (0 to 1). The sweep runs across it; a swell runs between its top and bottom.
+ */
+export type SweepBox = {low: number; high: number; bottom: number; top: number};
+
+type Edges = {left: boolean; right: boolean; top: boolean; bottom: boolean};
+const EDGE_PX = 7;
+
 type PadProps = {
   frequency: number;
   gain: number;
@@ -375,46 +465,129 @@ type PadProps = {
   /** Pitch at the left and right edges, as MIDI numbers; C1 to C8 unless given. */
   low?: number;
   high?: number;
+  /** A sweep box drawn on the pad; its edges can be dragged when onBox is given. */
+  box?: SweepBox;
+  onBox?: (box: SweepBox) => void;
+  /** The next drag draws a new box instead of playing; onDrawn is called when it ends. */
+  drawing?: boolean;
+  onDrawn?: () => void;
 };
 
 /** Pitch across, volume up: a flat stand-in for the two antennas. */
-export function PlayPad({frequency, gain, sounding, markers, onPlay, low = PAD_LOW_MIDI, high = PAD_HIGH_MIDI}: PadProps) {
+export function PlayPad({frequency, gain, sounding, markers, onPlay, low = PAD_LOW_MIDI, high = PAD_HIGH_MIDI, box, onBox, drawing, onDrawn}: PadProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const read = (event: ReactPointerEvent) => {
+  // What the pointer that went down is doing: playing, drawing a box from an anchor, or moving box edges.
+  const gesture = useRef<{kind: 'play'} | {kind: 'draw'; midi: number; gain: number} | {kind: 'edges'; edges: Edges}>({kind: 'play'});
+  const [hover, setHover] = useState<Edges | null>(null);
+  const point = (event: ReactPointerEvent) => {
     const rect = ref.current!.getBoundingClientRect();
     const fx = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
     const fy = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
-    return {hz: midiToHz(low + fx * (high - low)), gain: 1 - fy};
+    return {midi: low + fx * (high - low), gain: 1 - fy};
   };
+  const read = (event: ReactPointerEvent) => {
+    const {midi, gain: g} = point(event);
+    return {hz: midiToHz(midi), gain: g};
+  };
+  // The box edges within a few pixels of the pointer, or null.
+  const edgesAt = (event: ReactPointerEvent): Edges | null => {
+    if (!box || !onBox) return null;
+    const rect = ref.current!.getBoundingClientRect();
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    const left = rect.width * (box.low - low) / (high - low), right = rect.width * (box.high - low) / (high - low);
+    const top = rect.height * (1 - box.top), bottom = rect.height * (1 - box.bottom);
+    const inX = x > left - EDGE_PX && x < right + EDGE_PX, inY = y > top - EDGE_PX && y < bottom + EDGE_PX;
+    const edges = {
+      left: inY && Math.abs(x - left) <= EDGE_PX, right: inY && Math.abs(x - right) <= EDGE_PX,
+      top: inX && Math.abs(y - top) <= EDGE_PX, bottom: inX && Math.abs(y - bottom) <= EDGE_PX,
+    };
+    return edges.left || edges.right || edges.top || edges.bottom ? edges : null;
+  };
+  const cursor = (edges: Edges | null) => {
+    if (drawing) return 'cell';
+    if (!edges) return undefined;
+    const h = edges.left || edges.right, v = edges.top || edges.bottom;
+    if (h && v) return (edges.left === edges.top) ? 'nwse-resize' : 'nesw-resize';
+    return h ? 'ew-resize' : 'ns-resize';
+  };
+  const ordered = (a: {midi: number; gain: number}, b: {midi: number; gain: number}): SweepBox => ({
+    low: Math.min(a.midi, b.midi), high: Math.max(a.midi, b.midi), bottom: Math.min(a.gain, b.gain), top: Math.max(a.gain, b.gain),
+  });
   const at = (midi: number) => `${100 * (midi - low) / (high - low)}%`;
   const firstC = Math.ceil(low / 12) * 12;
   const position = hzToMidi(frequency);
   return (
     <div
       ref={ref}
-      className={`play-pad ${sounding ? 'sounding' : ''}`}
+      className={`play-pad ${sounding ? 'sounding' : ''} ${drawing ? 'drawing' : ''}`}
       role="application"
       aria-label="Play pad: pitch across, volume up. Hold to sound."
+      style={{cursor: cursor(hover)}}
       onContextMenu={event => event.preventDefault()}
       onPointerDown={event => {
         // Nothing else is to come of a press here: no text selection, and no menu or callout from a long hold on a touch screen.
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
+        const edges = drawing ? null : edgesAt(event);
+        if (drawing) {
+          gesture.current = {kind: 'draw', ...point(event)};
+          return;
+        }
+        if (edges) {
+          gesture.current = {kind: 'edges', edges};
+          return;
+        }
+        gesture.current = {kind: 'play'};
         const {hz, gain: g} = read(event);
         onPlay(hz, g, true);
       }}
       onPointerMove={event => {
-        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return setHover(edgesAt(event));
+        const now = gesture.current;
+        if (now.kind === 'draw') return onBox?.(ordered(now, point(event)));
+        if (now.kind === 'edges' && box) {
+          const {midi, gain: g} = point(event);
+          // An edge stops a semitone or 0.02 of gain short of its opposite, so the box never turns inside out.
+          return onBox?.({
+            low: now.edges.left ? Math.min(midi, box.high - 1) : box.low,
+            high: now.edges.right ? Math.max(midi, box.low + 1) : box.high,
+            top: now.edges.top ? Math.max(g, box.bottom + 0.02) : box.top,
+            bottom: now.edges.bottom ? Math.min(g, box.top - 0.02) : box.bottom,
+          });
+        }
         const {hz, gain: g} = read(event);
         onPlay(hz, g, true);
       }}
-      onPointerUp={event => { const {hz, gain: g} = read(event); onPlay(hz, g, false); }}
-      onPointerCancel={() => onPlay(frequency, gain, false)}
+      onPointerUp={event => {
+        const now = gesture.current;
+        gesture.current = {kind: 'play'};
+        if (now.kind === 'draw') {
+          const end = point(event);
+          // A click without a drag keeps the old box.
+          if (Math.abs(end.midi - now.midi) >= 1 && Math.abs(end.gain - now.gain) >= 0.02) onBox?.(ordered(now, end));
+          return onDrawn?.();
+        }
+        if (now.kind === 'edges') return;
+        const {hz, gain: g} = read(event);
+        onPlay(hz, g, false);
+      }}
+      onPointerCancel={() => {
+        const now = gesture.current;
+        gesture.current = {kind: 'play'};
+        if (now.kind === 'draw') onDrawn?.();
+        else if (now.kind === 'play') onPlay(frequency, gain, false);
+      }}
+      onPointerLeave={() => setHover(null)}
     >
       {Array.from({length: Math.floor((high - firstC) / 12) + 1}, (_, i) => firstC + i * 12).map(midi => (
         <span key={midi} className="pad-octave" style={{left: at(midi)}}>C{midi / 12 - 1}</span>
       ))}
       {markers.map(m => <span key={m.label} className="pad-marker" style={{left: at(m.midi)}}>{m.label}</span>)}
+      {box && (
+        <span className="pad-box" style={{left: at(box.low), right: `calc(100% - ${at(box.high)})`, top: `${100 * (1 - box.top)}%`, bottom: `${100 * box.bottom}%`}}>
+          <span>sweep</span>
+        </span>
+      )}
       <span className="pad-dot" style={{left: at(position), top: `${100 * (1 - gain)}%`}}/>
     </div>
   );

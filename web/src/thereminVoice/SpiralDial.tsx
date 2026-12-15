@@ -1,6 +1,9 @@
 import {useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import type {KeyboardEvent, PointerEvent} from 'react';
 import {turnDelta, wrapTurn} from '../components/ratePicker/frequency.ts';
+import {INNER, spiralGeometry} from './spiralGeometry.ts';
+import '../components/ratePicker/ratePicker.css';
 
 // A web counterpart of MusicalityVR's SpiralFloatPicker on a SpiralKnob: the value is linear in the
 // knob's angle (value = angle / 360° × value per turn, so 0 sits at twelve o'clock) and the range is
@@ -15,29 +18,31 @@ type Props = {
   max: number;
   perTurn: number;
   initial: number;
-  /** Shown under the readout, such as a unit or a note name. */
+  /** Shown under the readout, such as a note name or the value in other terms. */
   detail?: string;
+  /** Shown beside the readout and the range, never part of the typed value. */
+  unit?: string;
   format?: (value: number) => string;
   /** Turns a typed number back into a value when format shows something other than the value itself. */
   parse?: (shown: number) => number;
   onChange: (value: number) => void;
 };
 
-const CENTER = 120;
-const INNER = 44;
-const OUTER = 100;
 
 const formatNumber = (value: number) => {
   if (value === 0) return '0';
   const magnitude = Math.abs(value);
-  const text = magnitude >= 1000 ? value.toFixed(0) : magnitude >= 100 ? value.toFixed(1) : magnitude >= 1 ? value.toFixed(2) : value.toPrecision(3);
+  // At most four significant digits; whole numbers past that.
+  const text = magnitude >= 1000 ? value.toFixed(0) : value.toPrecision(4);
   return String(Number(text));
 };
 
-export function SpiralDial({label, value, min, max, perTurn, initial, detail, format = formatNumber, parse, onChange}: Props) {
+export function SpiralDial({label, value, min, max, perTurn, initial, detail, unit, format = formatNumber, parse, onChange}: Props) {
   const dialRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{phase: number; raw: number; x: number; y: number; radius: number; moved: boolean} | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Where the pointer is while dragging: a dashed line runs from the handle to it, as on the rate picker.
+  const [pointer, setPointer] = useState<{x: number; y: number} | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const cancelled = useRef(false);
@@ -50,20 +55,7 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, fo
 
   // The spiral's radius grows linearly with the value; its angle is the knob's.
   const turns = (max - min) / perTurn;
-  const at = (v: number) => {
-    const radius = INNER + (OUTER - INNER) * (v - min) / (max - min);
-    const angle = 2 * Math.PI * (v / perTurn);
-    return {x: CENTER + Math.sin(angle) * radius, y: CENTER - Math.cos(angle) * radius};
-  };
-  const pathBetween = (from: number, to: number) => {
-    const steps = Math.max(2, Math.ceil(Math.abs(to - from) / perTurn * 96));
-    let d = '';
-    for (let i = 0; i <= steps; i++) {
-      const {x, y} = at(from + (to - from) * i / steps);
-      d += `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`;
-    }
-    return d;
-  };
+  const {at, pathBetween} = spiralGeometry(min, max, perTurn);
 
   const phaseAt = (clientX: number, clientY: number) => {
     const rect = dialRef.current!.getBoundingClientRect();
@@ -76,6 +68,7 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, fo
     const gesture = drag.current;
     if (!gesture) return;
     if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 4) gesture.moved = true;
+    setPointer({x: event.clientX, y: event.clientY});
     const location = phaseAt(event.clientX, event.clientY);
     if (location.radius < 10) return;
     gesture.raw += turnDelta(gesture.phase, location.phase) * perTurn;
@@ -87,9 +80,10 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, fo
   // way round; a click inside the innermost ring that does not move opens the number for typing.
   const end = (event: PointerEvent<SVGSVGElement>) => {
     const gesture = drag.current;
-    if (gesture && !gesture.moved && gesture.radius < INNER - 14 && event.type === 'pointerup') { setDraft(parse ? format(value) : String(value)); setEditing(true); }
+    if (gesture && !gesture.moved && gesture.radius < INNER - 14 && event.type === 'pointerup') { setDraft(format(value)); setEditing(true); }
     drag.current = null;
     setDragging(false);
+    setPointer(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
@@ -129,7 +123,7 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, fo
           aria-valuemin={min}
           aria-valuemax={max}
           aria-valuenow={value}
-          aria-valuetext={`${readout}${detail ? ` ${detail}` : ''}`}
+          aria-valuetext={`${readout}${unit ? ` ${unit}` : ''}${detail ? ` ${detail}` : ''}`}
           tabIndex={0}
           onKeyDown={keyDown}
           onDoubleClick={() => emit(initial)}
@@ -141,11 +135,12 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, fo
             const start = phaseAt(event.clientX, event.clientY);
             drag.current = {phase: start.phase, raw: value, x: event.clientX, y: event.clientY, radius: start.radius, moved: false};
             setDragging(true);
+            setPointer({x: event.clientX, y: event.clientY});
           }}
           onPointerMove={move}
           onPointerUp={end}
           onPointerCancel={end}
-          onLostPointerCapture={() => { drag.current = null; setDragging(false); }}
+          onLostPointerCapture={() => { drag.current = null; setDragging(false); setPointer(null); }}
         >
           <title>{`${turns.toFixed(0)} turns from ${format(min)} to ${format(max)}. Double-click to reset to ${format(initial)}.`}</title>
           <path d={pathBetween(min, max)} className="spiral-dial-track-back"/>
@@ -177,15 +172,28 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, fo
               className="frequency-readout"
               style={{fontSize: readout.length > 7 ? 18 : 24}}
               title="Click to type a value"
-              onClick={() => { setDraft(parse ? format(value) : String(value)); setEditing(true); }}
+              onClick={() => { setDraft(readout); setEditing(true); }}
             >
               {readout}
             </button>
           )}
+          {unit && !editing && <span className="frequency-center-label frequency-center-unit">{unit}</span>}
           {detail && <span className="frequency-center-label">{detail}</span>}
         </div>
       </div>
-      <div className="spiral-dial-range">{format(min)} … {format(max)}</div>
+      <div className="spiral-dial-range">{format(min)} … {format(max)}{unit ? ` ${unit}` : ''}</div>
+      {pointer && dragging && dialRef.current && (() => {
+        const rect = dialRef.current.getBoundingClientRect();
+        const scale = rect.width / 240;
+        const target = dialRef.current.closest('dialog') ?? document.body;
+        return createPortal(
+          <div className="rate-drag-overlay" aria-hidden="true">
+            <svg><line x1={rect.left + handle.x * scale} y1={rect.top + handle.y * scale} x2={pointer.x} y2={pointer.y}/><circle cx={pointer.x} cy={pointer.y} r="6"/></svg>
+            <div className="rate-drag-caption" style={{left: Math.max(8, Math.min(window.innerWidth - 210, pointer.x + 18)), top: Math.max(8, Math.min(window.innerHeight - 75, pointer.y + 18))}}>
+              <strong>{label}</strong><span>{readout}{unit ? ` ${unit}` : ''}{detail ? ` · ${detail}` : ''}</span>
+            </div>
+          </div>, target);
+      })()}
     </div>
   );
 }

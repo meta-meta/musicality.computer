@@ -286,10 +286,12 @@ hfFade(freq) =
 // ADDITIVE PARTIAL
 // ============================================================
 
+// Two outputs: the partial at this sample and half a sample later, for the 2x oversampled
+// rectifier and waveshaper below. The half-sample one is the same table oscillator with its phase
+// turned by pi * frequency / SR, from the unsmoothed frequency so it is computed once per block.
 partial(f, n) =
-    oscillator
-    *
-    activeGain
+    oscillator * activeGain,
+    halfLater * activeGain
 
 with {
 
@@ -326,6 +328,12 @@ with {
             smoothedFq,
             partialPhase(n)
         );
+
+    halfLater =
+        os.oscp(
+            smoothedFq,
+            partialPhase(n) + ma.PI * fq / ma.SR
+        );
 };
 
 
@@ -333,6 +341,7 @@ with {
 // 32-PARTIAL VOICE
 // ============================================================
 
+// Two outputs, as partial's: the sum at this sample and half a sample later.
 voice(f) =
     par(
         i,
@@ -342,7 +351,7 @@ voice(f) =
             i + 1
         )
     )
-    :> _;
+    :> _, _;
 
 
 // ============================================================
@@ -462,6 +471,70 @@ waveshape(x) =
 
 
 // ============================================================
+// 2X OVERSAMPLING OF THE NONLINEAR STAGES
+// ============================================================
+
+// The partials are faded below Nyquist and cannot alias, but rectify and waveshape add harmonics
+// above it. They run on two samples per output sample (now, and half a sample later), and a
+// half-band low-pass at twice the rate takes the result back down. The filter is a 63-tap
+// Blackman-windowed sinc with its cutoff at the output Nyquist; as a half-band, every other tap
+// is zero but the centre (0.5), so the "now" samples need only the centre tap, 15 samples back,
+// and the half-sample ones take the other 30 taps. Latency 15.5 samples. Coefficients from
+// musicality.computer/web/scripts/halfband.mjs.
+halfbandTaps = (
+        4.117894336e-5,
+        -1.843657572e-4,
+        4.762262428e-4,
+        -9.890393174e-4,
+        1.823256800e-3,
+        -3.110169595e-3,
+        5.017221556e-3,
+        -7.761143136e-3,
+        1.163982900e-2,
+        -1.710854712e-2,
+        2.496968478e-2,
+        -3.690092669e-2,
+        5.726337293e-2,
+        -1.021489604e-1,
+        3.169722345e-1,
+        3.169722345e-1,
+        -1.021489604e-1,
+        5.726337293e-2,
+        -3.690092669e-2,
+        2.496968478e-2,
+        -1.710854712e-2,
+        1.163982900e-2,
+        -7.761143136e-3,
+        5.017221556e-3,
+        -3.110169595e-3,
+        1.823256800e-3,
+        -9.890393174e-4,
+        4.762262428e-4,
+        -1.843657572e-4,
+        4.117894336e-5
+    );
+
+halfbandCentre = 5.000002944e-1;
+
+decimate(now, half) =
+    halfbandCentre * (now @ 15)
+    +
+    sum(
+        k,
+        30,
+        ba.take(k + 1, halfbandTaps) * (half @ (k + 1))
+    );
+
+nonlinear =
+    rectify
+    : waveshape;
+
+oversampledNonlinear =
+    par(i, 2, nonlinear)
+    : decimate;
+
+
+// ============================================================
 // SPECTRAL TILT
 // ============================================================
 
@@ -537,7 +610,6 @@ finalFilter =
 
 process =
     voice(fundamental)
-    : rectify
-    : waveshape
+    : oversampledNonlinear
     : spectralTilt
     : finalFilter;

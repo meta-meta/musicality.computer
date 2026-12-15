@@ -14,6 +14,11 @@ interface Props {
   settings: PickerSettings
   onSettingsChange: (settings: PickerSettings) => void
   unit: RateUnit
+  /**
+   * Replaces the full-precision readout with a short one in a unit of its own: `scale` is hertz per
+   * shown unit (1000 for kHz). Typed entries and the digit wheel then work in that unit.
+   */
+  compact?: (hertz: number) => { text: string; unit: string; scale: number }
   onUnitChange: (unit: RateUnit) => void
   disabled?: boolean
   rateContext?: ReactNode
@@ -30,7 +35,7 @@ const point = (phase: number, radius = RADIUS) => ({ x: CENTER + Math.sin(phase 
 interface PointerPreview { x: number; y: number; centerX: number; centerY: number; trackRadius: number }
 
 // The sounding rate, clock orientation, and snapping grid are independent quantities.
-export default function RatePicker({ value, min, max, label, kind, settings: configuredSettings, onSettingsChange, unit, onUnitChange, disabled = false, rateContext, valueDescription, landmarkRootHz, showPrecision = true, onChange }: Props) {
+export default function RatePicker({ value, min, max, label, kind, settings: configuredSettings, onSettingsChange, unit, onUnitChange, disabled = false, rateContext, valueDescription, landmarkRootHz, showPrecision = true, compact, onChange }: Props) {
   const settings = landmarkRootHz === undefined ? configuredSettings : { ...configuredSettings, tuningRoot: 'custom' as const, customTuningHz: landmarkRootHz }
   const id = useId()
   const valueRef = useRef(value)
@@ -38,6 +43,10 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
   const changeRef = useRef(onChange)
   changeRef.current = onChange
   const dialRef = useRef<SVGSVGElement>(null)
+  const compactRef = useRef(compact)
+  compactRef.current = compact
+  /** The compact unit the open entry was started in, so a typed value is read in it. */
+  const entryShown = useRef<{ text: string; unit: string; scale: number } | null>(null)
   const readoutRef = useRef<HTMLButtonElement>(null)
   const drag = useRef<{ phase: number; group: string; rawHz: number; level: number } | null>(null)
   const wheel = useRef({ group: '', at: 0, residual: 0 })
@@ -104,8 +113,9 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
       event.preventDefault()
       event.stopPropagation()
       const rect = readout!.getBoundingClientRect()
-      const place = decimalPlaceAt(detailedRate(valueRef.current, unit), (event.clientX - rect.left) / rect.width)
-      emit(rateInHertz(rateInUnit(valueRef.current, unit) - place * pixels(event) / 100, unit), group())
+      const shown = compactRef.current?.(valueRef.current)
+      const place = decimalPlaceAt(shown ? shown.text : detailedRate(valueRef.current, unit), (event.clientX - rect.left) / rect.width)
+      emit(shown ? valueRef.current - place * shown.scale * pixels(event) / 100 : rateInHertz(rateInUnit(valueRef.current, unit) - place * pixels(event) / 100, unit), group())
     }
     dial?.addEventListener('wheel', dialWheel, { passive: false })
     readout?.addEventListener('wheel', digitWheel, { passive: false })
@@ -157,9 +167,12 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
   const finishEntry = () => {
     setEditing(false)
     if (cancelled.current) { cancelled.current = false; return }
-    const number = rateInHertz(Number(draft.trim()), unit)
+    const entry = entryShown.current
+    const number = entry ? Number(draft.trim()) * entry.scale : rateInHertz(Number(draft.trim()), unit)
     if (!draft.trim() || !Number.isFinite(number) || number < min || number > max) {
-      setError(`Enter a rate from ${Number(rateInUnit(min, unit).toFixed(6))} to ${Number(rateInUnit(max, unit).toFixed(6))} ${unit}.`)
+      setError(entry
+        ? `Enter a value from ${Number((min / entry.scale).toPrecision(6))} to ${Number((max / entry.scale).toPrecision(6))} ${entry.unit}.`
+        : `Enter a rate from ${Number(rateInUnit(min, unit).toFixed(6))} to ${Number(rateInUnit(max, unit).toFixed(6))} ${unit}.`)
       return
     }
     emit(number)
@@ -167,7 +180,8 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
 
   const handle = point(ratePhase(value, settings))
   const ticks = landmarkTicks(value, min, max, settings, precision)
-  const readout = detailedRate(value, unit)
+  const shown = compact?.(value)
+  const readout = shown ? shown.text : detailedRate(value, unit)
   const precisionText = precisionLabel(settings, precision)
   const portalTarget = dialRef.current?.closest('dialog') ?? (typeof document !== 'undefined' ? document.body : null)
   // The drag line runs from the handle, which sits at the snapped or clamped value, not from the
@@ -210,10 +224,11 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
       </svg>
       <div className="frequency-center">
         <span className="frequency-center-label">RATE</span>
-        {editing ? <input className="frequency-entry" aria-label={`${label} in ${unit}`} autoFocus inputMode="decimal" value={draft} maxLength={24} onFocus={e => e.currentTarget.select()} onChange={e => setDraft(e.target.value)} onBlur={finishEntry} onKeyDown={e => {
+        {editing ? <input className="frequency-entry" aria-label={`${label} in ${entryShown.current?.unit ?? unit}`} autoFocus inputMode="decimal" value={draft} maxLength={24} onFocus={e => e.currentTarget.select()} onChange={e => setDraft(e.target.value)} onBlur={finishEntry} onKeyDown={e => {
           if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelled.current = true; e.currentTarget.blur() }
-        }}/> : <button ref={readoutRef} className="frequency-readout" style={{ fontSize: readout.length > 10 ? 16 : readout.length > 8 ? 21 : 30 }} disabled={disabled} aria-label={`Edit ${label.toLowerCase()}, ${readout} ${unit}`} title={`Click to enter ${unit}; scroll over a digit to adjust its place`} onClick={() => { setDraft(String(Number(rateInUnit(value, unit).toPrecision(15)))); setEditing(true); setError('') }}>{readout}</button>}
+        }}/> : <button ref={readoutRef} className="frequency-readout" style={{ fontSize: readout.length > 10 ? 16 : readout.length > 8 ? 21 : 30 }} disabled={disabled} aria-label={`Edit ${label.toLowerCase()}, ${readout} ${shown?.unit ?? unit}`} title={`Click to enter ${shown?.unit ?? unit}; scroll over a digit to adjust its place`} onClick={() => { entryShown.current = shown ?? null; setDraft(shown ? shown.text : String(Number(rateInUnit(value, unit).toPrecision(15)))); setEditing(true); setError('') }}>{readout}</button>}
+        {shown && !editing && <span className="frequency-center-label frequency-center-unit">{shown.unit}</span>}
         <div className="rate-unit-switch" role="group" aria-label={`${label} units`}>{(['BPM', 'Hz'] as const).map(option => <button key={option} disabled={disabled} aria-pressed={unit === option} onClick={() => { onUnitChange(option); setError('') }}>{option}</button>)}</div>
       </div>
     </div>
