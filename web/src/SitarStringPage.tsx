@@ -932,7 +932,7 @@ export default function SitarStringPage() {
           <Note>Both stay at the bottom of this column while the rest scrolls. The waveform is the output over some periods of the selected string's note. Each has a row of controls, kept in this browser: the spectrogram's top frequency, a linear or logarithmic frequency scale (logarithmic starts at 40 Hz and puts octaves at equal distances), the level drawn as nothing (its floor), and its height; the waveform's number of periods, its vertical scale (fitted to its own peak, which hides how loud it is, or a fixed zoom from ×1, full scale, to ×64, at which a wave is cut off at the edge when it is larger than the picture), whether it is drawn as on a phosphor screen (a glowing green trace that fades over about a fifth of a second, so successive sweeps overlay and an unsteady wave shows as a blur) or as a plain line wiped each frame, and its height. Changing a spectrogram control clears its history.</Note>
         </Stack>
         <div className="output-sticky">
-          <OutputViews analyser={engine?.analyser ?? null} theme={theme}
+          <OutputViews analyser={engine?.analyser ?? null} theme={theme} storageKey="sitarString.output.v1"
             scope={view => <Bent store={bendsOf} index={selected}>{bend => <LiveScope analyser={engine?.analyser ?? null} frequency={soundingOf(selected, bend)} {...view}/>}</Bent>}/>
         </div>
       </Stack>
