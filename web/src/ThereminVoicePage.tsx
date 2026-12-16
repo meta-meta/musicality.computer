@@ -12,7 +12,6 @@ import type {Theme} from './visualizer/frame.ts';
 import {noteName} from './lumatone/leadSheet/labels.ts';
 import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
 import {HertzDial} from './thereminVoice/HertzDial.tsx';
-import {compactHertz} from './thereminVoice/compactHertz.ts';
 import './thereminVoice/thereminVoice.css';
 import {
   clampValue,
@@ -44,6 +43,7 @@ import type {MacroEditing} from './thereminVoice/MacroMapping.tsx';
 import {defaultMapping, loadMacros, macroValues, saveMacros} from './thereminVoice/macros.ts';
 import type {Macro} from './thereminVoice/macros.ts';
 import {CONTROLS_ONLY} from './spiral/remote.ts';
+import {MENU_PATH} from './thereminMenu/headset.ts';
 
 // The headset's controls panel in MusicalityVR's XR-Platform scene is 640 × 1188 pixels
 // (SpatialWebViewWindow.pixelResolution on fishnet-multiplayer-2026), so the right column is that wide.
@@ -170,21 +170,20 @@ function Control({param, value, onChange}: {param: VoiceParam; value: number; on
 const FADE_GAP = 0.01;
 
 /**
- * The Nyquist fade's start or end: shown as a percentage of Nyquist, with the frequency that is at
- * this sample rate, and stopped just short of the other end of the fade.
+ * The Nyquist fade's start or end: shown as a percentage of Nyquist, and stopped just short of the
+ * other end of the fade.
  */
-function NyquistFadeDial({param, values, sampleRate, onChange}: {param: VoiceParam; values: Values; sampleRate: number; onChange: (value: number) => void}) {
+function NyquistFadeDial({param, values, onChange}: {param: VoiceParam; values: Values; onChange: (value: number) => void}) {
   const value = values[param.id];
   const isStart = param.id === ID.fadeStart;
   return (
-    <SpiralDial label={`${nameOf(param)} · of Nyquist`} value={value} min={param.min} max={param.max} initial={param.initial} perTurn={valuePerTurn(param)}
-      format={v => String(Number((v * 100).toPrecision(4)))} parse={shown => shown / 100} unit="%"
-      detail={`${compactHertz(value * sampleRate / 2).text} ${compactHertz(value * sampleRate / 2).unit}`}
+    <SpiralDial label={nameOf(param)} value={value} min={param.min} max={param.max} initial={param.initial} perTurn={valuePerTurn(param)}
+      format={v => String(Number((v * 100).toPrecision(4)))} parse={shown => shown / 100} unit="% Nyquist"
       onChange={next => onChange(isStart ? Math.min(next, values[ID.fadeEnd] - FADE_GAP) : Math.max(next, values[ID.fadeStart] + FADE_GAP))}/>
   );
 }
 
-function Controls({ids, values, set, sampleRate}: {ids: number[]; values: Values; set: (id: number, value: number) => void; sampleRate: number}) {
+function Controls({ids, values, set}: {ids: number[]; values: Values; set: (id: number, value: number) => void}) {
   return (
     <Grid className="theremin-grid" gap={3}>
       {ids.map(id => {
@@ -192,7 +191,7 @@ function Controls({ids, values, set, sampleRate}: {ids: number[]; values: Values
         return (
           <MappingCell key={id} param={param} className={param.kind === 'switch' ? 'theremin-cell theremin-cell-wide' : 'theremin-cell'}>
             {id === ID.fadeStart || id === ID.fadeEnd
-              ? <NyquistFadeDial param={param} values={values} sampleRate={sampleRate} onChange={value => set(id, value)}/>
+              ? <NyquistFadeDial param={param} values={values} onChange={value => set(id, value)}/>
               : <Control param={param} value={values[id]} onChange={value => set(id, value)}/>}
           </MappingCell>
         );
@@ -293,7 +292,7 @@ export default function ThereminVoicePage() {
     const changed = next.find(macro => macro.id === id);
     if (changed) applyMacro(changed);
   };
-  // On the headset the theremin's timbre and reverb knobs turn the first two macros.
+  // On the headset the theremin's timbre, reverb and third knobs turn the first three macros.
   useEffect(() => {
     const onKnob = (event: Event) => {
       const {index, value} = (event as CustomEvent<{index: number; value: number}>).detail ?? {};
@@ -542,7 +541,10 @@ export default function ThereminVoicePage() {
         // Without this the browser shifts the scroll when the pinned block folds, unpinning it again.
         css={{overflowAnchor: 'none'}}>
       <Box>
-        <Heading as="h1" size="md">Theremin voice</Heading>
+        <Flex alignItems="center" gap={2}>
+          <Heading as="h1" size="md" flex="1">Theremin voice</Heading>
+          {CONTROLS_ONLY && <Button size="xs" variant="outline" onClick={() => window.location.assign(MENU_PATH)}>Menu</Button>}
+        </Flex>
         <Text fontSize="xs" color="fg.muted">
           The development theremin's Faust voice (thereminSquareOctFifth), stage by stage in signal order. Pictures show a steady note at the browser audition's pitch and volume. Double-click a spiral dial to reset it.{' '}
           <Link asChild textDecoration="underline"><RouterLink to="/">Home</RouterLink></Link>
@@ -565,7 +567,7 @@ export default function ThereminVoicePage() {
           <Stack key={i} gap={1}>
             {group.title && <Text fontSize="sm" fontWeight="semibold">{group.title}</Text>}
             {group.note && <Note>{group.note}</Note>}
-            <Controls ids={group.ids} values={values} set={set} sampleRate={sampleRate}/>
+            <Controls ids={group.ids} values={values} set={set}/>
           </Stack>
         ));
         if (stage.id === 'bank') {

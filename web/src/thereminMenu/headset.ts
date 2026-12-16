@@ -1,0 +1,125 @@
+// The theremin main menu's messages to the headset (MusicalityVR's ThereminMenuService, through
+// DevelopmentTheremin). As with the voice page's presets, a request is a localStorage entry the
+// headset reads a few times a second; the answer is pushed onto window.__thereminMenuInbox and
+// announced with a 'thereminMenu' event. Every answer carries the four preset lists and the add-ons.
+
+/** The menu's path on the headset's local site; the editors' Menu buttons come back to it. */
+export const MENU_PATH = '/theremin/menu';
+export const MENU_REQUEST_KEY = 'theremin.menu.request.v1';
+/** What the menu last loaded, per kind, so the lists can mark it and a saved copy can name its default. */
+export const MENU_CURRENT_KEY = 'theremin.menu.current.v1';
+
+export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser';
+export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'load' | 'delete' | 'buy' | 'toggle';
+
+/** The headset's scene switches (ThereminSceneToggles). */
+export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'ampViz' | 'mirror' | 'controllerModels' | 'controllerTooltips';
+export type Toggles = Record<ToggleId, boolean> & {ghostHandsOwned: boolean; mirrorAvailable: boolean};
+
+export type PresetInfo = {name: string; modifiedUtc: string};
+export type AddOn = {id: string; name: string; sku: string; known: boolean; owned: boolean; devOnly: boolean};
+
+export type MenuRequest = {
+  page: string;
+  seq: number;
+  op: MenuOp;
+  kind?: ListKind;
+  name?: string;
+  overwrite?: boolean;
+  /** A space preset's settings, as JSON text. */
+  settings?: string;
+  /** The default a user voice preset was saved from. */
+  basedOn?: string;
+  sku?: string;
+  /** A switch's new state (op 'toggle'; name is the switch). */
+  on?: boolean;
+};
+
+export type MenuLists = Record<ListKind, PresetInfo[]>;
+
+// Unity's JsonUtility writes a missing string as "".
+export type MenuReply = MenuLists & {
+  seq: number;
+  ok: boolean;
+  error: string;
+  op: string;
+  kind: string;
+  name: string;
+  text: string;
+  tinkerer: boolean;
+  addons: AddOn[];
+  /** Missing until the scene's switches are ready. */
+  toggles?: Toggles;
+};
+
+type MenuWindow = Window & {__thereminMenuInbox?: MenuReply[]; __thereminPageId?: string};
+const menuWindow = () => window as MenuWindow;
+
+/** Calls onReply with each answer, including any that arrived before. Returns the unsubscribe function. */
+export function listenToMenu(onReply: (reply: MenuReply) => void) {
+  const drain = () => {
+    const inbox = menuWindow().__thereminMenuInbox;
+    if (!inbox) return;
+    while (inbox.length) onReply(inbox.shift()!);
+  };
+  drain();
+  window.addEventListener('thereminMenu', drain);
+  return () => window.removeEventListener('thereminMenu', drain);
+}
+
+const REPLY_TIMEOUT_MS = 5000;
+// The store's checkout stays open until the player closes it.
+const PURCHASE_TIMEOUT_MS = 10 * 60 * 1000;
+
+export class MenuError extends Error {}
+
+/** Sends requests and matches answers to them by seq. */
+export class MenuClient {
+  private seq = Date.now();
+  private waiting = new Map<number, {resolve: (reply: MenuReply) => void; reject: (error: Error) => void; timer: number}>();
+
+  receive(reply: MenuReply) {
+    const waiter = this.waiting.get(reply.seq);
+    if (!waiter) return;
+    this.waiting.delete(reply.seq);
+    clearTimeout(waiter.timer);
+    waiter.resolve(reply);
+  }
+
+  async send(request: Omit<MenuRequest, 'page' | 'seq'>): Promise<MenuReply> {
+    // Named by the headset on its first read of this page.
+    const page = menuWindow().__thereminPageId;
+    if (!page) throw new MenuError('The headset has not read this page yet.');
+    const seq = ++this.seq;
+    const reply = new Promise<MenuReply>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        this.waiting.delete(seq);
+        reject(new MenuError('The headset has not answered.'));
+      }, request.op === 'buy' ? PURCHASE_TIMEOUT_MS : REPLY_TIMEOUT_MS);
+      this.waiting.set(seq, {resolve, reject, timer});
+    });
+    localStorage.setItem(MENU_REQUEST_KEY, JSON.stringify({...request, page, seq} satisfies MenuRequest));
+    const answer = await reply;
+    if (!answer.ok) throw new MenuError(answer.error || 'The headset refused.');
+    return answer;
+  }
+}
+
+export type Current = {voice?: {kind: ListKind; name: string; basedOn: string}; space?: {kind: ListKind; name: string}};
+
+export function readCurrent(): Current {
+  try {
+    const value = JSON.parse(localStorage.getItem(MENU_CURRENT_KEY) ?? 'null');
+    return value && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeCurrent(current: Current) {
+  try {
+    localStorage.setItem(MENU_CURRENT_KEY, JSON.stringify(current));
+  } catch {
+    // Kept for this visit only.
+  }
+}

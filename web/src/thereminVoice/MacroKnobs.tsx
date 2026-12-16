@@ -4,8 +4,11 @@ import {SpiralDial} from './SpiralDial.tsx';
 import {macroName, newMacro} from './macros.ts';
 import type {Macro} from './macros.ts';
 
-/** The theremin knobs that turn the first macros on the headset (DevelopmentTheremin.BindMacroKnobs). */
-const HEADSET_KNOBS = ['Timbre', 'Reverb'];
+/**
+ * The theremin knobs that turn the first macros on the headset (Unity's ThereminVoiceMacros). Each
+ * knob shows only while its macro exists; the third sits beside the reverb knob.
+ */
+const HEADSET_KNOBS = ['Timbre', 'Reverb', 'Third'];
 
 type Props = {
   macros: Macro[];
@@ -27,8 +30,9 @@ export function MacroKnobs({macros, selectedId, onSelect, onChange, onTurn}: Pro
   return (
     <Stack gap={2}>
       <Text fontSize="xs" color="fg.muted">
-        On the headset the theremin's timbre knob turns the first macro and its reverb knob the second, and each knob is
-        labelled with its macro's name; with no name it keeps its own. Each macro turns 0 to 1 and sets every parameter mapped
+        On the headset the theremin's timbre knob turns the first macro, its reverb knob the second, and a third knob beside
+        reverb the third. A knob shows only while its macro exists, and is labelled with the macro's name; with no name it
+        keeps its own. Each macro turns 0 to 1 and sets every parameter mapped
         to it, from its 0 handle to its 1 handle; changing a parameter by hand does not move the macro. Edit mappings shows
         "+ map" under each control in the panel, and the 0 and 1 handles on the dials already mapped. Frequencies move in
         equal ratios; a switch flips halfway.

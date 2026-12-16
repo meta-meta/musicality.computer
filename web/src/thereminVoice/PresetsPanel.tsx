@@ -90,37 +90,17 @@ function usePresetStore(inHeadset: boolean) {
   return {store, presets, setPresets, unreachable, refresh};
 }
 
-const KEY_ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl-', 'zxcvbnm_.()'];
-
-/** A name field with its own keys: the headset's web panel takes pointer input only, no typing. */
+/** A name field. On the headset Meta's system keyboard types into it (Unity's WebPanelKeyboard). */
 function NameEditor({initial, confirmLabel, onConfirm, onCancel, error}: {
   initial: string; confirmLabel: string; onConfirm: (name: string) => void; onCancel: () => void; error: string;
 }) {
   const [name, setName] = useState(initial);
-  const [caps, setCaps] = useState(true);
   const problem = checkName(name);
-  const type = (text: string) => setName(current => (current + text).slice(0, MAX_NAME_LENGTH));
   return (
     <Stack gap={2} p={2} borderWidth="1px" borderRadius="md">
-      <Input size="sm" fontFamily="mono" value={name} maxLength={MAX_NAME_LENGTH} aria-label="Preset name"
+      <Input size="sm" fontFamily="mono" value={name} maxLength={MAX_NAME_LENGTH} aria-label="Preset name" autoFocus
         onChange={event => setName(event.currentTarget.value)}
         onKeyDown={event => { if (event.key === 'Enter' && !problem) onConfirm(name); if (event.key === 'Escape') onCancel(); }}/>
-      <Stack gap={1} className="name-keys">
-        {KEY_ROWS.map(row => (
-          <Flex key={row} gap={1} justifyContent="center">
-            {[...row].map(key => {
-              const shown = caps ? key.toUpperCase() : key;
-              return <Button key={key} size="sm" variant="outline" minW={0} flex="1" px={0} fontFamily="mono" onClick={() => type(shown)}>{shown}</Button>;
-            })}
-          </Flex>
-        ))}
-        <Flex gap={1}>
-          <Button size="sm" variant={caps ? 'solid' : 'outline'} flex="1" onClick={() => setCaps(on => !on)} aria-pressed={caps}>⇧ Caps</Button>
-          <Button size="sm" variant="outline" flex="3" onClick={() => type(' ')}>space</Button>
-          <Button size="sm" variant="outline" flex="1" onClick={() => setName(current => current.slice(0, -1))} aria-label="Backspace">⌫</Button>
-          <Button size="sm" variant="outline" flex="1" onClick={() => setName('')}>Clear</Button>
-        </Flex>
-      </Stack>
       {(error || (name && problem)) && <Text fontSize="xs" color="red.500" role="alert">{error || problem}</Text>}
       <HStack justifyContent="flex-end">
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>

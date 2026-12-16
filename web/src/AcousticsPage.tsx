@@ -7,6 +7,7 @@ import {ColorModeButton} from './colorMode.tsx';
 import {useTitle} from './useTitle.tsx';
 import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
 import {CONTROLS_ONLY} from './spiral/remote.ts';
+import {MENU_PATH} from './thereminMenu/headset.ts';
 import {
   DEFAULTS, MATERIALS, MODELS, REQUEST_KEY, SETTINGS_KEY, WALLS,
   listenToHeadset, loadSettings, pageId,
@@ -69,6 +70,7 @@ export default function AcousticsPage() {
         <Flex alignItems="center" gap={2}>
           <Heading as="h1" size="md" flex="1">🏛️ Acoustics</Heading>
           <Button size="xs" variant="outline" onClick={() => setSettings(DEFAULTS)}>Reset all</Button>
+          {CONTROLS_ONLY && <Button size="xs" variant="outline" onClick={() => window.location.assign(MENU_PATH)}>Menu</Button>}
           {!CONTROLS_ONLY && <ColorModeButton/>}
         </Flex>
         <Text fontSize="xs" color="fg.muted">
