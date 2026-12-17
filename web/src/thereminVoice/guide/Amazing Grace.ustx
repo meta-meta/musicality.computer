@@ -1,0 +1,695 @@
+%YAML 1.2
+---
+name: Amazing Grace
+comment: Theremin guide starter chart. Melody-only; no singer/voicebank required. Underlying song material represented
+  here is intended as public-domain starter material in the U.S. Pitch curves and phoneme timing are intentionally left
+  unauthored.
+output_dir: Vocal
+cache_dir: UCache
+ustx_version: '0.6'
+resolution: 480
+bpm: 100
+beat_per_bar: 3
+beat_unit: 4
+expressions:
+  dyn:
+    name: dynamics (curve)
+    abbr: dyn
+    type: Curve
+    min: -240
+    max: 120
+    default_value: 0
+    is_flag: false
+    flag: ''
+  pitd:
+    name: pitch deviation (curve)
+    abbr: pitd
+    type: Curve
+    min: -1200
+    max: 1200
+    default_value: 0
+    is_flag: false
+    flag: ''
+exp_selectors:
+- dyn
+- pitd
+exp_primary: 0
+exp_secondary: 1
+key: 0
+time_signatures:
+- bar_position: 0
+  beat_per_bar: 3
+  beat_unit: 4
+tempos:
+- position: 0
+  bpm: 100
+tracks:
+- phonemizer: OpenUtau.Core.DefaultPhonemizer
+  renderer_settings: {}
+  track_name: Guide Melody
+  track_color: Blue
+  mute: false
+  solo: false
+  volume: 0
+  pan: 0
+  voice_color_names:
+  - ''
+voice_parts:
+- name: Amazing Grace
+  comment: Melody-only guide part
+  track_no: 0
+  position: 0
+  duration: 24480
+  notes:
+  - position: 960
+    duration: 480
+    tone: 62
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 1440
+    duration: 960
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 2400
+    duration: 240
+    tone: 71
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 2640
+    duration: 240
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 2880
+    duration: 960
+    tone: 71
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 3840
+    duration: 480
+    tone: 69
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 4320
+    duration: 960
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 5280
+    duration: 480
+    tone: 64
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 5760
+    duration: 960
+    tone: 62
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 6720
+    duration: 480
+    tone: 62
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 7200
+    duration: 960
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 8160
+    duration: 240
+    tone: 71
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 8400
+    duration: 240
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 8640
+    duration: 960
+    tone: 71
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 9600
+    duration: 480
+    tone: 69
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 10080
+    duration: 1920
+    tone: 74
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 12480
+    duration: 480
+    tone: 71
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 12960
+    duration: 720
+    tone: 74
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 13680
+    duration: 240
+    tone: 71
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 13920
+    duration: 240
+    tone: 74
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 14160
+    duration: 240
+    tone: 71
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 14400
+    duration: 960
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 15360
+    duration: 480
+    tone: 62
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 15840
+    duration: 720
+    tone: 64
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 16560
+    duration: 240
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 16800
+    duration: 240
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 17040
+    duration: 240
+    tone: 64
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 17280
+    duration: 960
+    tone: 62
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 18240
+    duration: 480
+    tone: 62
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 18720
+    duration: 960
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 19680
+    duration: 240
+    tone: 71
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 19920
+    duration: 240
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 20160
+    duration: 960
+    tone: 71
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 21120
+    duration: 480
+    tone: 69
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  - position: 21600
+    duration: 1920
+    tone: 67
+    lyric: a
+    pitch:
+      data: []
+      snap_first: true
+    vibrato:
+      length: 0
+      period: 180
+      depth: 35
+      in: 20
+      out: 20
+      shift: 0
+      drift: 0
+      vol_link: 0
+    phoneme_expressions: []
+    phoneme_overrides: []
+  curves: []
+wave_parts: []

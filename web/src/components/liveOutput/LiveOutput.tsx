@@ -1,3 +1,4 @@
+import {Dropdown} from '../Dropdown.tsx';
 // The browser's output as a scrolling spectrogram and a waveform, each with a row of controls kept
 // in this browser. First written for the sitar string page; shared with the theremin voice page.
 import {useEffect, useRef, useState} from 'react';
@@ -104,7 +105,7 @@ export function OutputViews({analyser, theme, scope, storageKey, tops = SPECTROG
   });
   const choice = (label: string, value: number, among: number[], text: (n: number) => string, set: (n: number) => void) => (
     <label>{label}
-      <select value={value} onChange={event => set(Number(event.target.value))}>{among.map(n => <option key={n} value={n}>{text(n)}</option>)}</select>
+      <Dropdown aria-label={label} value={value} onValueChange={choiceValue => set(Number(choiceValue))}>{among.map(n => <option key={n} value={n}>{text(n)}</option>)}</Dropdown>
     </label>
   );
   return (
@@ -113,9 +114,9 @@ export function OutputViews({analyser, theme, scope, storageKey, tops = SPECTROG
         <b>spectrogram</b>
         {choice('top', view.top, tops, n => `${n / 1000} kHz`, top => change({top}))}
         <label>scale
-          <select value={view.log ? 'log' : 'linear'} onChange={event => change({log: event.target.value === 'log'})}>
+          <Dropdown aria-label="Spectrogram scale" value={view.log ? 'log' : 'linear'} onValueChange={choiceValue => change({log: choiceValue === 'log'})}>
             <option value="linear">linear</option><option value="log">logarithmic</option>
-          </select>
+          </Dropdown>
         </label>
         {choice('floor', view.floor, FLOORS, n => `${n} dB`, floor => change({floor}))}
         {choice('height', view.spectrogramHeight, SIZES, n => `${n} px`, spectrogramHeight => change({spectrogramHeight}))}
@@ -126,9 +127,9 @@ export function OutputViews({analyser, theme, scope, storageKey, tops = SPECTROG
         {choice('periods', view.periods, PERIODS, n => String(n), periods => change({periods}))}
         {choice('vertical', view.vertical, ZOOMS, n => n ? `×${n} (±${Number((1 / n).toPrecision(3))})` : 'fitted to the peak', vertical => change({vertical}))}
         <label>drawn
-          <select value={view.phosphor ? 'phosphor' : 'line'} onChange={event => change({phosphor: event.target.value === 'phosphor'})}>
+          <Dropdown aria-label="Waveform style" value={view.phosphor ? 'phosphor' : 'line'} onValueChange={choiceValue => change({phosphor: choiceValue === 'phosphor'})}>
             <option value="phosphor">phosphor screen</option><option value="line">plain line</option>
-          </select>
+          </Dropdown>
         </label>
         {choice('height', view.scopeHeight, SIZES, n => `${n} px`, scopeHeight => change({scopeHeight}))}
       </div>

@@ -278,6 +278,16 @@ export function Home() {
           </Card.Root>
         </GridItem>
 
+        <GridItem>
+          <Card.Root h="full">
+            <Card.Header>Theremin</Card.Header>
+            <Card.Body>
+              <Link asChild textDecoration="underline">
+                <RouterLink to="/theremin/performance">Theremin performance guide</RouterLink>
+              </Link>
+            </Card.Body>
+          </Card.Root>
+        </GridItem>
       </Grid>
     </Stack>
 

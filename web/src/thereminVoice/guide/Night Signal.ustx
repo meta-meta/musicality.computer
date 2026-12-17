@@ -1,0 +1,91 @@
+%YAML 1.2
+---
+name: Night Signal
+ustx_version: '0.6'
+resolution: 480
+tempos: [{position: 0, bpm: 75}]
+time_signatures: [{bar_position: 0, beat_per_bar: 4, beat_unit: 4}]
+tracks: [{track_name: Solo}]
+voice_parts:
+- name: Night Signal
+  track_no: 0
+  position: 960
+  duration: 7680
+  curves:
+  - abbr: pitd
+    xs: [0, 1320, 1440, 1560, 4560, 4680, 4800, 7680]
+    ys: [0, 0, -36, 0, 0, 28, 0, 0]
+  notes:
+  - position: 0
+    duration: 960
+    tone: 62
+    lyric: a
+    pitch:
+      snap_first: false
+      data: [{x: 0, y: -23, shape: o}, {x: 350, y: 0}]
+  - position: 960
+    duration: 960
+    tone: 69
+    lyric: a
+    pitch:
+      snap_first: true
+      data: [{x: -360, y: -70, shape: io}, {x: 250, y: 0}]
+    vibrato: {length: 66, period: 210, depth: 42, in: 30, out: 30, shift: 0, drift: 0, vol_link: 0}
+  - position: 1920
+    duration: 480
+    tone: 68
+    lyric: a
+    pitch:
+      snap_first: true
+      data: [{x: -100, y: 10, shape: i}, {x: 90, y: 0}]
+  - position: 2400
+    duration: 480
+    tone: 65
+    lyric: a
+    pitch:
+      snap_first: true
+      data: [{x: -120, y: 30, shape: o}, {x: 175, y: 0}]
+  - position: 2880
+    duration: 720
+    tone: 62
+    lyric: a
+    pitch:
+      snap_first: true
+      data: [{x: -180, y: 30, shape: io}, {x: 150, y: 0}, {x: 870, y: 0, shape: i}, {x: 1200, y: -15}]
+  - position: 3840
+    duration: 480
+    tone: 60
+    lyric: a
+    pitch:
+      snap_first: false
+      data: [{x: 0, y: -10, shape: o}, {x: 180, y: 0}]
+  - position: 4320
+    duration: 960
+    tone: 65
+    lyric: a
+    pitch:
+      snap_first: true
+      data: [{x: -240, y: -50, shape: sp}, {x: 160, y: 4, shape: sp}, {x: 380, y: 0}]
+  - position: 5280
+    duration: 480
+    tone: 69
+    lyric: a
+    pitch:
+      snap_first: true
+      data: [{x: -300, y: -40, shape: l}, {x: 80, y: 0}]
+  - position: 5760
+    duration: 480
+    tone: 70
+    lyric: a
+    pitch:
+      snap_first: true
+      data: [{x: -80, y: -10, shape: io}, {x: 120, y: 0}]
+  - position: 6240
+    duration: 1440
+    tone: 62
+    lyric: a
+    pitch:
+      snap_first: true
+      data: [{x: -380, y: 80, shape: io}, {x: 390, y: 0}]
+    vibrato: {length: 75, period: 190, depth: 48, in: 40, out: 18, shift: 25, drift: -10, vol_link: 0}
+wave_parts: []

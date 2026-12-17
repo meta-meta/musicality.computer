@@ -1,0 +1,264 @@
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Box,Button,Flex,Heading,Stack,Text} from '@chakra-ui/react';
+import {Dropdown} from '../../components/Dropdown.tsx';
+import {MenuClient,listenToMenu} from '../../thereminMenu/headset.ts';
+import {Backing,type NativeBacking} from './Backing.tsx';
+import {ScrubCanvas} from './ScrubCanvas.tsx';
+import {songs} from './songs.ts';
+import {loadUstx} from './timeline.ts';
+import {midi,Performance} from './performance.ts';
+import {spatialGuide} from './spatial.ts';
+import {useDozenalLabels} from './useDozenalLabels.ts';
+import {draw,guideName} from './draw.ts';
+
+import {describeKey,readKeyboard,saveKeyboard} from './keyboard.ts';
+
+type Clock={stick?:number;time:number;playing:boolean;lowest:number;hz:number;stamp:number;gain:number;band:[number,number];start:number;trace:number[];levels?:number[]};
+const clock=()=>(window as Window & {__studentClock?:Clock}).__studentClock;
+type Song=keyof typeof songs;
+
+export function StudentGuide() {
+  const [prefs]=useState(readKeyboard);
+  const readout=useRef<HTMLDivElement>(null);
+  const meter=useRef<HTMLDivElement>(null);
+  const zone=useRef<HTMLDivElement>(null);
+  const [name,select]=useState<Song>(Object.prototype.hasOwnProperty.call(songs,prefs.song)?prefs.song as Song:'Night Signal');
+  const [shift,transpose]=useState(prefs.shift);
+  const keyboard=useMemo(()=>({...prefs,song:name,shift}),[prefs,name,shift]);
+  useEffect(()=>saveKeyboard(keyboard),[keyboard]);
+  useEffect(()=>{
+    const host=window as Window & {__studentActive?:boolean};
+    host.__studentActive=true;
+    return ()=>{host.__studentActive=false;};
+  },[]);
+  const [speed,setSpeed]=useState(1);
+  const [a,setA]=useState(0);
+  const [b,setB]=useState<number>();
+  const [loop,setLoop]=useState(false);
+  const [dozenal]=useDozenalLabels();
+  const [allowed,allow]=useState(false);
+  const [playing,setPlaying]=useState(false);
+  const [loaded,setLoaded]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,report]=useState('');
+  const [status,setStatus]=useState('');
+  const [backing,setBacking]=useState<NativeBacking>();
+  const client=useMemo(()=>new MenuClient(),[]);
+  const run=useMemo(()=>new Performance(loadUstx(songs[name]).compile(),shift,keyboard),[name,shift,keyboard]);
+  const end=b??run.song.duration;
+  useEffect(()=>{
+    run.loop=loop?{start:a,end}:undefined;
+  },[run,loop,a,end]);
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const time=useRef<HTMLInputElement>(null);
+  const info=useRef<HTMLSpanElement>(null);
+  const dragging=useRef(false);
+  const lastCommand=useRef(0);
+  const queue=useRef(Promise.resolve());
+  const previousNotes=useRef('');
+  useEffect(()=>listenToMenu(reply=>{
+    allow(!!reply.addons?.some(a=>a.id==='student' && a.owned));
+    client.receive(reply);
+  }),[client]);
+
+  // MenuClient uses a single request slot. Serialize transport and piano edits.
+  const send=useMemo(()=> (action:string,settings?:object)=>{
+    const task=queue.current.then(async()=>{
+      const encoded=settings && JSON.stringify(settings);
+      if (encoded && encoded.length>600000) throw Error('Choose a shorter piano track.');
+      await client.send({op:'guide',name:action,settings:encoded});
+    });
+    queue.current=task.catch(e=>report(String(e)));
+    return task;
+  },[client]);
+
+  useEffect(()=>{
+    if (!loaded || !backing?.ready || !allowed) return;
+    const timer=setTimeout(()=>{
+      const notes=JSON.stringify(backing.notes);
+      const changed=notes!==previousNotes.current;
+      void send('Piano',{patch:backing.patch,notes:changed?backing.notes:undefined})
+        .then(()=>{previousNotes.current=notes;}).catch(()=>{});
+    },150);
+    return ()=>clearTimeout(timer);
+  },[loaded,backing,allowed,send]);
+
+  const seekTimer=useRef<number|undefined>(undefined);
+  useEffect(()=>()=>clearTimeout(seekTimer.current),[]);
+  const seek=useMemo(()=>(position:number,finished:boolean)=>{
+    run.time=position;
+    dragging.current=!finished;
+    if (finished && loaded) {
+      lastCommand.current=Infinity;
+      clearTimeout(seekTimer.current);
+      seekTimer.current=window.setTimeout(()=>{
+        void send('Seek',{position}).finally(()=>{lastCommand.current=performance.now();}).catch(()=>{});
+      },60);
+    }
+  },[run,loaded,send]);
+  useEffect(()=>{
+    let frame=0,stamp=-1,previous=performance.now(),scrolling=false;
+    const trail={start:0,trace:[] as number[],levels:[] as number[]};
+    function render(){
+      const c=clock();
+      const now=performance.now();
+      const dt=Math.min(.05,(now-previous)/1000);
+      previous=now;
+      const axis=c && now-c.stamp<200 ? c.stick??0 : 0;
+      if(Math.abs(axis)>.18 && (scrolling || !dragging.current)){
+        scrolling=true;
+        const speed=12*Math.sign(axis)*((Math.abs(axis)-.18)/.82)**2;
+        seek(Math.max(0,Math.min(run.song.duration,run.time+dt*speed)),false);
+      } else if(scrolling){
+        scrolling=false;
+        seek(run.time,true);
+      }
+      if (c && loaded && !dragging.current && c.stamp>lastCommand.current) {
+        run.time=Math.min(run.song.duration,c.time+(c.playing?(performance.now()-c.stamp)*speed/1000:0));
+        if(run.loop && run.time>=run.loop.end && c.playing)
+          run.time=run.loop.start+(run.time-run.loop.start)%(run.loop.end-run.loop.start);
+        if(c.playing!==(run.state==='Playing')) setPlaying(c.playing);
+        run.state=c.playing?'Playing':'Paused';
+
+      }
+      const tracing=loaded && !dragging.current && c && c.stamp>lastCommand.current;
+      if (c && stamp!==c.stamp) {
+        stamp=c.stamp;
+        if(!tracing || (c.start===0 && !c.trace?.length)){
+          trail.trace.length=trail.levels.length=0;
+          trail.start=0;
+        }
+        if(tracing && c.trace?.length){
+          const overlap=c.start-trail.start;
+          if(overlap<0 || overlap>trail.trace.length) {
+            trail.start=c.start;
+            trail.trace.length=trail.levels.length=0;
+          } else trail.trace.length=trail.levels.length=overlap;
+          trail.trace.push(...c.trace);
+          trail.levels.push(...(c.levels??c.trace.map(()=>50)));
+          const trim=Math.max(0,trail.trace.length-205);
+          trail.trace.splice(0,trim);
+          trail.levels.splice(0,trim);
+          trail.start+=trim;
+        }
+        const actual=c.hz?midi(c.hz)-run.tuning:NaN;
+        const cents=Math.round((actual-run.song.pitchAt(c.time)-shift)*100);
+        const band=tracing && c.playing ? c.band : undefined;
+        const hint=!band?'':band[1]<.1?'Rest':c.gain<band[0]?'Lift gently':c.gain>band[1]?'Soften':'In range';
+        const pitch=c.hz?guideName(actual,run,dozenal?'dozenal':'jazz'):'—';
+        const delta=tracing && Number.isFinite(cents)?(cents>0?'+':'')+cents+'¢':'—';
+        const values=['You '+pitch,c.hz?c.hz.toFixed(1)+' Hz':'—',delta,Math.round((c.gain||0)*100)+'%',hint];
+        const cells=readout.current?.children;
+        if(cells)values.forEach((v,i)=>{if(cells[i].textContent!==v)cells[i].textContent=v;});
+        if(meter.current) meter.current.style.left=c.gain*100+'%';
+        if(zone.current){
+          zone.current.style.left=(band?band[0]*100:0)+'%';
+          zone.current.style.width=(band?(band[1]-band[0])*100:0)+'%';
+        }
+      }
+      if (canvas.current) draw(canvas.current,run,c?.hz||NaN,dozenal?'dozenal':'jazz',undefined,c?.gain,tracing?trail:undefined);
+      if (time.current) time.current.value=String(run.time);
+      if (info.current) info.current.textContent=run.time.toFixed(1)+' / '+run.song.duration.toFixed(1)+' s'
+        +(c?.lowest?' · Lowest '+c.lowest.toFixed(1)+' Hz':'');
+      frame=requestAnimationFrame(render);
+    }
+    render();
+    return ()=>cancelAnimationFrame(frame);
+  },[run,loaded,speed,dozenal,shift,seek]);
+
+  async function command(action:string) {
+    setBusy(true);report('');setStatus('');
+    try {
+      const start=action==='Start', fit=action==='Fit';
+      const chart=start || fit ? JSON.parse(spatialGuide(songs[name],speed,shift,name)):undefined;
+      if (start && run.time>=run.song.duration) run.time=0;
+      if(start && loop && (run.time<a || run.time>=end))run.time=a;
+      await send(action,start?{...chart,loopStart:loop?a:0,loopEnd:loop?end:0,position:run.time,notes:backing?.notes,patch:backing?.patch}:chart);
+      lastCommand.current=performance.now();
+      if (fit) setStatus('Range fitted with six semitones on each side.');
+      if (start) {setLoaded(true);previousNotes.current=JSON.stringify(backing?.notes);}
+      if (action==='Stop') {setLoaded(false);run.stop();}
+      if (!fit) setPlaying(start || action==='Resume');
+    } catch(e) {report(String(e));}
+    finally {setBusy(false);}
+  }
+  async function changeLoop(left:number,right:number|undefined,on:boolean){
+    const limit=right??run.song.duration;
+    if(limit-left<.099999){
+      report('Set A at least 0.1 seconds before B.');
+      return;
+    }
+    report('');
+    if(loaded && (loop || on)){
+      setBusy(true);
+      try {
+        await send('Loop',{loopStart:on?left:0,loopEnd:on?limit:0});
+        lastCommand.current=performance.now();
+      }catch(e){report(String(e));return;}
+      finally{setBusy(false);}
+    }
+    if(on && (run.time<left || run.time>=limit))run.time=left;
+    setA(left);setB(right);setLoop(on);
+  }
+  function reset(){
+    setA(0);setB(undefined);setLoop(false);
+    if (loaded) void command('Stop');
+    setStatus('');report('');setLoaded(false);setPlaying(false);
+  }
+  const disabled=busy || !allowed;
+  return <Stack className="rate-picker-scope theremin-voice" gap={3} p={3} textAlign="left" fontSize="sm">
+    <Flex align="center" gap={2}>
+      <Heading size="lg" flex="1">Performance guide</Heading>
+      <Button asChild variant="outline" size="sm"><a href="/theremin/menu">Menu</a></Button>
+    </Flex>
+    <Flex wrap="wrap" align="center" gap={2}>
+      <Dropdown aria-label="Melody" disabled={busy} value={name} items={Object.keys(songs)}
+        onValueChange={v=>{reset();select(v as Song);transpose(0);}}/>
+      <label>Speed <Dropdown aria-label="Speed" disabled={busy} value={speed}
+        onValueChange={v=>{setSpeed(+v);if(loaded) void send('Speed',{speed:+v});}}>
+        {[.25,.5,.65,.75,.85,1,1.25,1.5].map(v=><option key={v} value={v}>{v}×</option>)}
+      </Dropdown></label>
+      <label>Transpose <Dropdown aria-label="Transpose" disabled={busy} value={shift}
+        onValueChange={v=>{reset();transpose(+v);}}>
+        {Array.from({length:97},(_,i)=>i-48).map(n=><option key={n} value={n}>{n>0?'+':''}{n} st</option>)}
+      </Dropdown></label>
+    </Flex>
+    <Flex wrap="wrap" gap={2}>
+      <Button size="sm" colorPalette="cyan" disabled={disabled || !backing?.ready}
+        onClick={()=>void command(playing?'Pause':loaded && run.time<run.song.duration?'Resume':'Start')}>
+        {playing?'Pause':loaded && run.time<run.song.duration?'Resume':'Play'}
+      </Button>
+      <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Stop')}>Stop</Button>
+      <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Fit')}>Fit range</Button>
+    </Flex>
+    <Text fontSize="sm">{describeKey(keyboard)}</Text>
+    {!allowed && <Text>Waiting for the Student add-on…</Text>}
+    {error && <Text role="alert" color="fg.error">{error}</Text>}
+    {status && <Text role="status">{status}</Text>}
+    <Box rounded="md" overflow="hidden" bg="#091522">
+      <ScrubCanvas canvas={canvas} duration={run.song.duration} position={()=>run.time} seek={seek}/>
+      <Box px={2} py={2} color="#ffcc78" bg="#152a3d">
+        <div className="student-readout" ref={readout}>
+          <span>You —</span><span>—</span><span>—</span><span>0%</span><span/>
+        </div>
+        <Box mt={2} height="6px" position="relative" rounded="sm" bg="#30475c">
+          <Box ref={zone} position="absolute" height="100%" bg="#58e7ff" opacity={.75}/>
+          <Box ref={meter} position="absolute" top="-2px" height="10px" width="3px" bg="#ffcc78"/>
+        </Box>
+      </Box>
+    </Box>
+    <Flex gap={2} align="center">
+      <input ref={time} style={{minWidth:0,flex:1}} aria-label="Song time" type="range" min={0}
+        max={run.song.duration} step={.01} onChange={e=>seek(e.target.valueAsNumber,true)}/>
+      <span ref={info}/>
+    </Flex>
+    <Flex wrap="wrap" gap={2} align="center">
+      <Button size="sm" variant="outline" disabled={busy} onClick={()=>void changeLoop(run.time,b,loop)}>Set A · {a.toFixed(2)}</Button>
+      <Button size="sm" variant="outline" disabled={busy} onClick={()=>void changeLoop(a,run.time,loop)}>Set B · {end.toFixed(2)}</Button>
+      <label><input type="checkbox" disabled={busy} checked={loop} onChange={e=>void changeLoop(a,b,e.target.checked)}/> Loop A–B</label>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={()=>void changeLoop(0,undefined,false)}>Clear loop</Button>
+    </Flex>
+    <Text fontSize="xs" color="fg.muted">Drag or tilt either stick left or right to scrub. The hollow gold dot shows silent pitch. Follow the falling line to the pitch ruler. Green is within 25¢, blue within 50¢. Wider means louder. Cyan suggests a comfortable volume range.</Text>
+    <Backing run={run} song={name} onNative={setBacking}/>
+  </Stack>;
+}

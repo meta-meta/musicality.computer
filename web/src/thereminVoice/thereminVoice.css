@@ -1,3 +1,22 @@
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0;
+  border-bottom: 2px solid #438fa5;
+  border-radius: 4px 4px 0 0;
+  cursor: text;
+}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])):focus {
+  outline: 2px solid #16b8cf;
+  outline-offset: 1px;
+}
+.student-readout {
+  display: grid;
+  grid-template-columns: 21% 25% 18% 12% 24%;
+  font: 500 clamp(10px,2.35vw,14px)/1.5 monospace;
+  white-space: nowrap;
+}
+.student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
+.student-readout span:last-child { color:#9aebfc; }
 /* Theremin voice page: many small dials in a grid. The rate picker's own help, unit switch,
    clock label and landmark settings are hidden here; its dial, readout and octave buttons stay. */
 .theremin-voice .theremin-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
@@ -23,6 +42,25 @@
 .theremin-voice .spiral-dial-track-back{fill:none;stroke:var(--rp-canvas);stroke-width:10;stroke-linecap:round}
 .theremin-voice .spiral-dial-fill{fill:none;stroke:var(--rp-accent);stroke-width:3;stroke-linecap:round}
 .theremin-voice .theremin-switch{font-size:14px;padding:4px 0}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0;
+  border-bottom: 2px solid #438fa5;
+  border-radius: 4px 4px 0 0;
+  cursor: text;
+}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])):focus {
+  outline: 2px solid #16b8cf;
+  outline-offset: 1px;
+}
+.student-readout {
+  display: grid;
+  grid-template-columns: 21% 25% 18% 12% 24%;
+  font: 500 clamp(10px,2.35vw,14px)/1.5 monospace;
+  white-space: nowrap;
+}
+.student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
+.student-readout span:last-child { color:#9aebfc; }
 /* Stage pictures */
 .theremin-voice .timbre-chip{width:170px;height:170px;flex-shrink:0}
 .theremin-voice .partial-bars{width:100%;height:auto;display:block}
@@ -31,6 +69,25 @@
 .theremin-voice .transfer-plot{width:150px;flex-shrink:0}
 .theremin-voice .stage-plot figcaption{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--rp-muted);margin-top:2px}
 .theremin-voice .live-scope{width:100%;height:160px;display:block;background:var(--rp-canvas);border-radius:6px;--scope-ink:var(--chakra-colors-cyan-400);--scope-grid:var(--chakra-colors-fg-muted)}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0;
+  border-bottom: 2px solid #438fa5;
+  border-radius: 4px 4px 0 0;
+  cursor: text;
+}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])):focus {
+  outline: 2px solid #16b8cf;
+  outline-offset: 1px;
+}
+.student-readout {
+  display: grid;
+  grid-template-columns: 21% 25% 18% 12% 24%;
+  font: 500 clamp(10px,2.35vw,14px)/1.5 monospace;
+  white-space: nowrap;
+}
+.student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
+.student-readout span:last-child { color:#9aebfc; }
 /* Play pad: pitch across, volume up */
 .theremin-voice .play-pad{position:relative;height:150px;border:1px solid var(--rp-edge);border-radius:8px;background:linear-gradient(to top,var(--rp-canvas),transparent);touch-action:none;cursor:crosshair;user-select:none}
 .theremin-voice .play-pad.sounding{border-color:var(--rp-accent)}
@@ -38,23 +95,118 @@
 .theremin-voice .pad-marker{position:absolute;bottom:0;border-left:2px solid var(--chakra-colors-orange-400);height:40%;font-size:10px;color:var(--chakra-colors-orange-400);padding:0 3px;display:flex;align-items:flex-end;pointer-events:none}
 .theremin-voice .pad-dot{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--rp-surface);border:2px solid var(--rp-accent);pointer-events:none}
 .theremin-voice .play-pad.sounding .pad-dot{background:var(--rp-accent)}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0;
+  border-bottom: 2px solid #438fa5;
+  border-radius: 4px 4px 0 0;
+  cursor: text;
+}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])):focus {
+  outline: 2px solid #16b8cf;
+  outline-offset: 1px;
+}
+.student-readout {
+  display: grid;
+  grid-template-columns: 21% 25% 18% 12% 24%;
+  font: 500 clamp(10px,2.35vw,14px)/1.5 monospace;
+  white-space: nowrap;
+}
+.student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
+.student-readout span:last-child { color:#9aebfc; }
 /* The browser audition's sweep box: the sweep runs across it, a swell between its top and bottom. */
 .theremin-voice .pad-box{position:absolute;border:1.5px dashed var(--chakra-colors-cyan-400);background:color-mix(in srgb,var(--chakra-colors-cyan-400) 8%,transparent);border-radius:3px;pointer-events:none}
 .theremin-voice .pad-box>span{position:absolute;top:1px;left:4px;font-size:10px;color:var(--chakra-colors-cyan-400)}
 .theremin-voice .play-pad.drawing{border-color:var(--chakra-colors-cyan-400)}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0;
+  border-bottom: 2px solid #438fa5;
+  border-radius: 4px 4px 0 0;
+  cursor: text;
+}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])):focus {
+  outline: 2px solid #16b8cf;
+  outline-offset: 1px;
+}
+.student-readout {
+  display: grid;
+  grid-template-columns: 21% 25% 18% 12% 24%;
+  font: 500 clamp(10px,2.35vw,14px)/1.5 monospace;
+  white-space: nowrap;
+}
+.student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
+.student-readout span:last-child { color:#9aebfc; }
 /* Keep the pictures at a readable size on a wide window. */
 .theremin-voice .partial-bars{max-width:560px}
 .theremin-voice .stage-plot:not(.transfer-plot){max-width:520px}
 .theremin-voice .play-pad{overflow:hidden}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0;
+  border-bottom: 2px solid #438fa5;
+  border-radius: 4px 4px 0 0;
+  cursor: text;
+}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])):focus {
+  outline: 2px solid #16b8cf;
+  outline-offset: 1px;
+}
+.student-readout {
+  display: grid;
+  grid-template-columns: 21% 25% 18% 12% 24%;
+  font: 500 clamp(10px,2.35vw,14px)/1.5 monospace;
+  white-space: nowrap;
+}
+.student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
+.student-readout span:last-child { color:#9aebfc; }
 /* The pinned oscillator bank: copy folds away and the pictures shrink while it is stuck. */
 .theremin-voice .collapsible{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .25s ease,opacity .2s ease}
 .theremin-voice .collapsible>div{min-height:0;overflow:hidden}
 .theremin-voice .bank-sticky.stuck .collapsible{grid-template-rows:0fr;opacity:0}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0;
+  border-bottom: 2px solid #438fa5;
+  border-radius: 4px 4px 0 0;
+  cursor: text;
+}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])):focus {
+  outline: 2px solid #16b8cf;
+  outline-offset: 1px;
+}
+.student-readout {
+  display: grid;
+  grid-template-columns: 21% 25% 18% 12% 24%;
+  font: 500 clamp(10px,2.35vw,14px)/1.5 monospace;
+  white-space: nowrap;
+}
+.student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
+.student-readout span:last-child { color:#9aebfc; }
 /* The Output section pinned to the bottom of the panel: its note folds away and the trace shrinks. */
 .theremin-voice .output-pin.stuck .collapsible{grid-template-rows:0fr;opacity:0}
 .theremin-voice .output-pin .stage-plot svg{transition:max-height .25s ease}
 .theremin-voice .output-pin.stuck .stage-plot svg{max-height:96px}
 
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0;
+  border-bottom: 2px solid #438fa5;
+  border-radius: 4px 4px 0 0;
+  cursor: text;
+}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])):focus {
+  outline: 2px solid #16b8cf;
+  outline-offset: 1px;
+}
+.student-readout {
+  display: grid;
+  grid-template-columns: 21% 25% 18% 12% 24%;
+  font: 500 clamp(10px,2.35vw,14px)/1.5 monospace;
+  white-space: nowrap;
+}
+.student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
+.student-readout span:last-child { color:#9aebfc; }
 /* Macro mappings: the 0 and 1 handles and the band between them, drawn over a parameter's dial. */
 .theremin-voice .macro-range{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .theremin-voice .macro-range-band{fill:none;stroke:var(--chakra-colors-purple-400);stroke-width:7;stroke-linecap:round;opacity:.35}
@@ -66,9 +218,47 @@
 .theremin-voice .macro-handle.active,.theremin-voice .macro-handle:focus-visible{cursor:grabbing}
 .theremin-voice .macro-handle:focus-visible circle{stroke-width:4}
 .theremin-voice .macro-bar{margin-top:2px}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0;
+  border-bottom: 2px solid #438fa5;
+  border-radius: 4px 4px 0 0;
+  cursor: text;
+}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])):focus {
+  outline: 2px solid #16b8cf;
+  outline-offset: 1px;
+}
+.student-readout {
+  display: grid;
+  grid-template-columns: 21% 25% 18% 12% 24%;
+  font: 500 clamp(10px,2.35vw,14px)/1.5 monospace;
+  white-space: nowrap;
+}
+.student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
+.student-readout span:last-child { color:#9aebfc; }
 /* The bank's pictures keep one size, pinned or not. */
 .theremin-voice .bank-sticky .partial-bars{max-height:480px}
 .theremin-voice .bank-sticky .stage-plot svg{max-height:200px}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 0;
+  border-bottom: 2px solid #438fa5;
+  border-radius: 4px 4px 0 0;
+  cursor: text;
+}
+.theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])):focus {
+  outline: 2px solid #16b8cf;
+  outline-offset: 1px;
+}
+.student-readout {
+  display: grid;
+  grid-template-columns: 21% 25% 18% 12% 24%;
+  font: 500 clamp(10px,2.35vw,14px)/1.5 monospace;
+  white-space: nowrap;
+}
+.student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
+.student-readout span:last-child { color:#9aebfc; }
 /* The bank pictures' legend: a fold-away list whose bullets are small pictures of each mark. */
 .theremin-voice .bank-legend{font-size:var(--chakra-font-sizes-xs);color:var(--chakra-colors-fg-muted);line-height:1.5}
 .theremin-voice .bank-legend summary{cursor:pointer;width:max-content;color:var(--chakra-colors-fg)}

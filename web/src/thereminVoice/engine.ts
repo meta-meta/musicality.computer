@@ -36,10 +36,49 @@ export class VoiceEngine {
   readonly analyser: AnalyserNode;
   private node: FaustMonoAudioWorkletNode | null = null;
   private master: GainNode;
+  private guide?: VoiceEngine;
+  private loadingGuide?: Promise<void>;
+  private listening = false;
+
+  // Separate Faust instance on the same clock. Never feed its output into scoring.
+  prepareGuide() {
+    if (!this.loadingGuide) {
+      const guide = new VoiceEngine(this.context);
+      this.guide = guide;
+      guide.values = this.values;
+      guide.master.gain.value = 0;
+      this.loadingGuide = guide.startNode(this.oversampled).then(() => {
+        if (this.guide !== guide) guide.release();
+        else if (this.oversampled !== guide.oversampled) return guide.setOversampled(this.oversampled);
+      }).catch(error => {
+        guide.release();
+        this.loadingGuide = undefined;
+        this.guide = undefined;
+        throw error;
+      });
+    }
+    return this.loadingGuide;
+  }
+
+  guideTone(pitch:number, volume:number, listen:boolean) {
+    if (listen !== this.listening) {
+      this.listening=listen;
+      this.setLevel(this.level);
+    }
+    const guide=this.guide;
+    if (!guide?.node) return;
+    const sounding=Number.isFinite(pitch) && volume>0;
+    if (sounding) guide.play(440*2**((pitch-69)/12),.6);
+    else if (guide.gain) guide.play(guide.frequency,0);
+    if (guide.level!==volume) guide.setLevel(volume);
+  }
   private addresses = new Map<string, string>();
   private values: Values | null = null;
   private frequency = 220;
   private gain = 0;
+  private level = 0;
+  get pitchHz() { return this.frequency; }
+  get amplitude() { return this.gain * this.level; }
   private oversampled = true;
   private swapping: Promise<void> = Promise.resolve();
 
@@ -108,10 +147,10 @@ export class VoiceEngine {
    * Switches between the two builds while audio runs. The new node starts with fresh oscillators
    * and filters, so the switch can click; only the chosen build runs afterwards.
    */
-  setOversampled(oversampled: boolean) {
+  setOversampled(oversampled: boolean): Promise<void> {
     this.swapping = this.swapping.then(() =>
       this.node && oversampled !== this.oversampled && this.context.state !== 'closed' ? this.startNode(oversampled) : undefined);
-    return this.swapping;
+    return Promise.all([this.swapping,this.guide?.node ? this.guide.setOversampled(oversampled) : undefined]).then(()=>undefined);
   }
 
   private set(path: string, value: number) {
@@ -121,6 +160,7 @@ export class VoiceEngine {
 
   /** The voice's knob values; frequency and gain come from play(). */
   setValues(values: Values) {
+    this.guide?.setValues(values);
     this.values = values;
     for (const param of PARAMS) {
       if (param.id === ID.frequency || param.id === ID.gain || param.id === ID.mix) continue;
@@ -149,16 +189,25 @@ export class VoiceEngine {
   }
 
   setLevel(level: number) {
-    this.master.gain.setTargetAtTime(Math.min(1, Math.max(0, level)), this.context.currentTime, 0.02);
+    this.level = Math.min(1, Math.max(0, level));
+    this.master.gain.setTargetAtTime(this.listening ? 0 : this.level, this.context.currentTime, 0.02);
   }
 
-  async close() {
-    await this.swapping.catch(() => undefined);
+  private release() {
     this.set('source/gain', 0);
     this.node?.stop();
     this.node?.disconnect();
     this.node?.destroy();
     this.node = null;
+    this.analyser.disconnect();
+    this.master.disconnect();
+  }
+
+  async close() {
+    await Promise.allSettled([this.swapping,this.loadingGuide,this.guide?.swapping]);
+    this.guide?.release();
+    this.guide=undefined;
+    this.release();
     if (this.context.state !== 'closed') await this.context.close();
   }
 }

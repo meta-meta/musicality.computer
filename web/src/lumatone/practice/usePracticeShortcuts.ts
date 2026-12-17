@@ -38,10 +38,12 @@ export function usePracticeShortcuts(actions: {beat: number; loopStart: number |
   const latest = useRef({...actions, score});
   useEffect(() => {latest.current = {...actions, score};}, [actions, score]);
   useEffect(() => {
-    // Capture phase: a focused button, checkbox, select, slider or note hex
+    const inDropdown = (event: KeyboardEvent) => event.target instanceof Element &&
+      event.target.closest('[role="combobox"], [role="listbox"][data-scope="select"]');
+    // Capture phase: a focused button, checkbox, slider or note hex
     // would otherwise act on Space itself.
     const space = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+      if (inDropdown(event) || event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
       if (spaceTypesText(event.target instanceof HTMLElement ? event.target : null)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -49,11 +51,11 @@ export function usePracticeShortcuts(actions: {beat: number; loopStart: number |
     };
     // A button or checkbox activates on keyup, so that is swallowed as well.
     const spaceUp = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || spaceTypesText(event.target instanceof HTMLElement ? event.target : null)) return;
+      if (inDropdown(event) || event.code !== 'Space' || spaceTypesText(event.target instanceof HTMLElement ? event.target : null)) return;
       event.preventDefault();
     };
     const keydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+      if (inDropdown(event) || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
       const element = event.target instanceof Element ? event.target : null;
       // ?, M and R work from any focus except where a character would be typed.
       if (event.key === '?' && !spaceTypesText(event.target instanceof HTMLElement ? event.target : null)) {

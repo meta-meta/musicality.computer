@@ -1,0 +1,53 @@
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {FaustCompiler,FaustPolyDspGenerator,LibFaust,instantiateFaustModuleFromFile} from '@grame/faustwasm/dist/esm/index.js';
+
+const module=await instantiateFaustModuleFromFile(resolve('node_modules/@grame/faustwasm/libfaust-wasm/libfaust-wasm.js'));
+const compiler=new FaustCompiler(new LibFaust(module));
+const source=await readFile('src/dsp/guidePiano.dsp','utf8');
+await mkdir('public/dsp',{recursive:true});
+for (const voice of ['studio','electric','physical']) {
+  const name='piano-'+voice;
+  const gen=new FaustPolyDspGenerator();
+  Object.assign(gen,await compiler.getAsyncInternalMixerModule(false));
+  gen.voiceFactory=await compiler.createPolyDSPFactory(name,source.replace('process = studio;', 'process = '+voice+';'),'-ftz 2');
+  if (!gen?.voiceFactory) throw Error(compiler.getErrorMessage());
+  for (const rate of [44100,48000]) {
+    const player=await gen.createOfflineProcessor(rate,128,12);
+    for (const key of [40,52,59,64,67,74]) player.keyOn(0,key,80);
+    const samples=player.render([],rate)[0];
+    const peak=samples.reduce((p,x)=>Math.max(p,Math.abs(x)),0);
+    const rms=Math.sqrt(samples.reduce((s,x)=>s+x*x,0)/samples.length);
+    const held=samples.slice(-4096).reduce((p,x)=>Math.max(p,Math.abs(x)),0);
+    for (const key of [40,52,59,64,67,74]) player.keyOff(0,key,0);
+    const tail=player.render([],rate)[0].slice(-1024);
+    const end=tail.reduce((p,x)=>Math.max(p,Math.abs(x)),0);
+    player.keyOn(0,52,80);
+    const resumed=player.render([],Math.floor(rate/2))[0].slice(-4096).reduce((p,x)=>Math.max(p,Math.abs(x)),0);
+    console.log({voice,rate,peak,rms,held,end,resumed});
+    if (!(rms>.001 && peak<2 && held>.001 && end<.001 && resumed>.001)) throw Error('Invalid piano rendering');
+  }
+  {
+    const controls=JSON.parse(gen.voiceFactory.json).ui[0].items
+      .filter(item=>!['freq','gain','gate'].includes(item.label))
+      .map(({label,address,min,max,step,init})=>({label,address,min,max,step,init}));
+    if (controls.length!==7) throw Error('Missing controls for '+voice);
+    // Compare identical strikes so a disconnected slider cannot pass on metadata alone.
+    async function strike(control) {
+      const player=await gen.createOfflineProcessor(48000,128,12);
+      if (control) player.setParamValue(control.address,control.max);
+      player.keyOn(0,60,90);
+      return player.render([],24000)[0];
+    }
+    const baseline=await strike();
+    for (const control of controls) {
+      const audio=await strike(control);
+      const delta=audio.reduce((sum,x,i)=>sum+Math.abs(x-baseline[i]),0)/audio.length;
+      if (!Number.isFinite(delta) || delta<1e-6) throw Error('Check '+control.label);
+    }
+    await writeFile('src/thereminVoice/guide/'+voice+'.json',JSON.stringify(controls,null,2)+'\n');
+  }
+  await writeFile('public/dsp/'+name+'.wasm',gen.voiceFactory.code);
+  await writeFile('public/dsp/'+name+'.json',gen.voiceFactory.json);
+  await writeFile('public/dsp/piano-mixer.wasm',gen.mixerBuffer);
+}

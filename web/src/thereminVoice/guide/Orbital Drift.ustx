@@ -1,0 +1,27 @@
+ustx_version: "0.6"
+name: Orbital Drift
+resolution: 480
+tempos: [{position: 0, bpm: 78}]
+time_signatures: [{bar_position: 0, beat_per_bar: 4, beat_unit: 4}]
+tracks: [{track_name: Solo}]
+voice_parts:
+- track_no: 0
+  position: 0
+  duration: 16320
+  notes:
+  - {"position":960,"duration":960,"tone":52,"lyric":"a","pitch":{"snap_first":false,"data":[{"x":0,"y":-19,"shape":"o"},{"x":210,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":1920,"duration":960,"tone":64,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-508,"y":-120,"shape":"io"},{"x":420,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":2880,"duration":480,"tone":63,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-508,"y":10,"shape":"io"},{"x":246,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":3360,"duration":1440,"tone":57,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-254,"y":60,"shape":"io"},{"x":420,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":5280,"duration":480,"tone":60,"lyric":"a","pitch":{"snap_first":false,"data":[{"x":0,"y":-19,"shape":"o"},{"x":210,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":5760,"duration":960,"tone":72,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-254,"y":-120,"shape":"io"},{"x":420,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":6720,"duration":960,"tone":69,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-508,"y":30,"shape":"io"},{"x":420,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":7680,"duration":960,"tone":56,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-508,"y":130,"shape":"io"},{"x":420,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":8640,"duration":1440,"tone":52,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-508,"y":40,"shape":"io"},{"x":420,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":10560,"duration":960,"tone":55,"lyric":"a","pitch":{"snap_first":false,"data":[{"x":0,"y":-19,"shape":"o"},{"x":210,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":11520,"duration":960,"tone":74,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-508,"y":-190,"shape":"io"},{"x":420,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":12480,"duration":480,"tone":72,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-508,"y":20,"shape":"io"},{"x":246,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":12960,"duration":480,"tone":66,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-254,"y":60,"shape":"io"},{"x":246,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":13440,"duration":480,"tone":60,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-254,"y":60,"shape":"io"},{"x":246,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":13920,"duration":480,"tone":59,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-254,"y":10,"shape":"io"},{"x":246,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}
+  - {"position":14400,"duration":1920,"tone":52,"lyric":"a","pitch":{"snap_first":true,"data":[{"x":-254,"y":70,"shape":"io"},{"x":420,"y":0,"shape":"io"}]},"vibrato":{"length":55,"period":240,"depth":54,"in":28,"out":30,"shift":0,"drift":0,"vol_link":0}}

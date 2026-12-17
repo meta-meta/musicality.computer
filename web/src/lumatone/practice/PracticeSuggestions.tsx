@@ -1,3 +1,4 @@
+import {Dropdown} from '../../components/Dropdown.tsx';
 import {Box, Button, Flex, Heading, Stack, Text} from '@chakra-ui/react';
 import {memo, useEffect, useMemo, useState} from 'react';
 import {usePracticeScore} from './PracticeScoreContext.tsx';
@@ -36,19 +37,19 @@ export const PracticeSuggestions = memo(function PracticeSuggestions({data,runni
       <Stack gap={3} mt={3}>
         <Text fontSize="sm" color="fg.muted">Choose what feels useful today. These are suggestions from your recent judgements, not a grade.</Text>
         <Flex gap={4} wrap="wrap" fontSize="sm">
-          <label>Work on <select aria-label="Practice goal" value={goal} onChange={event => setGoal(event.target.value as PracticeGoal)}>
+          <label>Work on <Dropdown aria-label="Practice goal" value={goal} onValueChange={choiceValue => setGoal(choiceValue as PracticeGoal)}>
             <option value="balanced">Balanced mix</option><option value="polish">Polish near misses</option>
             <option value="challenge">Recurring trouble spots</option><option value="confidence">Build confidence</option>
-          </select></label>
-          <label>Judgements <select aria-label="Practice focus" value={focus} onChange={event => setFocus(event.target.value as PracticeFocus)}>
+          </Dropdown></label>
+          <label>Judgements <Dropdown aria-label="Practice focus" value={focus} onValueChange={choiceValue => setFocus(choiceValue as PracticeFocus)}>
             <option value="both">Pitch and timing</option><option value="pitch">Pitch</option><option value="timing">Timing</option>
-          </select></label>
-          <label>Loop length <select aria-label="Suggested loop length" value={bars} onChange={event => setBars(Number(event.target.value))}>
+          </Dropdown></label>
+          <label>Loop length <Dropdown aria-label="Suggested loop length" value={bars} onValueChange={choiceValue => setBars(Number(choiceValue))}>
             {[1,2,4].map(value => <option key={value} value={value}>{value} {value===1?'bar':'bars'}</option>)}
-          </select></label>
-          <label>History <select aria-label="Suggestion history window" value={recentSessions} onChange={event => setRecentSessions(Number(event.target.value))}>
+          </Dropdown></label>
+          <label>History <Dropdown aria-label="Suggestion history window" value={recentSessions} onValueChange={choiceValue => setRecentSessions(Number(choiceValue))}>
             {[5,10,20].map(value => <option key={value} value={value}>Last {value} matching sessions</option>)}
-          </select></label>
+          </Dropdown></label>
         </Flex>
         <Text fontSize="sm">{descriptions[goal]}</Text>
         <label style={{fontSize:12}}><input type="checkbox" checked={matchSettings} onChange={event => setMatchSettings(event.target.checked)}/> Match current key, register, mode, octave acceptance, and tempo within 10 BPM</label>

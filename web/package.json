@@ -9,6 +9,7 @@
     "build": "vite build",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
+    "build:guide-piano": "node scripts/build-guide-piano.mjs && node scripts/build-guide-midi.mjs",
     "build:theremin-dsp": "node scripts/build-theremin-dsp.mjs",
     "build:sitar-dsp": "node scripts/build-sitar-dsp.mjs"
   },
@@ -26,6 +27,7 @@
     "@tombatossals/react-chords": "^0.2.10",
     "colorjs.io": "^0.6.0-alpha.1",
     "lodash-es": "^4.17.21",
+    "midi-file": "^1.2.4",
     "mz-react-round-slider": "^1.0.3",
     "next-themes": "^0.4.4",
     "p5": "^1.10.0",
@@ -36,6 +38,7 @@
     "react-router-dom": "^6.23.1",
     "three": "^0.186.1",
     "webmidi": "^3.1.12",
+    "yaml": "^2.9.1",
     "zustand": "^4.5.7"
   },
   "devDependencies": {

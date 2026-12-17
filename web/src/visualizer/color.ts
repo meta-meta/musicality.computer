@@ -10,6 +10,14 @@ const fraction = (value: number) => value - Math.floor(value);
 // uses a darker range, so the top octaves do not fade into the background.
 export const LIGHTNESS_RANGE: Record<Theme, [number, number]> = {dark: [0.28, 0.9], light: [0.2, 0.68]};
 
+// Match ThereminFreqVizRetained.PitchColor, including its movable pitch reference.
+export function antennaRgb(hz:number, lowestHz:number):[number,number,number] {
+  const hue=fraction(Math.log2(hz/lowestHz)+.05)*360;
+  const lightness=Math.max(0,Math.min(1,Math.log2(hz/8)*.1));
+  return new Color('okhsl',[hue,1,lightness]).to('srgb').coords.map(c=>
+    Math.round(255*Math.max(0,Math.min(1,c??0)))) as [number,number,number];
+}
+
 export function tonneggRgb(
   octavesFromReference: number,
   lightnessPerOctave = 0.1,

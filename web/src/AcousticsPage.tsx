@@ -1,8 +1,8 @@
+import {Dropdown} from './components/Dropdown.tsx';
 import {useEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Box, Button, Flex, Heading, SimpleGrid, Stack, Text} from '@chakra-ui/react';
 import {Switch} from './components/chakra-ui/switch.tsx';
-import {NativeSelectField, NativeSelectRoot} from './components/chakra-ui/native-select.tsx';
 import {ColorModeButton} from './colorMode.tsx';
 import {useTitle} from './useTitle.tsx';
 import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
@@ -119,10 +119,8 @@ export default function AcousticsPage() {
             {WALLS.map(wall => (
               <Stack key={wall} gap={1}>
                 <Text fontSize="xs" color="fg.muted">{wall}</Text>
-                <NativeSelectRoot size="sm">
-                  <NativeSelectField value={r.materials[wall]} items={[...MATERIALS]}
-                    onChange={event => material(wall, event.currentTarget.value as MaterialName)}/>
-                </NativeSelectRoot>
+                <Dropdown aria-label={wall} style={{width: '100%'}} value={r.materials[wall]} items={[...MATERIALS]}
+                  onValueChange={choiceValue => material(wall, choiceValue as MaterialName)}/>
               </Stack>
             ))}
           </SimpleGrid>
@@ -133,13 +131,11 @@ export default function AcousticsPage() {
             Put .obj or .xrageo files in {folder} (for example with adb push).
           </Text>
           <Flex gap={2} wrap="wrap" alignItems="center">
-            <NativeSelectRoot size="sm" maxW="320px">
-              <NativeSelectField value={g.file}
-                items={[{label: files === null ? '(waiting for the headset)' : 'none', value: ''},
-                  ...(files ?? []).map(file => ({label: `${file.name} · ${file.bytes < 1024 ? `${file.bytes} B` : `${(file.bytes / 1024).toFixed(0)} KB`}`, value: file.name})),
-                  ...(g.file && !(files ?? []).some(file => file.name === g.file) ? [{label: `${g.file} (not found)`, value: g.file}] : [])]}
-                onChange={event => geometry({file: event.currentTarget.value})}/>
-            </NativeSelectRoot>
+            <Dropdown aria-label="Geometry file" style={{width: '100%', maxWidth: '320px'}} value={g.file}
+              items={[{label: files === null ? '(waiting for the headset)' : 'none', value: ''},
+                ...(files ?? []).map(file => ({label: `${file.name} · ${file.bytes < 1024 ? `${file.bytes} B` : `${(file.bytes / 1024).toFixed(0)} KB`}`, value: file.name})),
+                ...(g.file && !(files ?? []).some(file => file.name === g.file) ? [{label: `${g.file} (not found)`, value: g.file}] : [])]}
+              onValueChange={choiceValue => geometry({file: choiceValue})}/>
             <Button size="sm" variant="outline" onClick={askForFiles}>Rescan</Button>
             {g.file && <Button size="sm" variant="outline" onClick={() => geometry({file: ''})}>Unload</Button>}
           </Flex>

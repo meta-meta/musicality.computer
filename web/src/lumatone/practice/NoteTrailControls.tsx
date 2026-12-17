@@ -1,3 +1,4 @@
+import {Dropdown} from '../../components/Dropdown.tsx';
 import {Box, Flex, Text} from '@chakra-ui/react';
 import {trailCurves} from './noteTrail.ts';
 import type {useNoteTrailSettings} from './useNoteTrailSettings.ts';
@@ -21,9 +22,9 @@ export function NoteTrailControls({settings, setSettings, error}: ReturnType<typ
         <input aria-label="Note-off memory fade duration" type="number" min={0} max={120} step={0.5} value={settings.fadeMs / 1000} style={{width: 65}} onChange={event => numeric('fadeMs', Number(event.target.value) * 1000, 120000)}/>s
       </Flex>
       {(['dropCurve', 'fadeCurve'] as const).map(key => <Flex as="label" key={key} gap={2} align="center">{key === 'dropCurve' ? 'Drop curve' : 'Memory curve'}
-        <select aria-label={key === 'dropCurve' ? 'Note-off drop curve' : 'Note-off memory curve'} value={settings[key]} onChange={event => setSettings(current => ({...current, [key]: event.target.value as NoteTrailSettings[typeof key]}))}>
+        <Dropdown aria-label={key === 'dropCurve' ? 'Note-off drop curve' : 'Note-off memory curve'} value={settings[key]} onValueChange={choiceValue => setSettings(current => ({...current, [key]: choiceValue as NoteTrailSettings[typeof key]}))}>
           {trailCurves.map(curve => <option key={curve} value={curve}>{curve === 'linear' ? 'Linear' : curve === 'ease-out' ? 'Ease out' : 'Ease in / out'}</option>)}
-        </select>
+        </Dropdown>
       </Flex>)}
     </Flex>
     <Text fontSize="xs" color="fg.muted" mt={2}>Applies to live MIDI and microphone outlines and fill highlights. The quick drop marks release; the memory fade leaves a temporary landmark. Replaying restores full strength. Settings save in this browser.</Text>

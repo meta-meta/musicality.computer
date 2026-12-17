@@ -1,0 +1,58 @@
+[
+  {
+    "label": "Body decay",
+    "address": "/Guide_Piano/Body_decay",
+    "min": 25,
+    "max": 250,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Brightness",
+    "address": "/Guide_Piano/Brightness",
+    "min": 35,
+    "max": 135,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Detune",
+    "address": "/Guide_Piano/Detune",
+    "min": 0,
+    "max": 12,
+    "step": 0.01,
+    "init": 3.29
+  },
+  {
+    "label": "Felt noise",
+    "address": "/Guide_Piano/Felt_noise",
+    "min": 0,
+    "max": 65,
+    "step": 1,
+    "init": 16
+  },
+  {
+    "label": "Hammer tone",
+    "address": "/Guide_Piano/Hammer_tone",
+    "min": 25,
+    "max": 200,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Inharmonicity",
+    "address": "/Guide_Piano/Inharmonicity",
+    "min": 0,
+    "max": 300,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Second string",
+    "address": "/Guide_Piano/Second_string",
+    "min": 0,
+    "max": 85,
+    "step": 1,
+    "init": 27
+  }
+]

@@ -1,0 +1,92 @@
+// Original accompaniments. Positions are quarter notes from the start of each USTX,
+// including its pickup. Chord changes can fall between barlines.
+import {writeMidi} from 'midi-file';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {studies,arrange} from './classical-piano.mjs';
+import {parse} from 'yaml';
+
+const arrangements = {
+  ...Object.fromEntries(Object.keys(studies).map(name=>[name,[]])),
+  'Night Signal':['space','2:Dm 6:A7 7:Dm 10:F 14:Bb 15:Dm'],
+  'Orbital Drift':['space','2:Em 6:B7 7:Am 11:C 14:Am 16:B7 18:Em 22:G 26:D7 28:C 29:B7 30:Em'],
+  'Last Transmission':['space','2:Cm 4:D7 6:Cm 7:Db 8:Ab 12:Ab 14:Db 19:Ab 22:Bb 24:Db 26:Cm'],
+  'Happy Birthday':['waltz','2:A7 3:D 6:A7 9:A7 12:D 15:D 18:G 21:G 24:D 26:A7 27:D'],
+  'Amazing Grace':['waltz','2:D7 3:G 6:G 9:C 12:G 15:G 18:Em 21:D7 27:G 30:G 33:C 36:G 39:G 42:D7 45:G'],
+  'Danny Boy':['ballad','2.5:G 4:C 8:F 12:C 16:G7 20:C 24:F 28:C 30:G7 32:C 36:F 40:C 44:F 46:C 48:G7 52:C 54:F 56:C 60:Am 62:G7 64:C']
+};
+const root={C:36,Db:37,'C#':37,D:38,Eb:39,E:40,F:41,Gb:42,'F#':42,G:43,Ab:44,'G#':44,A:45,Bb:46,B:47};
+function voicing(symbol){
+  const [,key,kind]=symbol.match(/^([A-G][b#]?)(m|7)?$/);
+  const bass=root[key];
+  const chord=[0,kind==='m'?3:4,7,...(kind==='7'?[10]:[])]
+    .map(n=>bass+n).map(p=>p<48?p+12:p).sort((a,b)=>a-b);
+  return [bass,...chord];
+}
+
+await mkdir('public/guide-midi',{recursive:true});
+for (const [name,[style,changes]] of Object.entries(arrangements)) {
+  const score=studies[name]?await arrange(name):null;
+  const project=score?null:parse(await readFile('src/thereminVoice/guide/'+name+'.ustx','utf8'));
+  const part=project?.voice_parts[0], end=score?score.duration/480:(part.position+part.duration)/480;
+  const events=[];
+  const add=(beat,type,values)=>events.push({tick:Math.round(beat*480),type,...values});
+  add(0,'trackName',{text:name+' · Piano'});
+  add(0,'programChange',{channel:0,program:0});
+  if (score) {
+    for (const [tick,numerator,denominator] of score.meters)
+      add(tick/480,'timeSignature',{numerator,denominator,metronome:denominator===8?36:24,thirtyseconds:8});
+    for (const {position,us} of score.tempos) add(position/480,'setTempo',{microsecondsPerBeat:us});
+    for(const {tick,length,pitch,velocity} of score.piano) {
+      if(tick<0 || length<=0 || tick+length>score.duration) throw Error(name+' timing at '+tick);
+      const note={channel:0,noteNumber:pitch};
+      add(tick/480,'noteOn',{...note,velocity});
+      add((tick+length)/480,'noteOff',{...note,velocity:0});
+    }
+  } else {
+    add(0,'setTempo',{microsecondsPerBeat:Math.round(60000000/project.tempos[0].bpm)});
+    const chords=changes.split(' ').map(s=>s.split(':'));
+    chords.forEach(([beat,symbol],i)=>{
+      const start=+beat, stop=+(chords[i+1]?.[0]??end), duration=stop-start;
+      const [bass,...chord]=voicing(symbol);
+      const key=(offset,n,length,velocity)=>{
+        if (offset>=duration) return;
+        const note={channel:0,noteNumber:n};
+        add(start+offset,'noteOn',{...note,velocity});
+        add(start+Math.min(duration,offset+length)-.025,'noteOff',{...note,velocity:0});
+      };
+      key(0,bass,Math.min(4,duration),62);
+      if (i===chords.length-1) {
+        chord.forEach((p,j)=>key(.05*(j+1),p,duration,53-j*3));
+      } else if (style==='waltz') {
+        for(let t=duration<=1?.1:1;t<duration;t++) chord.forEach((p,j)=>key(t,p,.8,51-j*3-(t%3===2?6:0)));
+      } else if (style==='space') {
+        chord.forEach((p,j)=>key(.08+j*.28,p,duration,47+j*3));
+        if(duration>2) key(duration*.6,chord[0]+12,duration*.35,37);
+      } else {
+        const pattern=[1,0,2,1,0,1,2,1];
+        for(let j=0;j*.5<duration;j++) key(j*.5,chord[pattern[j%pattern.length]],.92,j%2?42:51);
+        if(chord.length===4) key(.1,chord[3],duration*.7,44);
+      }
+    });
+  }
+  add(end,'endOfTrack',{});
+  let last=0;
+  const track=events.sort((a,b)=>a.tick-b.tick).map(({tick,...event})=>{
+    const deltaTime=tick-last;
+    last=tick;
+    return {...event,deltaTime};
+  });
+  if (studies[name]) {
+    const down=new Set();
+    for (const event of track) {
+      if(event.type==='noteOn') {
+        if(down.has(event.noteNumber)) throw Error(name+' overlapping key '+event.noteNumber);
+        down.add(event.noteNumber);
+      }
+      if(event.type==='noteOff') down.delete(event.noteNumber);
+    }
+    if(down.size) throw Error(name+' stuck key');
+  }
+  const midi=writeMidi({header:{format:0,numTracks:1,ticksPerBeat:480},tracks:[track]});
+  await writeFile('public/guide-midi/'+name+'.mid',Uint8Array.from(midi));
+}

@@ -1,3 +1,4 @@
+import {Guide} from './thereminVoice/guide/Guide.tsx';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Box, Button, Flex, Grid, Heading, HStack, Link, Stack, Text} from '@chakra-ui/react';
@@ -9,6 +10,7 @@ import {useColorMode} from './components/chakra-ui/color-mode.tsx';
 import {useTitle} from './useTitle.tsx';
 import {css, tonneggRgb} from './visualizer/color.ts';
 import type {Theme} from './visualizer/frame.ts';
+import {useDozenalLabels} from './thereminVoice/guide/useDozenalLabels.ts';
 import {noteName} from './lumatone/leadSheet/labels.ts';
 import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
 import {HertzDial} from './thereminVoice/HertzDial.tsx';
@@ -143,9 +145,10 @@ function Section({id, emoji, title, color, open, onToggle, summary, children}: S
   );
 }
 
-const midiDetail = (midi: number) => `MIDI ${midi.toFixed(1)} · ${noteName(Math.round(midi), 'jazz')}`;
+const midiDetail = (midi: number, dozenal:boolean) => `MIDI ${midi.toFixed(1)} · ${noteName(Math.round(midi), dozenal?'dozenal':'jazz')}`;
 
 function Control({param, value, onChange}: {param: VoiceParam; value: number; onChange: (value: number) => void}) {
+  const [dozenal]=useDozenalLabels();
   const label = nameOf(param);
   switch (param.kind) {
     case 'switch':
@@ -159,7 +162,7 @@ function Control({param, value, onChange}: {param: VoiceParam; value: number; on
     case 'midi':
       // Stored as a MIDI note number, as the DSP takes it; turned on the pitch dial at A4 = 440 Hz.
       return <HertzDial label={label} value={Number(midiToHz(value).toFixed(2))} min={midiToHz(param.min)} max={midiToHz(param.max)}
-        valueDescription={midiDetail(value)} onChange={hertz => onChange(hzToMidi(hertz))}/>;
+        valueDescription={midiDetail(value,dozenal)} onChange={hertz => onChange(hzToMidi(hertz))}/>;
     default:
       return <SpiralDial label={label} value={value} min={param.min} max={param.max} initial={param.initial} perTurn={valuePerTurn(param)} onChange={onChange}/>;
   }
@@ -209,6 +212,7 @@ const changedCount = (values: Values, ids: number[]) =>
   ids.filter(id => Math.abs(values[id] - paramById(id).initial) > 1e-9).length;
 
 export default function ThereminVoicePage() {
+  const [dozenal]=useDozenalLabels();
   useTitle('Theremin voice · musicality.computer');
   const [values, setValues] = useState(loadValues);
   const [open, setOpen] = useState<string[]>(() => readJson(OPEN_KEY, {list: ['bank', 'rectify', 'shape', 'tone', 'output']}).list);
@@ -443,7 +447,7 @@ export default function ThereminVoicePage() {
             </Flex>
             <Collapsible>
               <BankLegend>
-                At {play.frequency.toFixed(1)} Hz ({midiDetail(pitch)}) the rolloff cutoff is harmonic {cutoff.toFixed(2)}; the Nyquist fade runs {Math.round(fade.start)}–{Math.round(fade.end)} Hz.
+                At {play.frequency.toFixed(1)} Hz ({midiDetail(pitch,dozenal)}) the rolloff cutoff is harmonic {cutoff.toFixed(2)}; the Nyquist fade runs {Math.round(fade.start)}–{Math.round(fade.end)} Hz.
               </BankLegend>
             </Collapsible>
             <CyclePlot traces={[{samples: stages.bank, color: colors.out, label: 'sum of partials × gain'}]}/>
@@ -494,6 +498,7 @@ export default function ThereminVoicePage() {
             <Heading as="h2" size="md">Browser audition</Heading>
             <Text fontSize="xs" color="fg.muted">Web only, not part of the headset panel on the right.</Text>
           </Box>
+          <Button asChild variant="outline" size="xs"><RouterLink to="/theremin/performance">Performance page</RouterLink></Button>
           <ColorModeButton/>
         </Flex>
         <Stack gap={2}>
@@ -514,12 +519,14 @@ export default function ThereminVoicePage() {
               <Switch size="sm" checked={play.hold} onCheckedChange={event => setPlay(current => ({...current, hold: event.checked}))}>Hold</Switch>
             </HStack>
             {engineError && <Text fontSize="sm" color="red.500" role="alert">{engineError}</Text>}
+            <Guide engine={engine}>
             <PlayPad frequency={play.frequency} gain={gain} sounding={sounding || play.hold} markers={markers} onPlay={onPad}
               box={play.box} onBox={box => setPlay(current => ({...current, box}))} drawing={drawingBox} onDrawn={() => setDrawingBox(false)}/>
+            </Guide>
             <Flex gap={4} wrap="wrap" fontSize="xs" color="fg.muted">
-              <span>{play.frequency.toFixed(1)} Hz · {midiDetail(pitch)}</span>
+              <span>{play.frequency.toFixed(1)} Hz · {midiDetail(pitch,dozenal)}</span>
               <span>gain {gain.toFixed(2)}</span>
-              <span>sweep box {noteName(Math.round(play.box.low), 'jazz')} – {noteName(Math.round(play.box.high), 'jazz')}, gain {play.box.bottom.toFixed(2)} – {play.box.top.toFixed(2)}</span>
+              <span>sweep box {noteName(Math.round(play.box.low), dozenal?'dozenal':'jazz')} – {noteName(Math.round(play.box.high), dozenal?'dozenal':'jazz')}, gain {play.box.bottom.toFixed(2)} – {play.box.top.toFixed(2)}</span>
               <Flex alignItems="center" gap={2} minW="12rem">
                 <span>output level</span>
                 <Slider flex="1" size="sm" min={0} max={1} step={0.01} value={[play.level]} aria-label={['Output level']}

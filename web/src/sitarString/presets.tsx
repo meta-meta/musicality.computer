@@ -1,3 +1,4 @@
+import {Dropdown} from '../components/Dropdown.tsx';
 import {useEffect, useRef, useState} from 'react';
 
 /**
@@ -107,9 +108,9 @@ export function PresetBar({capture, apply, normalize, onList}: {
       </div>
       <div className="preset-actions">
         <label className="preset-name">kind
-          <select value={kind} onChange={event => setKind(event.target.value as PresetKind)} aria-label="What a new preset holds">
+          <Dropdown value={kind} onValueChange={choiceValue => setKind(choiceValue as PresetKind)} aria-label="What a new preset holds">
             {PRESET_KINDS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          </Dropdown>
         </label>
         <button type="button" onClick={() => add(capture(kind), kind === 'full' ? 'Preset' : kind === 'string' ? 'String model' : 'App', `Saved the ${kind === 'full' ? 'instrument' : kind === 'string' ? 'string model' : 'app part'} as`)}>Save as new</button>
         <button type="button" disabled={!current} title="Replace the selected preset with the instrument as it is now"

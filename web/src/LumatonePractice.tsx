@@ -1,3 +1,4 @@
+import {Dropdown} from './components/Dropdown.tsx';
 import {Box, Button, Flex, Heading, Link, Stack, Text} from '@chakra-ui/react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Link as RouterLink} from 'react-router-dom';
@@ -233,7 +234,7 @@ function PracticePiece({settings, maximized, onMaximize}: {settings:ReturnType<t
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       // A menu, text field or open popover uses Esc itself.
-      if (event.target instanceof Element && event.target.closest('input, select, textarea, [role="dialog"]:not([data-shortcut-panel]), [role="listbox"]:not([aria-label="Saved sections"])')) return;
+      if (event.target instanceof Element && event.target.closest('input, [role="combobox"], textarea, [role="dialog"]:not([data-shortcut-panel]), [role="listbox"]:not([aria-label="Saved sections"])')) return;
       escapeAction.current();
     };
     window.addEventListener('keydown', escape);
@@ -454,14 +455,14 @@ function PracticePiece({settings, maximized, onMaximize}: {settings:ReturnType<t
         </Flex>
         <Flex as="label" gap={2} align="center" wrap="wrap" width="100%">Concert key
           {range && !range.fits && <Text as="span" color={outsideColor} aria-label="Melody outside instrument range">⚠</Text>}
-          <select aria-label="Key" aria-invalid={range ? !range.fits : undefined} aria-describedby="practice-instrument-range" style={{maxWidth: '100%', color: rangeColor(range)}} value={key} disabled={playback.running} onChange={event => setConcertKey(Number(event.target.value))}>
+          <Dropdown aria-label="Key" aria-invalid={range ? !range.fits : undefined} aria-describedby="practice-instrument-range" style={{maxWidth: '100%', color: rangeColor(range)}} value={key} disabled={playback.running} onValueChange={choiceValue => setConcertKey(Number(choiceValue))}>
             {Array.from({length: 12}, (_, tonic) => <option key={tonic} value={tonic} style={{color: rangeColor(keyRanges[tonic])}}>{pitchLabel(tonic, mode)} {score.quality} · {rangeLabel(keyRanges[tonic])}</option>)}
-          </select>
+          </Dropdown>
         </Flex>
         <Flex as="label" gap={2} align="center" wrap="wrap" width="100%">Register
-          <select aria-label="Register" aria-invalid={range ? !range.fits : undefined} aria-describedby="practice-instrument-range" style={{maxWidth: '100%', color: rangeColor(range)}} value={register} disabled={playback.running} onChange={event => setRegister(Number(event.target.value))}>
+          <Dropdown aria-label="Register" aria-invalid={range ? !range.fits : undefined} aria-describedby="practice-instrument-range" style={{maxWidth: '100%', color: rangeColor(range)}} value={register} disabled={playback.running} onValueChange={choiceValue => setRegister(Number(choiceValue))}>
             {registerOptions.map((option, index) => <option key={option.value} value={option.value} style={{color: rangeColor(registerRanges[index])}}>{option.label} · {rangeLabel(registerRanges[index])}</option>)}
-          </select>
+          </Dropdown>
         </Flex>
         <Flex as="label" gap={2}><input type="checkbox" checked={loop} onChange={event => setLoop(event.target.checked)}/>Loop playback (R)</Flex>
         </Flex>
@@ -473,28 +474,28 @@ function PracticePiece({settings, maximized, onMaximize}: {settings:ReturnType<t
       <PracticePanel id="input" title="Instrument input" flex="1 1 260px">
         <Flex gap={3} wrap="wrap" align="center" fontSize="sm">
         <Flex as="label" gap={1} direction="column" width="100%" minWidth={0}>Audio detection
-          <select aria-label="Audio detection" value={inputMode} onChange={event => {
+          <Dropdown aria-label="Audio detection" value={inputMode} onValueChange={choiceValue => {
             monophone.stop(); polyphone.stop(); playback.stop(); history.finish();
-            setDetection(event.target.value === 'polyphonic' ? 'polyphonic' : 'monophonic');
+            setDetection(choiceValue === 'polyphonic' ? 'polyphonic' : 'monophonic');
           }} disabled={playback.running || calibrating || microphone.status === 'starting' || instrumentId === 'ewi'}>
             <option value="monophonic">Single note / precise tuner</option>
             <option value="polyphonic">Guitar / polyphonic (experimental)</option>
             {instrumentId === 'ewi' && <option value="ewi">MIDI wind controller (set by the EWI instrument)</option>}
-          </select>
+          </Dropdown>
         </Flex>
         {inputMode === 'ewi' && <Flex gap={2} wrap="wrap" align="center" width="100%">
           <Flex as="label" gap={2} align="center">Bend range
-            <select aria-label="EWI bend range" value={ewiBendRange} onChange={event => setEwiBendRange(Number(event.target.value))}>
+            <Dropdown aria-label="EWI bend range" value={ewiBendRange} onValueChange={choiceValue => setEwiBendRange(Number(choiceValue))}>
               {EWI_BEND_RANGES.map(range => <option key={range} value={range}>±{range} semitone{range === 1 ? '' : 's'}</option>)}
-            </select>
+            </Dropdown>
           </Flex>
           <Text fontSize="xs" color={ewi.status === 'listening' ? 'fg.muted' : 'orange.500'} data-testid="ewi-status">{ewi.status === 'listening' ? 'EWI In connected. Notes, breath and bend come from MIDI; no microphone is used.' : ewiSelected ? 'EWI In is selected but not connected or paused.' : 'Select your controller as EWI In under MIDI configuration.'}</Text>
         </Flex>}
         <Flex as="label" gap={1} direction="column" width="100%" minWidth={0}><Box as="span">Instrument <InstrumentIcon instrumentId={instrumentId}/></Box>
-          <select aria-label="Transposing instrument" style={{width: '100%', minWidth: 0}} value={instrumentId} disabled={playback.running || calibrating}
-            onChange={event => setInstrumentId(practiceInstrument(event.target.value).id)}>
+          <Dropdown aria-label="Transposing instrument" style={{width: '100%', minWidth: 0}} value={instrumentId} disabled={playback.running || calibrating}
+            onValueChange={choiceValue => setInstrumentId(practiceInstrument(choiceValue).id)}>
             {transposingInstruments.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </select>
+          </Dropdown>
         </Flex>
         <Text fontSize="sm" data-testid="instrument-pitch-label">{instrumentPitchLabel(instrument, mode)}</Text>
         <Flex as="label" gap={2}><input type="checkbox" checked={followMonophone} disabled={playback.running || calibrating} onChange={event => setFollowMonophone(event.target.checked)}/>Follow monophone (free time)</Flex>
@@ -527,14 +528,14 @@ function PracticePiece({settings, maximized, onMaximize}: {settings:ReturnType<t
         <Flex as="label" gap={2}><input type="checkbox" disabled={!showMelody || !score.chords.length} checked={showMelodyRoles} onChange={event => setShowMelodyRoles(event.target.checked)}/>Melody roles</Flex>
         <Flex as="label" gap={2}><input type="checkbox" checked={showChordTransitions} disabled={!showHarmony} onChange={event => setShowChordTransitions(event.target.checked)}/>Previous voicing &amp; root arrows</Flex>
         <Flex as="label" gap={2} align="center">Upcoming attacks
-          <select aria-label="Upcoming attacks" disabled={!showMelody && !(showLyrics && score.lyrics?.length)} value={lookahead} onChange={event => setLookahead(Number(event.target.value))}>
+          <Dropdown aria-label="Upcoming attacks" disabled={!showMelody && !(showLyrics && score.lyrics?.length)} value={lookahead} onValueChange={choiceValue => setLookahead(Number(choiceValue))}>
             {Array.from({length: 9}, (_, count) => <option key={count} value={count}>{count}</option>)}
-          </select>
+          </Dropdown>
         </Flex>
         <Flex as="label" gap={2} align="center">Note groups
-          <select aria-label="Note groups" disabled={!showMelody} value={noteGroupMode} onChange={event => setNoteGroupMode(event.target.value as NoteGroupMode)}>
+          <Dropdown aria-label="Note groups" disabled={!showMelody} value={noteGroupMode} onValueChange={choiceValue => setNoteGroupMode(choiceValue as NoteGroupMode)}>
             <option value="off">Off</option><option value="beams">{hasWrittenBeams(exercise) ? 'Beams (as written)' : 'Beats (no beam data)'}</option><option value="contour">Contour (direction)</option>
-          </select>
+          </Dropdown>
         </Flex>
         </Flex>
         <NoteTrailControls {...noteTrails}/>
@@ -632,14 +633,14 @@ function PracticeLibrary() {
         <Text color="fg.muted">·</Text>
         <Link href="https://github.com/smashub/choco/tree/main/partitions/wikifonia/raw" target="_blank" rel="noopener noreferrer" textDecoration="underline">Wikifonia / ChoCo</Link>
       </Flex>
-      <Flex as="label" gap={2} align="center" minWidth={0} maxWidth="100%">Collection <select style={{minWidth: 0, maxWidth: '100%'}} aria-label="Collection" value={collection} onChange={event => setCollection(event.target.value)}>
+      <Flex as="label" gap={2} align="center" minWidth={0} maxWidth="100%">Collection <Dropdown style={{minWidth: 0, maxWidth: '100%'}} aria-label="Collection" value={collection} onValueChange={choiceValue => setCollection(choiceValue)}>
         <option value="all">All collections</option><option value="custom">Your arrangements</option><option value="OpenBook">OpenBook</option><option value="Effendi">Effendi / Modern Jazz Fake Book</option><option value="Wikifonia">Wikifonia / ChoCo</option>
-      </select></Flex>
+      </Dropdown></Flex>
       <Flex as="label" gap={2} align="center" minWidth={0} maxWidth="100%">Find a tune <input aria-label="Find a tune" value={search} onChange={event => setSearch(event.target.value)} placeholder="Title or composer" style={{minWidth: 0, maxWidth: '100%'}}/></Flex>
-      <Flex as="label" gap={2} align="center" width="100%" minWidth={0}>Tune <select aria-label="Tune" value={selected} onChange={event => setSelected(event.target.value)} style={{width: 480, maxWidth: '100%', minWidth: 0}}>
+      <Flex as="label" gap={2} align="center" width="100%" minWidth={0}>Tune <Dropdown aria-label="Tune" value={selected} onValueChange={choiceValue => setSelected(choiceValue)} style={{width: 480, maxWidth: '100%', minWidth: 0}}>
         {[practiceScores.find(piece => piece.id === selected)!, ...matches.filter(piece => piece.id !== selected).slice(0, 199)].map(piece => <option key={piece.id} value={piece.id}>{piece.title}{piece.collection ? ` · ${piece.collection}` : ''}{piece.edition ? ` · ${piece.edition}` : ''}{piece.melodyOnly ? ' · melody only' : ''}{piece.hasLyrics ? ' · lyrics' : ''}</option>)}
         {failures.filter(item => (collection === 'all' || item.collection === collection) && item.file.toLowerCase().includes(search.toLowerCase())).slice(0, 50).map(item => <option key={`${item.collection}-${item.file}`} disabled>{item.file.replace('.ly.tera', '').replace(/_/g, ' ')} · {item.collection} · needs review</option>)}
-      </select></Flex>
+      </Dropdown></Flex>
       <Text fontSize="xs" color="fg.muted">{matches.length > 200 ? `Showing first 200 of ${matches.length} matches; narrow your search. · ` : ""}{importReport.imported} OpenBook tunes · {effendiReport.imported} Effendi arrangements ({effendiReport.melodyOnly} melody-only) · {wikifoniaReport.imported} Wikifonia tunes · {failures.length} need review</Text>
       <Box as="details" fontSize="xs" color="fg.muted" maxWidth="100%" overflowWrap="anywhere"><summary>Import notes</summary>
         <Text>Voicings are generated. Melody chords use their upper note. Marked D.S./D.C. jumps follow written order. Roman-numeral analysis is available for your Stella arrangement. Up to 50 source issues are shown here; complete reports are available in the collection files.</Text>

@@ -1,3 +1,4 @@
+import {Dropdown} from '../../components/Dropdown.tsx';
 import {Box, Flex, Text} from '@chakra-ui/react';
 import {memo, useMemo, useRef, useState} from 'react';
 import {ViewportCenteredLabel, ViewportCenteredLabels} from '../../components/ViewportCenteredLabel.tsx';
@@ -119,15 +120,15 @@ export const PracticeHistoryGraph=memo(function PracticeHistoryGraph({sessions,s
   const rowKind=resolution==='bar'?'bar of the whole piece':resolution==='section'?'saved section':noteSection?`note of ${noteSection.name}`:'melody note';
   return <Box data-testid="practice-history-graph" data-history-resolution={resolution}>
     <Flex gap={3} wrap="wrap" align="center" mb={2}>
-      <label>Rows <select aria-label="History rows" value={resolution} onChange={event=>{setResolution(event.target.value as Resolution);setHover(null);}}>
+      <label>Rows <Dropdown aria-label="History rows" value={resolution} onValueChange={choiceValue =>{setResolution(choiceValue as Resolution);setHover(null);}}>
         <option value="section" disabled={!ordered.length}>Sections{ordered.length?'':' (none saved)'}</option><option value="bar">Bars</option><option value="note">Notes</option>
-      </select></label>
-      {resolution==='note' && <label>of <select aria-label="Notes of section" value={noteSection?noteSection.id:'whole'} onChange={event=>{setNoteRange(event.target.value);setHover(null);}}>
+      </Dropdown></label>
+      {resolution==='note' && <label>of <Dropdown aria-label="Notes of section" value={noteSection?noteSection.id:'whole'} onValueChange={choiceValue =>{setNoteRange(choiceValue);setHover(null);}}>
         {ordered.map(section=><option key={section.id} value={section.id}>{section.name}</option>)}<option value="whole">Whole tune</option>
-      </select></label>}
-      <label>Cells <select aria-label="History graph metric" value={metric} onChange={event=>setMetric(event.target.value as CellMetric)}>
+      </Dropdown></label>}
+      <label>Cells <Dropdown aria-label="History graph metric" value={metric} onValueChange={choiceValue =>setMetric(choiceValue as CellMetric)}>
         <option value="split">Pitch + timing</option><option value="pitch">First-try pitch</option><option value="timing">On-time entrances</option><option value="both">Full hits</option>
-      </select></label>
+      </Dropdown></label>
       <Text fontSize="xs" color="fg.muted">{score.title} · {orderedSessions.length} sessions{expandPasses ? ` · ${columns.length} of ${allColumns.length} recorded passes shown` : columns.length!==orderedSessions.length ? ` · ${columns.length} shown` : ""} · newest → oldest</Text>
       <label><input type="checkbox" checked={expandPasses} onChange={event=>{setExpandPasses(event.target.checked);setHover(null);}}/> Show individual passes</label>
       <label><input aria-label="Hide history below 50% judged" type="checkbox" checked={hideIncomplete} onChange={event=>{setHideIncomplete(event.target.checked);setHover(null);}}/> Hide sessions/passes with &lt;50% judged</label>

@@ -1,0 +1,58 @@
+[
+  {
+    "label": "Body decay",
+    "address": "/Guide_Piano/Body_decay",
+    "min": 25,
+    "max": 250,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Chorus level",
+    "address": "/Guide_Piano/Chorus_level",
+    "min": 0,
+    "max": 95,
+    "step": 1,
+    "init": 49
+  },
+  {
+    "label": "Detune",
+    "address": "/Guide_Piano/Detune",
+    "min": 0,
+    "max": 15,
+    "step": 0.01,
+    "init": 3.46
+  },
+  {
+    "label": "FM decay",
+    "address": "/Guide_Piano/FM_decay",
+    "min": 15,
+    "max": 250,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "FM depth",
+    "address": "/Guide_Piano/FM_depth",
+    "min": 0,
+    "max": 200,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Tine decay",
+    "address": "/Guide_Piano/Tine_decay",
+    "min": 15,
+    "max": 300,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Tine level",
+    "address": "/Guide_Piano/Tine_level",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "init": 42
+  }
+]

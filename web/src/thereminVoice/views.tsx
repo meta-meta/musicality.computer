@@ -1,3 +1,5 @@
+import {useDozenalLabels} from './guide/useDozenalLabels.ts';
+import {noteName} from '../lumatone/leadSheet/labels.ts';
 import {useEffect, useId, useMemo, useRef, useState} from 'react';
 import type {PointerEvent as ReactPointerEvent, ReactNode} from 'react';
 import Color from 'colorjs.io';
@@ -475,6 +477,7 @@ type PadProps = {
 
 /** Pitch across, volume up: a flat stand-in for the two antennas. */
 export function PlayPad({frequency, gain, sounding, markers, onPlay, low = PAD_LOW_MIDI, high = PAD_HIGH_MIDI, box, onBox, drawing, onDrawn}: PadProps) {
+  const [dozenal]=useDozenalLabels();
   const ref = useRef<HTMLDivElement>(null);
   // What the pointer that went down is doing: playing, drawing a box from an anchor, or moving box edges.
   const gesture = useRef<{kind: 'play'} | {kind: 'draw'; midi: number; gain: number} | {kind: 'edges'; edges: Edges}>({kind: 'play'});
@@ -580,7 +583,7 @@ export function PlayPad({frequency, gain, sounding, markers, onPlay, low = PAD_L
       onPointerLeave={() => setHover(null)}
     >
       {Array.from({length: Math.floor((high - firstC) / 12) + 1}, (_, i) => firstC + i * 12).map(midi => (
-        <span key={midi} className="pad-octave" style={{left: at(midi)}}>C{midi / 12 - 1}</span>
+        <span key={midi} className="pad-octave" style={{left: at(midi)}}>{noteName(midi,dozenal?'dozenal':'jazz')}</span>
       ))}
       {markers.map(m => <span key={m.label} className="pad-marker" style={{left: at(m.midi)}}>{m.label}</span>)}
       {box && (

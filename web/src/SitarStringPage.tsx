@@ -1,3 +1,4 @@
+import {Dropdown} from './components/Dropdown.tsx';
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import type {CSSProperties} from 'react';
 import type {ReactNode} from 'react';
@@ -816,11 +817,11 @@ export default function SitarStringPage() {
                     title={index === selected ? 'Selected: the Model panel shows this string\'s dials' : 'Select this string, to see and edit its dials in the Model panel'}
                     onClick={() => setPlay(current => ({...current, selected: index}))}>String {index + 1}{play.names[index] ? ` · ${play.names[index]}` : ''}{index === selected ? ' · selected' : ''}</button>
                   {stringPresets.length > 0 && (
-                    <select className="string-preset" aria-label={`String ${index + 1} string preset`} value={stringPresets.find(preset => sameModel(preset.values, play.models[index]))?.name ?? ''}
-                      onChange={event => { const preset = stringPresets.find(option => option.name === event.target.value); if (preset) assignModel(index, preset.values); }}>
+                    <Dropdown className="string-preset" aria-label={`String ${index + 1} string preset`} value={stringPresets.find(preset => sameModel(preset.values, play.models[index]))?.name ?? ''}
+                      onValueChange={choiceValue => { const preset = stringPresets.find(option => option.name === choiceValue); if (preset) assignModel(index, preset.values); }}>
                       <option value="">own dials</option>
                       {stringPresets.map(preset => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
-                    </select>
+                    </Dropdown>
                   )}
                   <span aria-hidden="true">×</span>
                   <input key={`${index}:${play.frequencies[index]}:${play.root}`} className="string-multiple" aria-label={`String ${index + 1} as a multiple of the root`}

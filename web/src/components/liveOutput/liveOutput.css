@@ -9,7 +9,7 @@
 .output-controls{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:11px;color:var(--chakra-colors-fg-muted)}
 .output-controls b{font-weight:600;color:var(--chakra-colors-fg);min-width:6.2rem}
 .output-controls label{display:inline-flex;align-items:center;gap:4px}
-.output-controls select{font:inherit;color:var(--chakra-colors-fg);background:var(--chakra-colors-bg);border:1px solid var(--chakra-colors-border);border-radius:4px;padding:0 2px}
+.output-controls [role="combobox"]{font:inherit;color:var(--chakra-colors-fg);background:var(--chakra-colors-bg);border:1px solid var(--chakra-colors-border);border-radius:4px;padding:0 2px}
 /* The waveform's height from its control, and the phosphor screen: dark on both themes, P31 green. */
 .live-output-scope .live-scope{height:var(--scope-height,80px)}
 .live-output-scope .live-scope[data-phosphor]{background:#030a06;--scope-phosphor:#56ff9a;--scope-grid:#3f8f62}

@@ -1,6 +1,6 @@
+import {Dropdown} from '../../components/Dropdown.tsx';
 import {Box, Button, chakra, Flex, Heading, Link, Stack, Text} from '@chakra-ui/react';
 import {useMemo, useState} from 'react';
-import {NativeSelectField, NativeSelectRoot} from '../../components/chakra-ui/native-select.tsx';
 import {LumatoneChordCard} from '../chords/LumatoneChordCard.tsx';
 import {chordLabel, noteName, pitchLabel} from '../leadSheet/labels.ts';
 import type {LabelMode} from '../leadSheet/labels.ts';
@@ -17,10 +17,8 @@ export function ExerciseTranscriptions({score, onPlayChord, onPlayNote, onSectio
     <Heading size="md">{score.title}</Heading>
     <Text fontSize="sm" color="fg.muted">Exercises by Dustin Getz · Lumatone transcription</Text>
     <Flex gap={3} wrap="wrap" align="center">
-      <NativeSelectRoot size="sm" width="min(100%, 30rem)">
-        <NativeSelectField aria-label="Exercise section" value={sectionIndex} items={score.sections.map((item, index) => ({label: item.title, value: String(index)}))}
-          onChange={event => {onSectionChange(); setSectionIndex(Number(event.currentTarget.value));}}/>
-      </NativeSelectRoot>
+      <Dropdown style={{width: 'min(100%, 30rem)'}} aria-label="Exercise section" value={sectionIndex} items={score.sections.map((item, index) => ({label: item.title, value: String(index)}))}
+        onValueChange={choiceValue => {onSectionChange(); setSectionIndex(Number(choiceValue));}}/>
       <Button size="sm" variant="outline" onClick={() => setMode(current => current === 'dozenal' ? 'jazz' : 'dozenal')}>Labels: {mode === 'dozenal' ? 'Dozenal' : 'Jazz'}</Button>
       <Flex as="label" gap={2} fontSize="sm"><input type="checkbox" checked={transitions} onChange={event => setTransitions(event.target.checked)}/>Previous voicing &amp; root arrows</Flex>
       <Link href={`/lumatone-exercises/${score.source}#page=${section.events[0].page}`} target="_blank" rel="noreferrer" textDecoration="underline">Source PDF</Link>

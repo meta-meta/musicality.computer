@@ -1,3 +1,4 @@
+import {Dropdown} from './components/Dropdown.tsx';
 import {Box, Button, Flex, Heading, Link, Stack, Text} from '@chakra-ui/react';
 import {Component, useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
@@ -89,15 +90,14 @@ function ArrangementXR() {
         <Button disabled={selected === 0} onClick={() => setSelected(value => value - 1)}>Previous attack</Button>
         <Button disabled={selected === stellaMelody.length - 1} onClick={() => setSelected(value => value + 1)}>Next attack</Button>
         <Flex as="label" gap={2} align="center">Go to
-          <select aria-label="Go to bars" defaultValue="" onChange={event => {
-            const beat = Number(event.target.value) * 16;
+          <Dropdown aria-label="Go to bars" value="" onValueChange={choiceValue => {
+            const beat = Number(choiceValue) * 16;
             const index = stellaMelody.findIndex(note => note.start >= beat);
             setSelected(index < 0 ? stellaMelody.length - 1 : index);
-            event.target.value = '';
           }}>
             <option value="" disabled>Choose…</option>
             {Array.from({length: 8}, (_, index) => <option key={index} value={index}>Bars {index * 4 + 1}–{index * 4 + 4}</option>)}
-          </select>
+          </Dropdown>
         </Flex>
         <Flex as="label" gap={2} align="center"><input type="checkbox" checked={showChords} onChange={event => setShowChords(event.target.checked)}/>Chords</Flex>
         <Flex as="label" gap={2} align="center"><input type="checkbox" checked={showMelody} onChange={event => setShowMelody(event.target.checked)}/>Melody</Flex>

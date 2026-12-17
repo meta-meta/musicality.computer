@@ -1,5 +1,9 @@
 # musicality.computer web
 
+## Dropdowns in headset panels
+
+Use [Dropdown](src/components/Dropdown.tsx) for single choices. It turns option children or an items array into a Chakra listbox rendered in the page. Set a controlled value and use `onValueChange` for the selected string. Native picker windows are invisible in the headset WebView. For multi-select controls use the existing [Chakra select wrappers](src/components/chakra-ui/select.tsx).
+
 ## Public arrangements and private collections
 
 Your hand-made arrangements (S’Wonderful, Stella by Starlight, This Will Be Our
@@ -1210,3 +1214,60 @@ MIDI listening), and `focusPlugin.ts` (the optional plugin loader).
 
 It has been checked with the test tone only, not yet with a microphone or a MIDI
 device.
+
+## Theremin Performance Guide
+
+Open **Performance guide** from the theremin menu or visit `/theremin/performance`. The standalone page starts in Listen mode and uses the saved browser voice. Choose a melody, start audio and press Play. Select Play along or Solo practice to show the pad. Hold the pad at the moving colored line. Move right to raise pitch and up to increase gain. Release during gaps. Piano backing is optional. The voice editor at `/theremin/voice` also has a collapsible guide in Browser audition. The controls-only headset panel stays unchanged.
+
+The fixed NOW line shows two seconds behind and six ahead. The band spans ±50 cents. The grade uses a 120 ms median of absolute error, while arrows and signed cents report current deviation. Positive is sharp. Diagnostics show the zero-based note index (−1 during rests), transport, MIDI, Hz and gate. Two seconds of history appear behind NOW. Review retains up to 36,000 samples in memory, including previous passes on the same time axis. Changing track or transposition resets playback.
+
+Open a local UTF-8 USTX (up to 4 MB) with a monophonic voice track. Timing uses project resolution (default 480), tempo changes or root BPM when no map exists, and part offsets. Voicebanks and wave parts are ignored. The three starter charts come from `theremin_openutau_starter_pack.zip` v1. All 150 note pitches, starts and ends match the companion MIDI exports. The manifest agrees on meter, tempo, note counts, pre-roll and duration. Source scores and OpenUtau playback remain unverified.
+
+**Night Signal** is an original expressive example. The guide evaluates note-relative pitch points (including negative offsets, snap_first and io/l/i/o/sp), part-relative pitd in cents and vibrato with fades, phase and drift. The ribbon, pad and judge share the resulting fractional MIDI target. Rests stay empty. For flat tracks, **Add slides & vibrato** generates optional phrasing in memory and resets playback. It leaves the imported project unchanged.
+
+The reference is OpenUtau [RenderPhrase](https://github.com/openutau/OpenUtau/blob/master/OpenUtau.Core/Render/RenderPhrase.cs) and [UNote](https://github.com/openutau/OpenUtau/blob/master/OpenUtau.Core/Ustx/UNote.cs). The browser evaluates continuously and combines neighboring bends within a part. It does not reproduce engine tick quantization, phoneme timing, singer-specific modulation, expression graphs or volume articulation. Native VOCALOID project formats are unsupported. Sampled parity with OpenUtau remains unverified.
+
+The browser reads the clamped frequency and gain from `VoiceEngine.play` and scales gain by requested master level. The audio context supplies song time. As with Unity's `Musicality/Theremin.cs` these are synth inputs. Faust smooths individual partials internally. The guide cannot measure that smoothing, output latency or audible loudness. It uses 12-TET with A4 at 440 Hz and the existing pad range C1–C8. No microphone or headset tracking is involved.
+
+### Listening and practice
+
+- **Listen** mutes the pad during playback and plays the target through a second Faust voice using the audition settings. **Play along** keeps both voices audible. **Solo practice** scores the pad alone. Guide volume is independent. The display frame drives guide parameter changes from audio clock time, so this is not sample-accurate automation.
+- Speed changes the song clock from 0.25× to 1.5×. Pitch stays fixed at each song position. Vibrato slows with the song.
+- Pause, scrub to the start and press **Set A**. Scrub to the end and press **Set B**, then enable **Loop A–B**. **Auto-retry** works outside manual loops. After 350 ms of sustained misses, it goes back up to 2.5 song seconds and retries up to twice. Silence does not trigger it.
+- Pause or stop and choose **Review take**. Scrub the review slider to inspect the gold pitch trace against the target. Restart or clear the take to discard it. No audio is recorded.
+
+The guide uses [Tonnegg pitch colors](src/visualizer/color.ts) along the target, including slides. Small breaks in the target line mark repeated pitches. In Listen and Play along, the guide voice briefly dips in volume between consecutive same-pitch notes. The pad, piano and scoring are unchanged. **Dozenal labels** switches the grid and current target to the Lumatone notation with C4 as zero in octave 4. Set this under **Keyboard and tuning** on the main menu. The guide, play pad and voice editor share this choice on the same browser and origin. Conventional guide labels follow the displayed key signature after keyboard transposition. Minor keys use a raised seventh when that pitch occurs. Neither display choice affects tuning or scoring.
+
+The classical pieces are full-length reductions for a single theremin line and piano, with newly shaped slides, vibrato and rubato. Some ornaments and inner voices are simplified. Pitch and rhythm references were [Saint-Saëns, The Swan](https://www.mfiles.co.uk/scores/saint-saens-carnival-of-the-animals-the-swan.htm), [Rachmaninoff, Vocalise](https://www.alexanderpeppe.com/midi/123-rachmaninoff-vocalise-op-34-no-14-vers-1-a3483c17/) and [Debussy, Clair de lune](https://www.mfiles.co.uk/scores/debussy-clair-de-lune.htm). Orbital Drift and Last Transmission are original studies in wide slides.
+
+### MIDI piano backing
+
+Enable **Piano backing** in any browser practice mode. Each of the nine songs has an original MIDI accompaniment that follows the guide clock, speed, transpose, loop and retry position. The piano has its own level and stays out of scoring. **Save MIDI** downloads the bundled arrangement.
+
+Each piano has its own seven controls. On **Studio piano**, adjust brightness, body decay, inharmonicity, second-string level, detune, hammer tone and felt noise. On **DX7-style EP**, FM depth sets the modulation amount and FM decay controls how quickly the tone softens. Tine level and decay shape the bright attack. Chorus level and detune adjust the second FM pair. Body decay sets the length of the underlying tone.
+
+Select **Physical piano** to adjust hammer hardness, strike position along the string, decay, stiffness, second-string level, detune in cents and felt noise. Adjustments reach the running instrument without restarting playback. Listen for changes to hammer hardness on the next strike. The model settings carry across songs and sound changes while the guide is open. **Reset piano model** restores only the seven sliders.
+
+Choose Studio piano for a soft additive tone, DX7-style EP for an original six-operator FM patch, or Physical piano for a felt hammer exciting two sets of damped, inharmonic string modes. The models share a 12-voice Faust worklet. The FM patch has no preset or SysEx import. The physical model omits the full soundboard and sympathetic strings.
+
+**Open MIDI** loads a local format 0 or 1 file up to 2 MB. Select one pitched track. The file uses its own tempo map and starts at guide time zero. Positive delay moves it later. Match the arrangement and pre-roll to the melody. Notes, velocity and sustain pedal are supported. Drum channel 10, program changes and other controllers are ignored. Seeking into a held note strikes it again. The scheduler sends note boundaries to the Faust worklet up to 120 ms ahead using audio-clock timestamps. Pause, speed changes, loops and seeks cancel the old queue. If a UI stall outlasts that window, playback resumes at the current chord. Piano on/off, instrument, level and each model’s parameters persist locally across songs and sessions. Each song remembers its own imported MIDI, track and delay. Local guide files are identified by filename. Reloading clears imported files and their track and delay choices.
+
+The [arrangement builder](scripts/classical-piano.mjs) reads [score data](scripts/guide-scores/) in 480 ticks per quarter note. Both parts use the same tempo changes in integer microseconds per quarter, including piano introductions and phrase endings. Run `node scripts/build-guide-midi.mjs` to regenerate the three classical USTX guides and bundled MIDI files. At normal speed The Swan runs about 2:32, Clair de lune 4:25 and Vocalise 5:32.
+
+Run `npm run build:guide-piano` from web/ after changing the piano DSP or arrangements. This builds the Faust factories and mixer in `public/dsp`, tests every control against a reference strike, writes the [Studio](src/thereminVoice/guide/studio.json), [DX7-style](src/thereminVoice/guide/electric.json) and [physical](src/thereminVoice/guide/physical.json) slider definitions from Faust metadata and regenerates `public/guide-midi`. It checks chord output, sustain, release and retriggering at 44.1 and 48 kHz.
+
+### Student performance guide
+
+The development headset menu at `/theremin/menu` requires the companion MusicalityVR changes on the theremin-synth-upgrade worktree. The development-only Student flag exposes **Performance guide**. The panel opens 95 cm forward and 5 cm above eye level. Single presses of the left menu button hide and resume the same WebView. Two presses within 360 ms return to the main menu. The main menu's optional user voice preset checkbox saves the lowest frequency, octave dial and distance to the lowest pitch together. Older presets and presets without that option leave the range alone.
+
+In **Keyboard and tuning**, **Song key** places the red C tick on the selected tonic after transposition. For minor keys choose tonic or relative major. **Concert** fixes C to sounding C. **Custom** assigns C to any pitch class. Colors, black and white keys, and note or dozenal labels move together. A4 defaults to 440 Hz and tunes the grid, guide and piano. At a half-semitone boundary the higher note wins. Refit after changing A4. Imported melodies default to concert C in Song key mode.
+
+Power on the local theremin, choose a piece and transpose it if needed. **Fit range** rounds the outer pitches (including slides and vibrato) outward to tuned 12-EDO notes, then adds six semitones on each side, including the extra 10% on the near end. It preserves playing distance. Choose piano backing if desired and press **Play**. Drag the score horizontally to scrub on either desktop or headset. The whole visible width covers eight seconds. The headset previews a drag or horizontal tilt of either thumbstick locally and sends the final seek to Unity on release. Clicking a stick toggles only its own pointer. Tooltips use head direction with a 25° entry and 31° exit cone for each controller. The right grip hint follows Frequency viz. Use either horizontal bar to reposition the panel or drag its curved top-right handle to resize uniformly around the center without moving the panel.
+
+The [Student page](src/thereminVoice/guide/StudentGuide.tsx) sends 100 Hz pitch samples in MIDI cents, separate visual gaps at repeated pitches and sorted piano events in seconds. Unity runs the falling guide and native Faust accompaniment on the DSP clock even with the menu hidden. The spatial piano follows the visible menu, retains its last position while hidden and uses the same Meta XR room send as the theremin. The panel follows the Unity clock between updates. Both displays use the same keyboard reference. The line below the ruler thins and fades. Green indicates a sounding note within 25 cents, blue within 50, yellow within 100 and red beyond that. Silent playing has a muted trail. Sounding pitches within 50 cents continuously shed fragments in the target color.
+
+The gold trace shows up to two seconds of played pitch from Unity, sampled on the song grid. The readout shows the instrument’s current pitch in Hz, nearest note, error in cents and normalized gain. This is the input to the voice, independent of speaker volume. The guide widens with the target gain. The spatial trail width reflects played gain. A hollow gold dot on the web guide shows silent pitch. The cyan meter suggests a band within 18 percentage points of the envelope and up to 4% during rests. Following it adds sparks. Pitch grades stay independent. The clock sends recent samples whenever the previous write finishes, at most once per frame. The canvas and meter update outside React state.
+
+The headset supports the nine bundled melodies. Use **Set A** and **Set B** at the playhead, then enable **Loop A–B**. Keep the points at least 0.1 seconds apart. Unity wraps both parts on the same DSP clock with the panel hidden. Piano notes already held at A are struck again. **Clear loop** restores the whole piece. The browser's Listen demonstration, local melody imports, retry and review remain available on the desktop page. The standalone browser uses the Faust worklet. After changing the piano DSP, rebuild its web artifacts first, then run `Native/GuidePiano/Build.ps1` from the Unity worktree before packaging the development app.
+
+Run `node --test scripts/theremin-guide.test.mjs` with Node 24+ from this directory.

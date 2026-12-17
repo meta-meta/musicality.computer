@@ -1,8 +1,8 @@
+import {Dropdown} from './components/Dropdown.tsx';
 import {Box, Button, Flex, Heading, Input, Stack, Text} from '@chakra-ui/react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {WebMidi} from 'webmidi';
 import type {NoteMessageEvent} from 'webmidi';
-import {NativeSelectField, NativeSelectRoot} from './components/chakra-ui/native-select.tsx';
 import {ChordDataFrame} from './lumatone/chords/ChordPrimitives.tsx';
 import {LumatoneChordCard} from './lumatone/chords/LumatoneChordCard.tsx';
 import {useCurrentLumatoneChord} from './lumatone/chords/useCurrentLumatoneChord.ts';
@@ -133,27 +133,25 @@ export function LumatoneComposer() {
             Composer sequence:
           </Heading>
 
-          <NativeSelectRoot size="sm" width="16rem">
-            <NativeSelectField
-              value={selectedCompositionId ?? ''}
-              onChange={(event) => {
-                const selectedId = event.currentTarget.value || null;
-                if (!selectedId) {
-                  dispatch(compositionNewDraft());
-                  setCompositionNameInput('');
-                  return;
-                }
-                dispatch(compositionSelect(selectedId));
-              }}
-            >
-              <option value="">Draft (unsaved)</option>
-              {compositions.map((composition) => (
-                <option key={composition.id} value={composition.id}>
-                  {composition.name}
-                </option>
-              ))}
-            </NativeSelectField>
-          </NativeSelectRoot>
+          <Dropdown aria-label="Composition" style={{width: '16rem'}}
+            value={selectedCompositionId ?? ''}
+            onValueChange={choiceValue => {
+              const selectedId = choiceValue || null;
+              if (!selectedId) {
+                dispatch(compositionNewDraft());
+                setCompositionNameInput('');
+                return;
+              }
+              dispatch(compositionSelect(selectedId));
+            }}
+          >
+            <option value="">Draft (unsaved)</option>
+            {compositions.map((composition) => (
+              <option key={composition.id} value={composition.id}>
+                {composition.name}
+              </option>
+            ))}
+          </Dropdown>
 
           <Input
             size="sm"

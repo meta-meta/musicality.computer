@@ -1,3 +1,4 @@
+import {Dropdown} from '../components/Dropdown.tsx';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {PointerEvent as ReactPointerEvent} from 'react';
@@ -326,10 +327,10 @@ export function TuningControl({tuning, inUse, style, colorOf, onChange}: {
       <div className="tuning-recipe">
         {(['x', 'y'] as const).map(axis => (
           <label key={axis}>{axis === 'x' ? '→ ×' : '↑ ×'}
-            <select value={recipe[`${axis}Prime`]} aria-label={`Prime along the ${axis === 'x' ? 'horizontal' : 'vertical'} axis`}
-              onChange={event => setRecipe(current => ({...current, [`${axis}Prime`]: Number(event.currentTarget.value)}))}>
+            <Dropdown value={recipe[`${axis}Prime`]} aria-label={`Prime along the ${axis === 'x' ? 'horizontal' : 'vertical'} axis`}
+              onValueChange={choiceValue => setRecipe(current => ({...current, [`${axis}Prime`]: Number(choiceValue)}))}>
               {PRIMES.map(prime => <option key={prime} value={prime} disabled={prime === recipe[axis === 'x' ? 'yPrime' : 'xPrime']}>{prime}</option>)}
-            </select>
+            </Dropdown>
           </label>
         ))}
         {extent('xNegative', '← powers')}{extent('xPositive', '→ powers')}{extent('yNegative', '↓ powers')}{extent('yPositive', '↑ powers')}

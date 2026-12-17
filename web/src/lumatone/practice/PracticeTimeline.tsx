@@ -1,3 +1,4 @@
+import {Dropdown} from '../../components/Dropdown.tsx';
 import {Box, Button, chakra, Flex, Stack, Text} from '@chakra-ui/react';
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {PracticeTempoInput} from './PracticeTempoInput.tsx';
@@ -92,18 +93,18 @@ export function PracticeTimeline({beat, entryBeat, endBeat, pass, running, pendi
       <Text fontSize="xs" color="fg.muted">?: show all keyboard shortcuts · Space: play/pause from anywhere except a text field · [ / ]: previous/next note · , / .: previous/next note group (when Note groups is on) · Shift+[ / Shift+]: previous/next loop point or track boundary · ← / →: previous/next bar · ↑ / ↓: tempo ±1 BPM (Shift: ±10), also while playing · C: play current chord · M: metronome on/off · R: loop on/off. The other shortcuts leave text fields, menus and sliders alone. Drag on the Loop lane above the melody to set loop points directly.</Text>
       <Flex gap={3} wrap="wrap" align="center" fontSize="sm">
         <Flex as="label" gap={2}>Loop start
-          <select aria-label="Loop start" disabled={running} value={loopStart ?? ''} onChange={event => onLoopStart(event.target.value === '' ? null : Number(event.target.value))}>
+          <Dropdown aria-label="Loop start" disabled={running} value={loopStart ?? ''} onValueChange={choiceValue => onLoopStart(choiceValue === '' ? null : Number(choiceValue))}>
             <option value="">{START < 0 ? 'Beginning (pickup)' : 'Beginning'}</option>
             {loopStart !== null && !bars.includes(loopStart) && <option value={loopStart}>{beatLabel(loopStart)}</option>}
             {bars.map((start, i) => <option key={start} value={start}>Bar {i + 1}</option>)}
-          </select>
+          </Dropdown>
         </Flex>
         <Flex as="label" gap={2}>Loop end
-          <select aria-label="Loop end" disabled={running} value={loopEnd ?? ''} onChange={event => onLoopEnd(event.target.value === '' ? null : Number(event.target.value))}>
+          <Dropdown aria-label="Loop end" disabled={running} value={loopEnd ?? ''} onValueChange={choiceValue => onLoopEnd(choiceValue === '' ? null : Number(choiceValue))}>
             <option value="">End of piece</option>
             {loopEnd !== null && !ends.includes(loopEnd) && <option value={loopEnd}>{beatLabel(loopEnd)}</option>}
             {ends.map((end, i) => <option key={end} value={end}>After bar {i + 1}</option>)}
-          </select>
+          </Dropdown>
         </Flex>
         <Button size="xs" variant="outline" disabled={running || position >= END} onClick={() => onLoopStart(Math.round(position * 6) / 6)}>Set start here</Button>
         <Button size="xs" variant="outline" disabled={running || position <= START} onClick={() => onLoopEnd(Math.round(position * 6) / 6)}>Set end here</Button>

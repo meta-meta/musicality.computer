@@ -1,3 +1,4 @@
+import {Dropdown} from '../Dropdown.tsx';
 import { Input } from '@chakra-ui/react'
 import { useState } from 'react'
 import { rateInHertz, rateInUnit, type RateUnit } from './frequency.ts'
@@ -29,16 +30,16 @@ export default function PickerConfiguration({ settings, kind, unit, label, disab
   }
   const numberProps = { disabled }
   return <details className="picker-configuration"><summary>{label} mapping & landmarks</summary><div className="picker-configuration-fields">
-    <label className="field-label">Twelve o’clock<select className="text-input" value={settings.reference} disabled={disabled} onChange={e => update({ reference: e.target.value as PickerSettings['reference'] })}>
+    <label className="field-label">Twelve o’clock<Dropdown aria-label="Twelve o’clock" className="text-input" value={settings.reference} disabled={disabled} onValueChange={choiceValue => update({ reference: choiceValue as PickerSettings['reference'] })}>
       {kind === 'frequency' && <option value="c">Written C · tuned from A4</option>}
       <option value="one-hz">1 Hz · 60 BPM</option><option value="custom">Custom reference</option>
-    </select></label>
+    </Dropdown></label>
     {settings.reference === 'custom' && <NumberSetting {...numberProps} label={`Twelve o’clock reference (${unit})`} value={rateInUnit(settings.customReferenceHz, unit)} min={rateInUnit(.000001, unit)} max={rateInUnit(1000000, unit)} onChange={n => update({ customReferenceHz: rateInHertz(n, unit) })}/>}
     <p className="picker-setting-hint">Top = {Number(clockReferenceHz(settings).toPrecision(10))} Hz and its octave equivalents. Changing the reference does not retune the object.</p>
-    <label className="field-label">Landmarks<select className="text-input" value={settings.landmarks} disabled={disabled} onChange={e => update({ landmarks: e.target.value as PickerSettings['landmarks'] })}>
+    <label className="field-label">Landmarks<Dropdown aria-label="Landmarks" className="text-input" value={settings.landmarks} disabled={disabled} onValueChange={choiceValue => update({ landmarks: choiceValue as PickerSettings['landmarks'] })}>
       {kind === 'frequency' ? <><option value="equal">Equal divisions · 12-TET by default</option><option value="ratios">Custom octave ratios</option></> : <option value="bpm">BPM multiples · integers by default</option>}
       <option value="none">Off · continuous rate</option>
-    </select></label>
+    </Dropdown></label>
     {settings.landmarks === 'equal' && <NumberSetting {...numberProps} label="Equal divisions per octave" value={settings.divisions} min={2} max={72} onChange={divisions => update({ divisions })}/>}
     {settings.landmarks === 'ratios' && <label className="field-label">Octave ratios (fractions or decimals)<Input className="text-input" key={settings.ratios.join(',')} defaultValue={settings.ratios.map(n => Number(n.toPrecision(12))).join(', ')} disabled={disabled} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} onBlur={e => {
       try { update({ ratios: parseRatios(e.target.value) }); setError('') }
@@ -47,10 +48,10 @@ export default function PickerConfiguration({ settings, kind, unit, label, disab
     {settings.landmarks === 'bpm' && <NumberSetting {...numberProps} label="Base BPM landmark step" value={settings.bpmStep} min={.001} max={100} onChange={bpmStep => update({ bpmStep })}/>}
     {kind === 'frequency' && <>
       <NumberSetting {...numberProps} label="Tuning A4 (Hz)" value={settings.a4Hz} min={1} max={20000} onChange={a4Hz => update({ a4Hz })}/>
-      <label className="field-label">Written C sounds as<select className="text-input" value={settings.instrument} disabled={disabled} onChange={e => update({ instrument: e.target.value as PickerSettings['instrument'] })}><option value="concert">Concert C · no transposition</option><option value="bb">B♭ · two semitones below</option><option value="eb">E♭ · nine semitones below</option><option value="f">F · seven semitones below</option><option value="custom">Custom transposition</option></select></label>
+      <label className="field-label">Written C sounds as<Dropdown aria-label="Written C sounds as" className="text-input" value={settings.instrument} disabled={disabled} onValueChange={choiceValue => update({ instrument: choiceValue as PickerSettings['instrument'] })}><option value="concert">Concert C · no transposition</option><option value="bb">B♭ · two semitones below</option><option value="eb">E♭ · nine semitones below</option><option value="f">F · seven semitones below</option><option value="custom">Custom transposition</option></Dropdown></label>
       {settings.instrument === 'custom' && <NumberSetting {...numberProps} label="Written-to-sounding offset (semitones)" value={settings.customTranspose} min={-48} max={48} onChange={customTranspose => update({ customTranspose })}/>}
       {landmarkRootHz !== undefined ? <p className="picker-setting-hint">Landmarks follow the scene base: {Number(landmarkRootHz.toPrecision(10))} Hz. Clock orientation remains independent.</p> : <>
-        <label className="field-label">Landmark tuning root<select className="text-input" value={settings.tuningRoot} disabled={disabled} onChange={e => update({ tuningRoot: e.target.value as PickerSettings['tuningRoot'] })}><option value="c">Written C from A4 and transposition</option><option value="custom">Custom sounding frequency</option></select></label>
+        <label className="field-label">Landmark tuning root<Dropdown aria-label="Landmark tuning root" className="text-input" value={settings.tuningRoot} disabled={disabled} onValueChange={choiceValue => update({ tuningRoot: choiceValue as PickerSettings['tuningRoot'] })}><option value="c">Written C from A4 and transposition</option><option value="custom">Custom sounding frequency</option></Dropdown></label>
         {settings.tuningRoot === 'custom' && <NumberSetting {...numberProps} label="Landmark root (Hz)" value={settings.customTuningHz} min={.000001} max={1000000} onChange={customTuningHz => update({ customTuningHz })}/>}
       </>}
     </>}

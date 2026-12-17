@@ -1,3 +1,4 @@
+import {Dropdown} from './components/Dropdown.tsx';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Box, Button, Flex, Heading, HStack, Input, Link, Stack, Text, Textarea} from '@chakra-ui/react';
@@ -31,7 +32,6 @@ import {pitchLabel} from './lumatone/leadSheet/labels.ts';
 import {Slider} from './components/chakra-ui/slider.tsx';
 import {Switch} from './components/chakra-ui/switch.tsx';
 import {StepperInput} from './components/chakra-ui/stepper-input.tsx';
-import {NativeSelectField, NativeSelectRoot} from './components/chakra-ui/native-select.tsx';
 import {useColorMode} from './components/chakra-ui/color-mode.tsx';
 import {useTitle} from './useTitle.tsx';
 import {IoChevronDown, IoChevronForward} from 'react-icons/io5';
@@ -102,11 +102,9 @@ function Choice<T extends string>({label, value, options, onChange}: ChoiceProps
   return (
     <Flex alignItems="center" justifyContent="space-between" gap={2} fontSize="sm">
       <Text flexShrink={0}>{label}</Text>
-      <NativeSelectRoot size="sm" width="13rem">
-        <NativeSelectField aria-label={label} value={value} onChange={event => onChange(event.currentTarget.value as T)}>
-          {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </NativeSelectField>
-      </NativeSelectRoot>
+      <Dropdown style={{width: '13rem'}} aria-label={label} value={value} onValueChange={choiceValue => onChange(choiceValue as T)}>
+        {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </Dropdown>
     </Flex>
   );
 }

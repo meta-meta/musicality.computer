@@ -1,3 +1,4 @@
+import {Dropdown} from '../../components/Dropdown.tsx';
 import {Box, Flex, Text} from '@chakra-ui/react';
 import {memo, useMemo, useState} from 'react';
 import {useColorMode} from '../../components/chakra-ui/color-mode.tsx';
@@ -25,9 +26,9 @@ export const PracticeLyrics = memo(function PracticeLyrics({lyrics, beat, countI
   return <Box as="section" aria-label="Timed lyrics" borderWidth="1px" borderRadius="md" p={3}>
     <Flex gap={3} align="center" mb={2}>
       <Text fontSize="xs" color="fg.muted">Lyrics</Text>
-      {verses.length > 1 && <label>Verse <select aria-label="Lyric verse" value={verse} onChange={event => setSelectedVerse(event.target.value)}>
+      {verses.length > 1 && <label>Verse <Dropdown aria-label="Lyric verse" value={verse} onValueChange={choiceValue => setSelectedVerse(choiceValue)}>
         {verses.map(value => <option key={value} value={value}>{value}</option>)}
-      </select></label>}
+      </Dropdown></label>}
     </Flex>
     <style>{'@media (prefers-reduced-motion: reduce) { .practice-lyric-cue { transition: none !important; } }'}</style>
     {rows.map((lineIndex, row) => {

@@ -10,7 +10,7 @@ export const MENU_REQUEST_KEY = 'theremin.menu.request.v1';
 export const MENU_CURRENT_KEY = 'theremin.menu.current.v1';
 
 export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser';
-export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'load' | 'delete' | 'buy' | 'toggle';
+export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'load' | 'delete' | 'buy' | 'toggle' | 'guide';
 
 /** The headset's scene switches (ThereminSceneToggles). */
 export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'ampViz' | 'mirror' | 'controllerModels' | 'controllerTooltips';
@@ -26,6 +26,7 @@ export type MenuRequest = {
   kind?: ListKind;
   name?: string;
   overwrite?: boolean;
+  saveRange?: boolean;
   /** A space preset's settings, as JSON text. */
   settings?: string;
   /** The default a user voice preset was saved from. */
@@ -98,8 +99,11 @@ export class MenuClient {
       }, request.op === 'buy' ? PURCHASE_TIMEOUT_MS : REPLY_TIMEOUT_MS);
       this.waiting.set(seq, {resolve, reject, timer});
     });
-    localStorage.setItem(MENU_REQUEST_KEY, JSON.stringify({...request, page, seq} satisfies MenuRequest));
-    const answer = await reply;
+    const message=JSON.stringify({...request,page,seq} satisfies MenuRequest);
+    localStorage.setItem(MENU_REQUEST_KEY,message);
+    const answer = await reply.finally(()=>{
+      if (request.op==='guide' && localStorage.getItem(MENU_REQUEST_KEY)===message) localStorage.removeItem(MENU_REQUEST_KEY);
+    });
     if (!answer.ok) throw new MenuError(answer.error || 'The headset refused.');
     return answer;
   }

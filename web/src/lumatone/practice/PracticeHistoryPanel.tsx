@@ -1,3 +1,4 @@
+import {Dropdown} from '../../components/Dropdown.tsx';
 import {usePracticeScore} from './PracticeScoreContext.tsx';
 import {Box, Button, chakra, Flex, Heading, Stack, Text} from '@chakra-ui/react';
 import {memo, useCallback, useMemo, useRef, useState} from 'react';
@@ -91,9 +92,9 @@ export const PracticeHistoryPanel = memo(function PracticeHistoryPanel({data, er
         {(selectedBar!==null || selectedPass!==null) && <Button size="xs" variant="outline" alignSelf="start" onClick={()=>{setSelectedBar(null);setSelectedPass(null);setPage(0);}}>Review entire session</Button>}
         <Text fontSize="xs" color="fg.muted">{session.title ?? session.piece} · {historySessionContext(session, mode).label} · {session.settings.bpm} BPM · melody transposition {session.settings.transpose} semitones · {session.settings.loop ? `loop ${session.settings.loopStart ?? -1} to ${session.settings.loopEnd ?? 128} beats` : 'loop off'} · octave-up acceptance {session.settings.allowLowOctaveUp ? 'on' : 'off'} · input correction {session.settings.latencyMs} ms</Text>
         <Flex as="label" gap={2} fontSize="sm">Show
-          <select aria-label="History judgement filter" value={filter} onChange={event => {setFilter(event.target.value); setPage(0);}}>
+          <Dropdown aria-label="History judgement filter" value={filter} onValueChange={choiceValue => {setFilter(choiceValue); setPage(0);}}>
             <option value="all">All judgements</option><option value="pitch">Pitch errors</option><option value="timing">Early / late</option><option value="hits">Full hits</option>
-          </select>
+          </Dropdown>
         </Flex>
         <Box overflowX="auto">
           <table style={{width: '100%', borderCollapse: 'collapse', fontSize: 12, textAlign: 'left'}}>

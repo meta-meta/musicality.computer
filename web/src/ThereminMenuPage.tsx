@@ -1,3 +1,4 @@
+import {KeyboardSettings} from './thereminMenu/KeyboardSettings.tsx';
 import {useEffect, useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Badge, Box, Button, Flex, Heading, Input, SimpleGrid, Stack, Text} from '@chakra-ui/react';
@@ -132,9 +133,11 @@ function AddOnRow({addon, busy, onBuy, toggle}: {addon: AddOn; busy: boolean; on
 
 export default function ThereminMenuPage() {
   useTitle('Theremin · musicality.computer');
+  const [saveRange,setSaveRange]=useState(false);
   const client = useMemo(() => new MenuClient(), []);
   const [lists, setLists] = useState<MenuLists>(EMPTY);
   const [addons, setAddons] = useState<AddOn[]>([]);
+  const student = addons.some(addon => addon.id === 'student' && addon.owned);
   const [tinkerer, setTinkerer] = useState(false);
   const [toggles, setToggles] = useState<Toggles | null>(null);
   const [connected, setConnected] = useState(false);
@@ -195,7 +198,7 @@ export default function ThereminMenuPage() {
 
   const saveVoice = (kind: ListKind, name: string) => void run(`Saved ${name}.`, async () => {
     const basedOn = current.voice?.basedOn ?? '';
-    await client.send({op: 'saveVoice', kind, name, overwrite: true, basedOn});
+    await client.send({op: 'saveVoice', kind, name, overwrite: true, basedOn, saveRange:kind==='voiceUser' && saveRange});
     setCurrent({...readCurrent(), voice: {kind, name, basedOn: kind === 'voiceDefault' ? name : basedOn}});
   });
 
@@ -256,6 +259,8 @@ export default function ThereminMenuPage() {
       <Stack gap={3} maxW="720px" mx="auto">
         <Flex alignItems="center" gap={2}>
           <Heading as="h1" size="md" flex="1">Theremin</Heading>
+          {(student || (!connected && waited && !('__thereminPageId' in window))) &&
+            <Button asChild size="sm" variant="outline"><a href={student?"/theremin/performance?headset=1":"/theremin/performance"}>Performance guide</a></Button>}
           {busy && <Text fontSize="xs" color="fg.muted">Working…</Text>}
         </Flex>
         {!connected && (
@@ -267,6 +272,7 @@ export default function ThereminMenuPage() {
         {error && <Text fontSize="sm" color="fg.error">{error}</Text>}
 
         <Section title="Voice presets" detail="The knobs on the theremin play each preset's macros. Save keeps the voice as the knobs left it.">
+          <label><input type="checkbox" checked={saveRange} onChange={e=>setSaveRange(e.target.checked)}/> Save lowest frequency, octaves and low-note distance with user preset</label>
           <SaveRow placeholder={userVoiceName} busy={busy || !connected} onSave={name => saveVoice('voiceUser', name)}
             extra={(name, problem) => tinkerer && (
               <Button size="sm" variant="outline" disabled={busy || !connected || !!problem}
@@ -326,12 +332,16 @@ export default function ThereminMenuPage() {
           </Section>
         )}
 
+        <Section title="Keyboard and tuning">
+          {toggles && <ToggleRow label="Frequency viz" checked={toggles.freqViz}
+            onChange={on => toggle('freqViz', on)}/>}
+          <KeyboardSettings student={student}/>
+        </Section>
         <Section title="Show">
           {!toggles && <Text fontSize="sm" color="fg.muted">Shown once the headset answers.</Text>}
           {toggles && (
             <Stack gap={2}>
-              <ToggleRow label="Frequency viz" checked={toggles.freqViz}
-                onChange={on => toggle('freqViz', on)}/>
+
               <ToggleRow label="Amplitude viz" checked={toggles.ampViz}
                 onChange={on => toggle('ampViz', on)}/>
               <ToggleRow label="Waveform" checked={toggles.waveform} onChange={on => toggle('waveform', on)}/>

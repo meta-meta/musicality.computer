@@ -1,6 +1,6 @@
+import {Dropdown} from '../../components/Dropdown.tsx';
 import {Box, chakra, Code, Flex, Heading, Stack, Text} from '@chakra-ui/react';
 import {useMemo, useState} from 'react';
-import {NativeSelectField, NativeSelectRoot} from '../../components/chakra-ui/native-select.tsx';
 import sWonderful from '../chordCharts/sWonderful.ts';
 import stellaByStarlight from '../chordCharts/stellaByStarlight.ts';
 import thisWillBeOurYear from '../chordCharts/thisWillBeOurYear.ts';
@@ -44,17 +44,15 @@ export function LumatoneTranscriptions() {
       <Heading size="md">Transcriptions:</Heading>
       {!transcriptionOptions.length && <Text>No local transcriptions are installed.</Text>}
 
-      <NativeSelectRoot size="sm" width="min(100%, 30rem)">
-        <NativeSelectField
-          aria-label="Transcription"
-          value={selectedTranscription}
-          onChange={(event) => {
-            releasePreview(); setError('');
-            setSelectedTranscription(event.currentTarget.value as TranscriptionId);
-          }}
-          items={transcriptionOptions}
-        />
-      </NativeSelectRoot>
+      <Dropdown style={{width: 'min(100%, 30rem)'}}
+        aria-label="Transcription"
+        value={selectedTranscription}
+        onValueChange={choiceValue => {
+          releasePreview(); setError('');
+          setSelectedTranscription(choiceValue as TranscriptionId);
+        }}
+        items={transcriptionOptions}
+      />
 
       <Text fontSize="sm" color="fg.muted">Click a chord card to hear its voicing, or a note hex to hear just that note.</Text>
       {error && <Text role="alert" color="red.500">{error}</Text>}
