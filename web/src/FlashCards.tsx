@@ -22,7 +22,7 @@ const Notes = React.memo(function Notes({currentKey}: NotesProps) {
   );
 });
 
-export function FlashCards() {
+export function FlashCards({renderPicker}: {renderPicker?: (choose: (index: number) => void) => React.ReactNode}) {
 
   const [key, setKey] = useState(0);
   const [score, setScore] = useState(0);
@@ -94,9 +94,9 @@ export function FlashCards() {
       <br/>
 
       <Center>
-        <PitchClassPicker
+        {renderPicker ? renderPicker(handlePickerChange) : <PitchClassPicker
           onChange={handlePickerChange}
-        />
+        />}
       </Center>
 
     </>

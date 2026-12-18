@@ -2,19 +2,18 @@ import {useEffect, useState} from 'react';
 import RatePicker from '../components/ratePicker/RatePicker.tsx';
 import {defaultPickerSettings, validatePickerSettings} from '../components/ratePicker/landmarks.ts';
 import type {PickerSettings} from '../components/ratePicker/landmarks.ts';
-import type {RateUnit} from '../components/ratePicker/frequency.ts';
 import '../components/ratePicker/ratePicker.css';
 import {MAX_REFERENCE_HZ, MIN_REFERENCE_HZ} from './settings.ts';
 
 const PICKER_KEY = 'spiralSpectrogram.referencePicker.v1';
-type Saved = {settings: PickerSettings; unit: RateUnit};
 
-function readSaved(): Saved {
+function readSaved(): PickerSettings {
   try {
     const value = JSON.parse(window.localStorage.getItem(PICKER_KEY) ?? 'null');
-    return {settings: validatePickerSettings(value.settings), unit: value.unit === 'BPM' ? 'BPM' : 'Hz'};
+    const settings = validatePickerSettings(value.settings);
+    return settings.landmarks === 'bpm' ? {...settings, landmarks: 'none'} : settings;
   } catch {
-    return {settings: defaultPickerSettings('frequency'), unit: 'Hz'};
+    return defaultPickerSettings('frequency');
   }
 }
 
@@ -35,7 +34,7 @@ type Props = {
 export function ReferencePicker({value, a4, onChange, onA4Change}: Props) {
   const [saved, setSaved] = useState(readSaved);
   useEffect(() => {
-    try {window.localStorage.setItem(PICKER_KEY, JSON.stringify(saved));} catch { /* The mapping still applies for this visit. */ }
+    try {window.localStorage.setItem(PICKER_KEY, JSON.stringify({settings: saved}));} catch { /* The mapping still applies for this visit. */ }
   }, [saved]);
 
   return (
@@ -47,13 +46,12 @@ export function ReferencePicker({value, a4, onChange, onA4Change}: Props) {
         value={value}
         min={MIN_REFERENCE_HZ}
         max={MAX_REFERENCE_HZ}
-        settings={{...saved.settings, a4Hz: a4}}
+        settings={{...saved, a4Hz: a4}}
         onSettingsChange={settings => {
           if (settings.a4Hz !== a4) onA4Change(settings.a4Hz);
-          setSaved(current => ({...current, settings}));
+          setSaved(settings);
         }}
-        unit={saved.unit}
-        onUnitChange={unit => setSaved(current => ({...current, unit}))}
+        unit="Hz"
         onChange={onChange}
       />
     </div>

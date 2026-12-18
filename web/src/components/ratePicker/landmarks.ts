@@ -105,9 +105,12 @@ export function nextLandmark(hertz: number, direction: number, min: number, max:
 
 export function precisionLabel(settings: PickerSettings, level: number) {
   if (settings.landmarks === 'none') return 'Free rate · no snapping'
-  if (settings.landmarks === 'bpm') return `${Number((settings.bpmStep / 10 ** level).toPrecision(8))} BPM · 10^${level}`
-  if (settings.landmarks === 'equal') return `${Number((1200 / settings.divisions / 2 ** level).toPrecision(8))} cents · 2^${level}`
-  return `Ratio gaps ÷ ${2 ** level} · 2^${level}`
+  if (settings.landmarks === 'bpm') return `Snap every ${Number((settings.bpmStep / 10 ** level).toPrecision(8))} BPM`
+  if (settings.landmarks === 'equal') {
+    const cents = Number((1200 / settings.divisions / 2 ** level).toPrecision(8))
+    return `Snap every ${cents} ${cents === 1 ? 'cent' : 'cents'}`
+  }
+  return level === 0 ? 'Snap to ratios' : `${2 ** level} steps per ratio gap`
 }
 
 export interface LandmarkTick { phase: number; major: boolean }

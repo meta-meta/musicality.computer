@@ -38,7 +38,7 @@ const ringPoint = (phase: number, radius: number) =>
   ({x: CENTER + Math.sin(phase * 2 * Math.PI) * radius, y: CENTER - Math.cos(phase * 2 * Math.PI) * radius});
 
 /** Range handles for one mapping, placed in the geometry of the parameter's dial. */
-function MappingHandles({around, param, mapping, onChange}: {
+export function MappingHandles({around, param, mapping, onChange}: {
   around: React.RefObject<HTMLElement | null>; param: VoiceParam; mapping: MacroMapping; onChange: (from: number, to: number) => void;
 }) {
   const [picker] = usePickerSettings();

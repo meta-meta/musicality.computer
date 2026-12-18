@@ -1,7 +1,7 @@
 import {useLayoutEffect, useRef, useState} from 'react';
 import type {KeyboardEvent, PointerEvent, RefObject} from 'react';
 import {createPortal} from 'react-dom';
-import {turnDelta, wrapTurn} from '../components/ratePicker/frequency.ts';
+import {trackTurns, wrapTurn} from '../components/ratePicker/frequency.ts';
 
 // A macro mapping's two ends, drawn over a parameter's dial: handle 0 is where the parameter sits with
 // the macro at 0, handle 1 where it sits at 1, and a band runs between them. The overlay is portalled
@@ -31,7 +31,7 @@ type Props = {
 export function RangeHandles({around, label, from, to, position, band, turn, format, onChange}: Props) {
   const [container, setContainer] = useState<Element | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const drag = useRef<{end: End; phase: number; raw: number} | null>(null);
+  const drag = useRef<{end: End; turns: ReturnType<typeof trackTurns>; start: number} | null>(null);
   const [active, setActive] = useState<End | null>(null);
 
   useLayoutEffect(() => {
@@ -68,7 +68,7 @@ export function RangeHandles({around, label, from, to, position, band, turn, for
           event.preventDefault();
           event.currentTarget.focus();
           event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = {end, phase: phaseAt(event.clientX, event.clientY).phase, raw: value};
+          drag.current = {end, turns: trackTurns(phaseAt(event.clientX, event.clientY).phase), start: value};
           setActive(end);
         }}
         onPointerMove={(event: PointerEvent<SVGGElement>) => {
@@ -76,9 +76,7 @@ export function RangeHandles({around, label, from, to, position, band, turn, for
           if (!gesture || gesture.end !== end) return;
           const location = phaseAt(event.clientX, event.clientY);
           if (location.radius < 10) return;
-          gesture.raw = turn(gesture.raw, turnDelta(gesture.phase, location.phase));
-          gesture.phase = location.phase;
-          set(end, gesture.raw);
+          set(end, turn(gesture.start, gesture.turns(location.phase)));
         }}
         onPointerUp={event => { drag.current = null; setActive(null); event.currentTarget.releasePointerCapture(event.pointerId); }}
         onPointerCancel={() => { drag.current = null; setActive(null); }}

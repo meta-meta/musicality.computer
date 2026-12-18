@@ -1,0 +1,60 @@
+.dg {
+  --line: var(--chakra-colors-border);
+  --quiet: var(--chakra-colors-fg-muted);
+  --accent: #087669;
+  --wash: color-mix(in srgb, var(--accent) 10%, transparent);
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  max-width: 1440px;
+  margin: auto;
+  padding: 0 clamp(16px, 4vw, 64px);
+}
+.dark .dg { --accent: #6ee7cb }
+.dg > header, .dg-bar { display:flex; align-items:center; justify-content:space-between }
+.dg > header { height:64px; border-bottom:1px solid var(--line); font:14px var(--mono) }
+.dg-layout { display:grid; grid-template-columns:240px minmax(0,1fr); gap:clamp(26px,5vw,80px) }
+.dg aside { border-right:1px solid var(--line); padding:26px 20px 36px 0; height:calc(100dvh - 64px); overflow:auto; position:sticky; top:0; scrollbar-width:thin }
+.dg h1 { font-size:23px; font-weight:650; letter-spacing:-.04em; margin-bottom:16px }
+.dg aside input { background:var(--chakra-colors-bg-muted); width:100%; padding:9px 12px; border-radius:6px; font-size:14px }
+.dg nav h2,.dg dt,.dg-kicker,.dg-bar span { font:600 11px/1.6 var(--mono); color:var(--quiet); text-transform:uppercase; letter-spacing:.1em }
+.dg nav h2 { margin:22px 0 6px 10px }
+.dg nav a { display:block; padding:6px 10px; font-size:14px; border-radius:6px }
+.dg nav a:hover,.dg-bar button:hover { background:var(--chakra-colors-bg-muted) }
+.dg nav [aria-current],.dg nav [aria-current]:hover { color:var(--accent); background:var(--wash); font-weight:600 }
+.dg nav [aria-current]::after { content:"●"; float:right; font-size:10px; line-height:21px }
+.dg main { min-width:0; padding:clamp(24px,5vw,70px) 0 }
+.dg-kicker { color:var(--accent) }
+.dg main > h2 { font-size:clamp(30px,4vw,50px); font-weight:600; line-height:1.14; letter-spacing:-.05em; margin:10px 0 }
+.dg main > p { color:var(--quiet); max-width:62ch; line-height:1.55 }
+.dg-work { display:grid; grid-template-columns:minmax(350px,1.5fr) minmax(220px,1fr); gap:clamp(24px,4vw,56px); margin:32px 0 }
+.dg-stage { min-width:0; border:1px solid var(--line); border-radius:14px; background:radial-gradient(circle,color-mix(in srgb,currentColor 8%,transparent) .8px, transparent 1px) center/18px 18px; align-self:start }
+.dg-bar { padding:10px 16px; border-bottom:1px solid var(--line); background:var(--chakra-colors-bg); border-radius:inherit }
+.dg-bar span::before { content:"●"; color:var(--accent); margin-right:8px }
+.dg-bar button { padding:5px 8px; border-radius:5px; color:var(--quiet); font-size:13px }
+.dg-demo { margin:auto; width:min(100%,390px); padding:22px 18px 30px }
+.dg-demo > :first-child:not(:only-child) { margin-bottom:10px }
+.dg-choice { width:100% }
+.dg-choice .frequency-dial { -webkit-user-select:none; user-select:none }
+.dg-demo .frequency-dial-container, .dg-tuning > .interval-dial { width:100%; max-width:300px; margin:auto }
+.dg-demo output { display:block; text-align:center; font:14px var(--mono); margin:10px 0 }
+.dg-tuning { display:grid; justify-items:center; gap:12px }
+.dg dl { font-size:15px; line-height:1.6; overflow-wrap:anywhere }
+.dg dt { margin:0 0 6px }
+.dg dd + dt { margin-top:18px; padding-top:18px; border-top:1px solid var(--line) }
+.dg dd code { color:var(--accent); font:13px var(--mono) }
+.dg footer { border-top:1px solid var(--line); padding-top:18px; font-size:13px; color:var(--quiet); line-height:1.65 }
+.dg-mobile { display:none }
+@media(max-width:1020px) {
+  .dg-work { grid-template-columns:1fr }
+  .dg-layout { grid-template-columns:210px minmax(0,1fr) }
+}
+@media(max-width:720px) {
+  .dg-layout,.dg-mobile { display:block }
+  .dg aside { height:auto; position:static; border:0; padding:16px 0 0 }
+  .dg aside input,.dg nav { display:none }
+  .dg h1 { margin-bottom:8px }
+  .dg-work { margin-top:18px }
+  .dg-demo { padding:16px 10px }
+}
+
+.dg .dg-tuning .string-interval { grid-row:auto; height:5.4rem; width:5.4rem }
+.dg-tuning { grid-template-columns:minmax(0,1fr) }

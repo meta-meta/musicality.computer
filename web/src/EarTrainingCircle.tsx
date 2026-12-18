@@ -7,6 +7,7 @@ import {useColorMode} from './components/chakra-ui/color-mode.tsx';
 interface EarTrainingCircleProps {
   intervals: CircleInterval[];
   referenceFrequency?: number;
+  renderPicker?: (value: number, choose: (index: number) => void) => React.ReactNode;
 }
 
 interface AudioVoice {
@@ -28,6 +29,7 @@ const randomLabel = (interval: CircleInterval) => (
 export function EarTrainingCircle({
   intervals,
   referenceFrequency = 220,
+  renderPicker,
 }: EarTrainingCircleProps) {
   const [targetIndex, setTargetIndex] = useState(() => randomIndex(intervals.length));
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -189,11 +191,11 @@ export function EarTrainingCircle({
 
       <br/>
       <Center>
-        <IntervalCirclePicker
+        {renderPicker ? renderPicker(selectedIndex, handleChange) : <IntervalCirclePicker
           intervals={intervals}
           value={selectedIndex}
           onChange={handleChange}
-        />
+        />}
       </Center>
     </>
   );

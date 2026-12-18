@@ -1,8 +1,10 @@
 // Ported from the MusicalityVR interface lab (musicality.meta/web/src); keep the two in step when the picker's behaviour changes.
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { clampFrequency, decimalPlaceAt, rateInHertz, rateInUnit, shiftFrequency, turnDelta, wrapTurn, type RateUnit } from './frequency.ts'
+import { clampFrequency, decimalPlaceAt, rateInHertz, rateInUnit, shiftFrequency, trackTurns, wrapTurn, type RateUnit } from './frequency.ts'
 import { clockReferenceHz, detailedRate, landmarkTicks, nextLandmark, precisionAtRadius, precisionLabel, ratePhase, snapRate, type PickerSettings, type RateKind } from './landmarks.ts'
+import { CENTER, RADIUS, point } from './ringGeometry'
+import { RateRing } from './RateRing'
 import PickerConfiguration from './PickerConfiguration.tsx'
 
 interface Props {
@@ -19,19 +21,16 @@ interface Props {
    * shown unit (1000 for kHz). Typed entries and the digit wheel then work in that unit.
    */
   compact?: (hertz: number) => { text: string; unit: string; scale: number }
-  onUnitChange: (unit: RateUnit) => void
+  onUnitChange?: (unit: RateUnit) => void
   disabled?: boolean
   rateContext?: ReactNode
   valueDescription?: string
   landmarkRootHz?: number
-  /** Show the snapping step (such as "100 cents · 2^0") under the dial. On by default. */
+  /** Show the snapping step (such as "Snap every 100 cents") under the dial. On by default. */
   showPrecision?: boolean
   onChange: (frequency: number, historyGroup?: string) => void
 }
 
-const CENTER = 120
-const RADIUS = 93
-const point = (phase: number, radius = RADIUS) => ({ x: CENTER + Math.sin(phase * Math.PI * 2) * radius, y: CENTER - Math.cos(phase * Math.PI * 2) * radius })
 interface PointerPreview { x: number; y: number; centerX: number; centerY: number; trackRadius: number }
 
 // The sounding rate, clock orientation, and snapping grid are independent quantities.
@@ -48,7 +47,7 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
   /** The compact unit the open entry was started in, so a typed value is read in it. */
   const entryShown = useRef<{ text: string; unit: string; scale: number } | null>(null)
   const readoutRef = useRef<HTMLButtonElement>(null)
-  const drag = useRef<{ phase: number; group: string; rawHz: number; level: number } | null>(null)
+  const drag = useRef<{ group: string; startHz: number; turns: ReturnType<typeof trackTurns> } | null>(null)
   const wheel = useRef({ group: '', at: 0, residual: 0 })
   const [precision, setPrecision] = useState(0)
   const [pointer, setPointer] = useState<PointerPreview | null>(null)
@@ -130,13 +129,10 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
     const gesture = drag.current
     if (!gesture) return
     if (location.radius < 12) return
-    // Preserve the current landmark when pulling straight outward; don't reveal a hidden unsnapped offset.
-    if (location.level !== gesture.level) gesture.rawHz = valueRef.current
-    gesture.rawHz = clampFrequency(gesture.rawHz * 2 ** turnDelta(gesture.phase, location.phase), min, max)
-    gesture.phase = location.phase
-    gesture.level = location.level
+    // Precision changes the snapping grid, never the angular origin.
+    const rawHz = gesture.startHz * 2 ** gesture.turns(location.phase)
     setPointer(location.preview)
-    emit(snapRate(gesture.rawHz, min, max, settings, location.level), gesture.group)
+    emit(snapRate(rawHz, min, max, settings, location.level), gesture.group)
   }
 
   const finishDrag = (event: PointerEvent<SVGSVGElement>) => {
@@ -192,7 +188,7 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
     <div className="frequency-picker-heading"><span>{label}</span><span className="frequency-scale">log₂</span></div>
     <div className="rate-clock-label">12:00 = {settings.reference === 'c' ? 'written C · ' : ''}{Number(clockReferenceHz(settings).toPrecision(8))} Hz</div>
     <div className="frequency-dial-container">
-      <svg ref={dialRef} className={`frequency-dial ${pointer ? 'dragging' : ''}`} viewBox="0 0 240 240" role="slider" aria-label={label} aria-valuemin={rateInUnit(min, unit)} aria-valuemax={rateInUnit(max, unit)} aria-valuenow={rateInUnit(value, unit)} aria-valuetext={`${readout} ${unit}; ${valueDescription ? `${valueDescription}; ` : ''}${precisionText}`} aria-describedby={`${id}-help`} aria-disabled={disabled} tabIndex={disabled ? -1 : 0}
+      <svg ref={dialRef} className={`frequency-dial ${pointer ? 'dragging' : ''}`} viewBox="0 0 240 240" role="slider" aria-label={label} aria-valuemin={rateInUnit(min, unit)} aria-valuemax={rateInUnit(max, unit)} aria-valuenow={rateInUnit(value, unit)} aria-valuetext={`${readout} ${shown?.unit ?? unit}; ${valueDescription ? `${valueDescription}; ` : ''}${precisionText}`} aria-describedby={`${id}-help`} aria-disabled={disabled} tabIndex={disabled ? -1 : 0}
         onKeyDown={keyDown}
         onPointerDown={event => {
           if (disabled || !event.isPrimary || event.button !== 0) return
@@ -201,9 +197,11 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
           event.preventDefault()
           event.currentTarget.focus()
           event.currentTarget.setPointerCapture(event.pointerId)
-          const rawHz = clampFrequency(valueRef.current * 2 ** turnDelta(ratePhase(valueRef.current, settings), location.phase), min, max)
+          const startHz = valueRef.current
+          const turns = trackTurns(ratePhase(startHz, settings))
+          const rawHz = startHz * 2 ** turns(location.phase)
           const group = crypto.randomUUID()
-          drag.current = { phase: location.phase, group, rawHz, level: location.level }
+          drag.current = { group, startHz, turns }
           setPrecision(location.level)
           setPointer(location.preview)
           emit(snapRate(rawHz, min, max, settings, location.level), group)
@@ -211,16 +209,7 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
         onPointerMove={move} onPointerUp={finishDrag}
         onPointerCancel={() => { drag.current = null; setPointer(null) }}
         onLostPointerCapture={() => { drag.current = null; setPointer(null) }}>
-        <circle cx={CENTER} cy={CENTER} r={RADIUS} className="frequency-ring-back"/>
-        <circle cx={CENTER} cy={CENTER} r={RADIUS} className="frequency-ring"/>
-        <path d="M 116 13 L 120 7 L 124 13 Z" className="rate-clock-notch"/>
-        {ticks.map((tick, i) => {
-          const inner = point(tick.phase, tick.major ? 77 : 82)
-          const outer = point(tick.phase, 86)
-          return <line key={i} x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y} className={tick.major ? 'frequency-tick-major' : 'frequency-tick'}/>
-        })}
-        <circle cx={handle.x} cy={handle.y} r="10" className="frequency-handle"/>
-        <circle cx={handle.x} cy={handle.y} r="3" className="frequency-handle-center"/>
+        <RateRing handle={handle} ticks={ticks}/>
       </svg>
       <div className="frequency-center">
         <span className="frequency-center-label">RATE</span>
@@ -228,19 +217,19 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
           if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelled.current = true; e.currentTarget.blur() }
         }}/> : <button ref={readoutRef} className="frequency-readout" style={{ fontSize: readout.length > 10 ? 16 : readout.length > 8 ? 21 : 30 }} disabled={disabled} aria-label={`Edit ${label.toLowerCase()}, ${readout} ${shown?.unit ?? unit}`} title={`Click to enter ${shown?.unit ?? unit}; scroll over a digit to adjust its place`} onClick={() => { entryShown.current = shown ?? null; setDraft(shown ? shown.text : String(Number(rateInUnit(value, unit).toPrecision(15)))); setEditing(true); setError('') }}>{readout}</button>}
-        {shown && !editing && <span className="frequency-center-label frequency-center-unit">{shown.unit}</span>}
-        <div className="rate-unit-switch" role="group" aria-label={`${label} units`}>{(['BPM', 'Hz'] as const).map(option => <button key={option} disabled={disabled} aria-pressed={unit === option} onClick={() => { onUnitChange(option); setError('') }}>{option}</button>)}</div>
+        {(shown || !onUnitChange) && !editing && <span className="frequency-center-label frequency-center-unit">{shown?.unit ?? unit}</span>}
+        {onUnitChange && <div className="rate-unit-switch" role="group" aria-label={`${label} units`}>{(['BPM', 'Hz'] as const).map(option => <button key={option} disabled={disabled} aria-pressed={unit === option} onClick={() => { onUnitChange(option); setError('') }}>{option}</button>)}</div>}
       </div>
     </div>
     {showPrecision && <div className="rate-precision-status" role="status">{precisionText}</div>}
     <div className="frequency-octaves"><button disabled={disabled || value / 2 < min} aria-label={`Halve ${label.toLowerCase()}`} onClick={() => emit(shiftFrequency(value, -1200, min, max))}>÷ 2</button><span>1 turn = double rate</span><button disabled={disabled || value * 2 > max} aria-label={`Double ${label.toLowerCase()}`} onClick={() => emit(shiftFrequency(value, 1200, min, max))}>× 2</button></div>
     {rateContext}
     <p id={`${id}-help`} className="frequency-help">On track: snap to landmarks.<br/>Hold and pull outward for finer steps.<br/>Arrows: step · Shift: finer · Page: ×2/÷2.<br/>Click the value for unsnapped {unit} entry.</p>
-    <PickerConfiguration settings={settings} kind={kind} unit={unit} label={label} disabled={disabled} landmarkRootHz={landmarkRootHz} onChange={next => { setPrecision(0); onSettingsChange(next) }}/>
+    <PickerConfiguration fixedUnit={!onUnitChange} settings={settings} kind={kind} unit={unit} label={label} disabled={disabled} landmarkRootHz={landmarkRootHz} onChange={next => { setPrecision(0); onSettingsChange(next) }}/>
     {error && <p className="frequency-error" role="alert">{error}</p>}
     {pointer && portalTarget && createPortal(<div className="rate-drag-overlay" aria-hidden="true">
       <svg><line x1={pointer.centerX + (handle.x - CENTER) * handleScale} y1={pointer.centerY + (handle.y - CENTER) * handleScale} x2={pointer.x} y2={pointer.y}/><circle cx={pointer.x} cy={pointer.y} r="6"/></svg>
-      <div className="rate-drag-caption" style={{ left: Math.max(8, Math.min(window.innerWidth - 210, pointer.x + 18)), top: Math.max(8, Math.min(window.innerHeight - 75, pointer.y + 18)) }}><strong>{precisionText}</strong><span>{readout} {unit}</span></div>
+      <div className="rate-drag-caption" style={{ left: Math.max(8, Math.min(window.innerWidth - 210, pointer.x + 18)), top: Math.max(8, Math.min(window.innerHeight - 75, pointer.y + 18)) }}><strong>{precisionText}</strong><span>{readout} {shown?.unit ?? unit}</span></div>
     </div>, portalTarget)}
   </div>
 }

@@ -7,6 +7,7 @@ import { clockReferenceHz, parseRatios, validatePickerSettings, type PickerSetti
 interface Props {
   settings: PickerSettings
   kind: RateKind
+  fixedUnit: boolean
   unit: RateUnit
   label: string
   disabled: boolean
@@ -22,7 +23,7 @@ function NumberSetting({ label, value, min, max, onChange, disabled }: { label: 
   }}/></label>
 }
 
-export default function PickerConfiguration({ settings, kind, unit, label, disabled, landmarkRootHz, onChange }: Props) {
+export default function PickerConfiguration({ settings, kind, unit, fixedUnit, label, disabled, landmarkRootHz, onChange }: Props) {
   const [error, setError] = useState('')
   const update = (changes: Partial<PickerSettings>) => {
     try { onChange(validatePickerSettings({ ...settings, ...changes })); setError('') }
@@ -32,7 +33,7 @@ export default function PickerConfiguration({ settings, kind, unit, label, disab
   return <details className="picker-configuration"><summary>{label} mapping & landmarks</summary><div className="picker-configuration-fields">
     <label className="field-label">Twelve o’clock<Dropdown aria-label="Twelve o’clock" className="text-input" value={settings.reference} disabled={disabled} onValueChange={choiceValue => update({ reference: choiceValue as PickerSettings['reference'] })}>
       {kind === 'frequency' && <option value="c">Written C · tuned from A4</option>}
-      <option value="one-hz">1 Hz · 60 BPM</option><option value="custom">Custom reference</option>
+      <option value="one-hz">{fixedUnit ? (unit === 'Hz' ? '1 Hz' : '60 BPM') : '1 Hz · 60 BPM'}</option><option value="custom">Custom reference</option>
     </Dropdown></label>
     {settings.reference === 'custom' && <NumberSetting {...numberProps} label={`Twelve o’clock reference (${unit})`} value={rateInUnit(settings.customReferenceHz, unit)} min={rateInUnit(.000001, unit)} max={rateInUnit(1000000, unit)} onChange={n => update({ customReferenceHz: rateInHertz(n, unit) })}/>}
     <p className="picker-setting-hint">Top = {Number(clockReferenceHz(settings).toPrecision(10))} Hz and its octave equivalents. Changing the reference does not retune the object.</p>

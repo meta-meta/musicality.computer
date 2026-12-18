@@ -18,6 +18,7 @@ const ThereminPerformancePage = lazy(() => import('./ThereminPerformancePage.tsx
 const ThereminVoicePage = lazy(() => import('./ThereminVoicePage.tsx'));
 const SitarStringPage = lazy(() => import('./SitarStringPage.tsx'));
 const AcousticsPage = lazy(() => import('./AcousticsPage.tsx'));
+const DialGallery = lazy(() => import('./DialGallery'));
 const ThereminMenuPage = lazy(() => import('./ThereminMenuPage.tsx'));
 
 function App() {
@@ -35,11 +36,13 @@ function App() {
           <Route path="/theremin/menu" element={null}/>
           <Route path="/sitar/string" element={null}/>
           <Route path="/acoustics" element={null}/>
+          <Route path="/dials" element={null}/>
           <Route path="*" element={<ColorMode/>}/>
         </Routes>
 
         <Routes>
           <Route path="/" element={<Home/>}/>
+          <Route path="/dials" element={<Suspense fallback="Loading dials…"><DialGallery/></Suspense>}/>
           <Route path="/vr" element={<VR/>}/>
           <Route path="/lumatone" element={<Lumatone/>}/>
           <Route path="/lumatone/xr" element={<Suspense fallback={<div>Loading 3D view…</div>}><LumatoneXR/></Suspense>}/>

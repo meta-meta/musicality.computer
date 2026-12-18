@@ -11,6 +11,11 @@
 .rate-picker-scope .frequency-dial{display:block;height:100%;width:100%;touch-action:none;cursor:grab;border-radius:50%}
 .rate-picker-scope .frequency-dial.dragging{cursor:grabbing}
 .rate-picker-scope .frequency-dial:focus-visible{outline:2px solid var(--rp-accent);outline-offset:2px}
+.rate-picker-scope .spiral-dial .frequency-center{pointer-events:none;container-type:inline-size}
+.rate-picker-scope .spiral-dial .frequency-entry{pointer-events:auto}
+.rate-picker-scope .spiral-dial-range{font-size:10px;color:var(--rp-muted);text-align:center;margin-top:2px}
+.rate-picker-scope .spiral-dial-track-back{fill:none;stroke:var(--rp-canvas);stroke-width:10;stroke-linecap:round}
+.rate-picker-scope .spiral-dial-fill{fill:none;stroke:var(--rp-accent);stroke-width:3;stroke-linecap:round}
 .rate-picker-scope .frequency-ring-back{fill:none;stroke:var(--rp-canvas);stroke-width:14}
 .rate-picker-scope .frequency-ring{fill:none;stroke:var(--rp-muted);stroke-width:1.5}
 .rate-picker-scope .frequency-tick{stroke:var(--rp-muted);stroke-opacity:.5;stroke-width:1}

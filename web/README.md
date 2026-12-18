@@ -1277,3 +1277,16 @@ The gold trace shows up to two seconds of played pitch from Unity, sampled on th
 The headset supports the nine bundled melodies. Use **Set A** and **Set B** at the playhead, then enable **Loop A–B**. Keep the points at least 0.1 seconds apart. Unity wraps both parts on the same DSP clock with the panel hidden. Piano notes already held at A are struck again. **Clear loop** restores the whole piece. The browser's Listen demonstration, local melody imports, retry and review remain available on the desktop page. The standalone browser uses the Faust worklet. After changing the piano DSP, rebuild its web artifacts first, then run `Native/GuidePiano/Build.ps1` from the Unity worktree before packaging the development app.
 
 Run `node --test scripts/theremin-guide.test.mjs` with Node 24+ from this directory.
+
+### Dial gallery
+
+Open [/dials](http://127.0.0.1:5180/dials) or follow the Log Knob link on Home. Each example has a shareable hash such as [#range](http://127.0.0.1:5180/dials#range). The gallery runs local controls without starting the synth or writing instrument settings. The interval exercise plays audio on request.
+
+| Family | Implementations and uses |
+| --- | --- |
+| Octave ring | `components/ratePicker/RatePicker` powers the spectrogram reference, Lumatone practice tempo and the theremin’s compact `HertzDial` for Hz and MIDI. |
+| Home remakes | The original `NotePicker` (also referenced in Mandelbrot controls) and `PitchClassPicker` use mz-react-round-slider. `IntervalCirclePicker` uses its own SVG. The gallery uses RatePicker for the log knob and its extracted RateRing with ChoiceDial for both exercises. The exercises keep their original scoring, audio and interval data. |
+| Bounded spiral | `thereminVoice/SpiralDial` handles voice and macro values, acoustics and menu controls, and sitar model parameters. Sitar root and length pass logarithmic coordinates. `MacroMapping` layers RangeHandles on either a spiral or a rate ring. |
+| Tuning | `sitarString/tuning` has its own IntervalDial for the compact string row and expanded ratio picker. |
+
+Add stories in `src/DialGallery.tsx` and wire local state in `src/DialDemos.tsx`. Group parameters that use the same interaction and scale.

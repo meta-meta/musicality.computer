@@ -1,3 +1,4 @@
+import {trackTurns} from '../components/ratePicker/frequency.ts';
 import {Dropdown} from '../components/Dropdown.tsx';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -11,8 +12,6 @@ import type {Ratio, RatioStyle, TuningSystem} from './stringParts.tsx';
 // list of TuningInspector.tsx. docs/sitar-string.md in musicality.meta lists what is left out.
 
 const turn = (value: number) => { const t = Math.log2(value) % 1; return t < 0 ? t + 1 : t; };
-/** The shorter way round from one place on the dial to another, in turns. */
-const turnDelta = (from: number, to: number) => { const d = (to - from) % 1; return d > 0.5 ? d - 1 : d < -0.5 ? d + 1 : d; };
 const at = (phase: number, radius: number) => ({x: 120 + Math.sin(phase * 2 * Math.PI) * radius, y: 120 - Math.cos(phase * 2 * Math.PI) * radius});
 const same = (a: Ratio, b: Ratio) => a[0] === b[0] && a[1] === b[1];
 
@@ -50,7 +49,7 @@ type DialProps = {
  */
 export function IntervalDial({value, tuning, min, max, label, onChange, colorOf, compact = false}: DialProps) {
   const dial = useRef<SVGSVGElement>(null);
-  const drag = useRef<{raw: number; phase: number} | null>(null);
+  const drag = useRef<{start: number; turns: ReturnType<typeof trackTurns>} | null>(null);
   // While dragging: where the pointer is and for the line and caption drawn over the page (the lab's).
   const [pointer, setPointer] = useState<{x: number; y: number; cx: number; cy: number; ring: number} | null>(null);
   const all = candidates(tuning, min, max);
@@ -105,10 +104,9 @@ export function IntervalDial({value, tuning, min, max, label, onChange, colorOf,
     if (!held) return;
     const where = place(event);
     if (where.radius < 12) return;
-    held.raw = Math.max(min, Math.min(max, held.raw * 2 ** (turnDelta(held.phase, where.phase))));
-    held.phase = where.phase;
+    const raw = held.start * 2 ** held.turns(where.phase);
     setPointer(where.preview);
-    if (live.current.all.length) emit(nearest(live.current.all, held.raw));
+    if (live.current.all.length) emit(nearest(live.current.all, Math.max(min, Math.min(max, raw))));
   };
   const release = () => { drag.current = null; setPointer(null); };
   const handle = at(turn(value), 93);
@@ -130,10 +128,11 @@ export function IntervalDial({value, tuning, min, max, label, onChange, colorOf,
         // The lab takes hold on the ring only; the small dial's middle is its label, which opens the whole picker.
         if (compact ? where.radius < 60 : where.radius < 69 || where.radius > 117) return;
         event.preventDefault(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);
-        const raw = Math.max(min, Math.min(max, value * 2 ** turnDelta(turn(value), where.phase)));
-        drag.current = {raw, phase: where.phase};
+        const turns = trackTurns(turn(value));
+        const raw = value * 2 ** turns(where.phase);
+        drag.current = {start: value, turns};
         setPointer(where.preview);
-        emit(nearest(all, raw));
+        emit(nearest(all, Math.max(min, Math.min(max, raw))));
       }}
       onPointerMove={move} onPointerUp={event => { move(event); release(); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
       onPointerCancel={release} onLostPointerCapture={release} onContextMenu={event => event.preventDefault()}>

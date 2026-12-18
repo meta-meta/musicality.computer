@@ -1,7 +1,7 @@
 import {useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {KeyboardEvent, PointerEvent} from 'react';
-import {turnDelta, wrapTurn} from '../components/ratePicker/frequency.ts';
+import {trackTurns, wrapTurn} from '../components/ratePicker/frequency.ts';
 import {INNER, spiralGeometry} from './spiralGeometry.ts';
 import '../components/ratePicker/ratePicker.css';
 
@@ -32,19 +32,24 @@ type Props = {
 const formatNumber = (value: number) => {
   if (value === 0) return '0';
   const magnitude = Math.abs(value);
-  // At most four significant digits; whole numbers past that.
+  // Keep small fractions within four decimal places, including near zero.
+  if (magnitude < 1) return String(Number(value.toFixed(4)));
   const text = magnitude >= 1000 ? value.toFixed(0) : value.toPrecision(4);
   return String(Number(text));
 };
 
 export function SpiralDial({label, value, min, max, perTurn, initial, detail, unit, format = formatNumber, parse, onChange}: Props) {
   const dialRef = useRef<SVGSVGElement>(null);
-  const drag = useRef<{phase: number; raw: number; x: number; y: number; radius: number; moved: boolean} | null>(null);
+  const drag = useRef<{turns: ReturnType<typeof trackTurns>; start: number; x: number; y: number; radius: number; moved: boolean} | null>(null);
   const [dragging, setDragging] = useState(false);
   // Where the pointer is while dragging: a dashed line runs from the handle to it, as on the rate picker.
   const [pointer, setPointer] = useState<{x: number; y: number} | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const beginEntry = () => {
+    setDraft(format === formatNumber ? String(value) : format(value));
+    setEditing(true);
+  };
   const cancelled = useRef(false);
 
   const clamp = (next: number) => Math.min(max, Math.max(min, next));
@@ -71,16 +76,14 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, un
     setPointer({x: event.clientX, y: event.clientY});
     const location = phaseAt(event.clientX, event.clientY);
     if (location.radius < 10) return;
-    gesture.raw += turnDelta(gesture.phase, location.phase) * perTurn;
-    gesture.phase = location.phase;
-    emit(gesture.raw);
+    emit(gesture.start + gesture.turns(location.phase) * perTurn);
   };
 
   // The readout sits over the dial and takes no pointer events, so the rings can be grabbed all the
   // way round; a click inside the innermost ring that does not move opens the number for typing.
   const end = (event: PointerEvent<SVGSVGElement>) => {
     const gesture = drag.current;
-    if (gesture && !gesture.moved && gesture.radius < INNER - 14 && event.type === 'pointerup') { setDraft(format(value)); setEditing(true); }
+    if (gesture && !gesture.moved && gesture.radius < INNER - 14 && event.type === 'pointerup') beginEntry();
     drag.current = null;
     setDragging(false);
     setPointer(null);
@@ -133,7 +136,7 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, un
             event.currentTarget.focus();
             event.currentTarget.setPointerCapture(event.pointerId);
             const start = phaseAt(event.clientX, event.clientY);
-            drag.current = {phase: start.phase, raw: value, x: event.clientX, y: event.clientY, radius: start.radius, moved: false};
+            drag.current = {turns: trackTurns(start.phase), start: value, x: event.clientX, y: event.clientY, radius: start.radius, moved: false};
             setDragging(true);
             setPointer({x: event.clientX, y: event.clientY});
           }}
@@ -170,9 +173,9 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, un
           ) : (
             <button
               className="frequency-readout"
-              style={{fontSize: readout.length > 7 ? 18 : 24}}
+              style={{fontSize: `min(var(--spiral-readout-size, 24px), ${84 / readout.length}cqw)`}}
               title="Click to type a value"
-              onClick={() => { setDraft(readout); setEditing(true); }}
+              onClick={beginEntry}
             >
               {readout}
             </button>

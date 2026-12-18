@@ -10,6 +10,18 @@ export function turnDelta(previous: number, next: number) {
   return delta === -.5 && next > previous ? .5 : delta
 }
 
+// Accumulate pointer motion independently of the output. Clamping the running
+// value at a stop would lose the overshoot and rotate the handle off the pointer.
+export function trackTurns(startPhase: number) {
+  let previous = startPhase
+  let total = 0
+  return (phase: number) => {
+    total += turnDelta(previous, phase)
+    previous = phase
+    return total
+  }
+}
+
 export const clampFrequency = (frequency: number, min = MIN_FREQUENCY, max = MAX_FREQUENCY) => Math.max(min, Math.min(max, frequency))
 export const shiftFrequency = (frequency: number, cents: number, min = MIN_FREQUENCY, max = MAX_FREQUENCY) => clampFrequency(frequency * 2 ** (cents / 1200), min, max)
 
