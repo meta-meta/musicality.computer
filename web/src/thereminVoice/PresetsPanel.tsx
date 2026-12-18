@@ -1,3 +1,4 @@
+import {mock} from '../thereminMenu/mock.ts';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Box, Button, Flex, HStack, Input, Stack, Text} from '@chakra-ui/react';
 import {fromSettings, toSettings} from './params.ts';
@@ -18,7 +19,7 @@ import {
 } from './presets.ts';
 import type {PresetInfo, PresetStore} from './presets.ts';
 
-const CURRENT_KEY = 'thereminVoice.currentPreset.v1';
+const CURRENT_KEY = mock ? mock.currentKey+'.voice' : 'thereminVoice.currentPreset.v1';
 type Current = {where: PresetStore['where']; name: string; key: string};
 
 const readCurrent = (): Current | null => {
@@ -43,10 +44,10 @@ function usePresetStore(inHeadset: boolean) {
   const [bridge, setBridge] = useState<HeadsetPresetStore | null>(null);
   const [unreachable, setUnreachable] = useState('');
   const desktop = useMemo(() => new DesktopPresetStore(), []);
-  const store: PresetStore | null = inHeadset ? bridge : desktop;
+  const store: PresetStore | null = mock?.voice ?? (inHeadset ? bridge : desktop);
 
   useEffect(() => {
-    if (!inHeadset) return;
+    if (mock || !inHeadset) return;
     let found: HeadsetPresetStore | null = null;
     return listenToHeadset(reply => {
       const page = headsetPageId();
@@ -261,7 +262,7 @@ export function PresetsPanel({values, macros, onLoad, onLoadMacros, onReset, inH
     <Stack gap={2} borderTopWidth="1px" pt={2} className="theremin-presets">
       <Flex alignItems="baseline" gap={2} wrap="wrap">
         <Text fontSize="sm" fontWeight="semibold">Presets</Text>
-        <Text fontSize="xs" color="fg.muted">{inHeadset ? 'stored on the headset' : 'on the headset, over adb'}</Text>
+        <Text fontSize="xs" color="fg.muted">{mock ? 'Unity mock · browser presets' : inHeadset ? 'stored on the headset' : 'on the headset, over adb'}</Text>
         <Box flex="1"/>
         <Text fontSize="xs" fontFamily="mono">
           {current ? current.name : 'unsaved'}{changed && <Text as="span" color="orange.400"> · changed</Text>}

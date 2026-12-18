@@ -7,6 +7,7 @@ import {ColorModeButton} from './colorMode.tsx';
 import {useTitle} from './useTitle.tsx';
 import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
 import {CONTROLS_ONLY} from './spiral/remote.ts';
+import {mock} from './thereminMenu/mock.ts';
 import {MENU_PATH} from './thereminMenu/headset.ts';
 import {
   DEFAULTS, MATERIALS, MODELS, REQUEST_KEY, SETTINGS_KEY, WALLS,
@@ -49,6 +50,12 @@ export default function AcousticsPage() {
   const [sceneAcoustics, setSceneAcoustics] = useState<string[] | null>(null);
   const seq = useRef(0);
   const askForFiles = () => {
+    if(mock){
+      setFiles([{name:'Studio.obj',bytes:143360},{name:'Hall.xrageo',bytes:393216}]);
+      setFolder('Unity mock');
+      setSceneAcoustics(['geometry: Studio']);
+      return;
+    }
     seq.current += 1;
     localStorage.setItem(REQUEST_KEY, JSON.stringify({page: pageId(), seq: seq.current, op: 'list'}));
   };
@@ -62,6 +69,9 @@ export default function AcousticsPage() {
 
   const g = settings.geometry;
   const r = settings.room;
+  useEffect(()=>{
+    if(mock)setLoaded({file:g.file,triangles:g.file==='Studio.obj'?1680:4260,error:''});
+  },[g.file]);
   const loadedHere = loaded && loaded.file === g.file;
 
   return (

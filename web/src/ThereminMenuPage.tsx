@@ -1,3 +1,4 @@
+import {mock,previewPath} from './thereminMenu/mock.ts';
 import {KeyboardSettings} from './thereminMenu/KeyboardSettings.tsx';
 import {useEffect, useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
@@ -182,7 +183,7 @@ export default function ThereminMenuPage() {
 
   // ---- Voice ----
 
-  const loadVoice = (kind: ListKind, name: string) => void run(`Playing ${name}.`, async () => {
+  const loadVoice = (kind: ListKind, name: string) => void run(mock?`Loaded ${name}.`:`Playing ${name}.`, async () => {
     const reply = await client.send({op: 'load', kind, name});
     const stored = JSON.parse(reply.text || 'null') as {macros?: unknown; basedOn?: string} | null;
     // As the voice page loads a preset: a preset from before macros were saved keeps the current ones,
@@ -260,9 +261,26 @@ export default function ThereminMenuPage() {
         <Flex alignItems="center" gap={2}>
           <Heading as="h1" size="md" flex="1">Theremin</Heading>
           {(student || (!connected && waited && !('__thereminPageId' in window))) &&
-            <Button asChild size="sm" variant="outline"><a href={student?"/theremin/performance?headset=1":"/theremin/performance"}>Performance guide</a></Button>}
+            <Button asChild size="sm" variant="outline"><a href={student?previewPath("/theremin/performance?headset=1"):"/theremin/performance"}>Performance guide</a></Button>}
           {busy && <Text fontSize="xs" color="fg.muted">Working…</Text>}
         </Flex>
+        {mock && <Box as="details" borderWidth="1px" rounded="md" px={3} py={2} fontSize="sm">
+          <summary style={{cursor:'pointer'}}><Badge colorPalette="cyan">Unity mock</Badge> Preview settings</summary>
+          <Stack gap={2} pt={2}>
+            <Text color="fg.muted">Simulated add-ons and scene controls. Presets stay in this browser. No purchases or headset changes.</Text>
+            <Flex wrap="wrap" gap={3}>
+              {addons.map(a=><label key={a.id}><input type="checkbox" checked={a.owned}
+                onChange={e=>mock?.setOwned(a.id,e.target.checked)}/> Unlock {a.name}</label>)}
+            </Flex>
+            <Flex gap={2}>
+              <Button size="xs" variant="outline" onClick={mock.reset}>Reset mock presets and switches</Button>
+              <Button asChild size="xs" variant="ghost"><a href="/theremin/menu">Exit preview</a></Button>
+            </Flex>
+          </Stack>
+        </Box>}
+        {import.meta.env.DEV && !mock && !connected && <Button asChild size="sm" variant="outline">
+          <a href="/theremin/menu?mock=1">Preview with simulated Unity</a>
+        </Button>}
         {!connected && (
           <Text fontSize="sm" color="fg.muted">
             {waited ? 'Waiting for the headset. The presets are kept on it, so this menu works in the theremin app.' : 'Connecting…'}
@@ -326,8 +344,8 @@ export default function ThereminMenuPage() {
         {tinkerer && (
           <Section title="Advanced" detail="The editors that make the defaults. Each opens in this panel; its Menu button comes back.">
             <Flex gap={2} wrap="wrap">
-              <Button size="sm" variant="outline" onClick={() => window.location.assign(VOICE_EDITOR)}>Voice editor</Button>
-              <Button size="sm" variant="outline" onClick={() => window.location.assign(SPACE_EDITOR)}>Space editor</Button>
+              <Button size="sm" variant="outline" onClick={() => window.location.assign(previewPath(VOICE_EDITOR))}>Voice editor</Button>
+              <Button size="sm" variant="outline" onClick={() => window.location.assign(previewPath(SPACE_EDITOR))}>Space editor</Button>
             </Flex>
           </Section>
         )}

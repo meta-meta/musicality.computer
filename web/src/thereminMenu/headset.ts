@@ -1,13 +1,15 @@
+import {mock,previewPath} from './mock.ts';
+
 // The theremin main menu's messages to the headset (MusicalityVR's ThereminMenuService, through
 // DevelopmentTheremin). As with the voice page's presets, a request is a localStorage entry the
 // headset reads a few times a second; the answer is pushed onto window.__thereminMenuInbox and
 // announced with a 'thereminMenu' event. Every answer carries the four preset lists and the add-ons.
 
 /** The menu's path on the headset's local site; the editors' Menu buttons come back to it. */
-export const MENU_PATH = '/theremin/menu';
+export const MENU_PATH = previewPath('/theremin/menu');
 export const MENU_REQUEST_KEY = 'theremin.menu.request.v1';
 /** What the menu last loaded, per kind, so the lists can mark it and a saved copy can name its default. */
-export const MENU_CURRENT_KEY = 'theremin.menu.current.v1';
+export const MENU_CURRENT_KEY = mock?.currentKey ?? 'theremin.menu.current.v1';
 
 export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser';
 export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'load' | 'delete' | 'buy' | 'toggle' | 'guide';
@@ -58,6 +60,7 @@ const menuWindow = () => window as MenuWindow;
 
 /** Calls onReply with each answer, including any that arrived before. Returns the unsubscribe function. */
 export function listenToMenu(onReply: (reply: MenuReply) => void) {
+  if(mock)return mock.listen(onReply);
   const drain = () => {
     const inbox = menuWindow().__thereminMenuInbox;
     if (!inbox) return;
@@ -88,6 +91,7 @@ export class MenuClient {
   }
 
   async send(request: Omit<MenuRequest, 'page' | 'seq'>): Promise<MenuReply> {
+    if(mock)return mock.send(request);
     // Named by the headset on its first read of this page.
     const page = menuWindow().__thereminPageId;
     if (!page) throw new MenuError('The headset has not read this page yet.');

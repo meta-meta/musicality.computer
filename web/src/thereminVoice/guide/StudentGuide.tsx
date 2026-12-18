@@ -1,7 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Box,Button,Flex,Heading,Stack,Text} from '@chakra-ui/react';
 import {Dropdown} from '../../components/Dropdown.tsx';
-import {MenuClient,listenToMenu} from '../../thereminMenu/headset.ts';
+import {mock} from '../../thereminMenu/mock.ts';
+import {MENU_PATH,MenuClient,listenToMenu} from '../../thereminMenu/headset.ts';
 import {Backing,type NativeBacking} from './Backing.tsx';
 import {ScrubCanvas} from './ScrubCanvas.tsx';
 import {songs} from './songs.ts';
@@ -209,7 +210,7 @@ export function StudentGuide() {
   return <Stack className="rate-picker-scope theremin-voice" gap={3} p={3} textAlign="left" fontSize="sm">
     <Flex align="center" gap={2}>
       <Heading size="lg" flex="1">Performance guide</Heading>
-      <Button asChild variant="outline" size="sm"><a href="/theremin/menu">Menu</a></Button>
+      <Button asChild variant="outline" size="sm"><a href={MENU_PATH}>Menu</a></Button>
     </Flex>
     <Flex wrap="wrap" align="center" gap={2}>
       <Dropdown aria-label="Melody" disabled={busy} value={name} items={Object.keys(songs)}
@@ -232,6 +233,7 @@ export function StudentGuide() {
       <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Fit')}>Fit range</Button>
     </Flex>
     <Text fontSize="sm">{describeKey(keyboard)}</Text>
+    {mock && <Text fontSize="xs" color="fg.muted">Unity mock · Silent transport preview without hand tracking.</Text>}
     {!allowed && <Text>Waiting for the Student add-on…</Text>}
     {error && <Text role="alert" color="fg.error">{error}</Text>}
     {status && <Text role="status">{status}</Text>}

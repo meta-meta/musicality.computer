@@ -1258,6 +1258,12 @@ Run `npm run build:guide-piano` from web/ after changing the piano DSP or arrang
 
 ### Student performance guide
 
+### Browser menu preview
+
+With Vite running, open [the Unity mock](/theremin/menu?mock=1) or choose **Preview with simulated Unity** on the disconnected menu. Expand **Preview settings** to change add-on ownership, reset mock presets and switches, or exit. Uncheck **Unlock Ghost hands** to try **Get it** without a purchase.
+
+The mock uses separate browser libraries for default and user presets. Active voice, space, keyboard and piano settings still use the browser's ordinary local settings. The editor links carry the mock through navigation. The Student page simulates the transport silently. Scene visibility, tracking, room geometry and spatial audio require Unity. The mock is excluded from production builds.
+
 The development headset menu at `/theremin/menu` requires the companion MusicalityVR changes on the theremin-synth-upgrade worktree. The development-only Student flag exposes **Performance guide**. The panel opens 95 cm forward and 5 cm above eye level. Single presses of the left menu button hide and resume the same WebView. Two presses within 360 ms return to the main menu. The main menu's optional user voice preset checkbox saves the lowest frequency, octave dial and distance to the lowest pitch together. Older presets and presets without that option leave the range alone.
 
 In **Keyboard and tuning**, **Song key** places the red C tick on the selected tonic after transposition. For minor keys choose tonic or relative major. **Concert** fixes C to sounding C. **Custom** assigns C to any pitch class. Colors, black and white keys, and note or dozenal labels move together. A4 defaults to 440 Hz and tunes the grid, guide and piano. At a half-semitone boundary the higher note wins. Refit after changing A4. Imported melodies default to concert C in Song key mode.
