@@ -6,8 +6,9 @@ import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {Plugin} from 'vite';
 
 // The theremin's presets live on the headset, one JSON file each in the development theremin's
-// ThereminPresets folder (MusicalityVR's ThereminPresetLibrary). This development-only API lets the
-// voice page in a desktop browser list, read, save, rename and delete those same files over adb,
+// ThereminPresets folder (MusicalityVR's ThereminPresetLibrary), and the default spaces likewise in
+// AcousticsPresets (?folder=space). This development-only API lets the voice and space editors in a
+// desktop browser list, read, save, rename and delete those same files over adb,
 // with the library's rules: the file name is the preset's name, names differ in more than case,
 // and a save never leaves half a file. It answers requests from this computer only, since the dev
 // server listens on every interface.
@@ -21,7 +22,8 @@ import type {Plugin} from 'vite';
 // Errors are {error} with 4xx, or 503 when no headset answers.
 
 const PACKAGE = 'city.cyberfunk.theremin.devtheremin';
-const DIRECTORY = `/sdcard/Android/data/${PACKAGE}/files/ThereminPresets`;
+const FOLDERS: Record<string, string> = {voice: 'ThereminPresets', space: 'AcousticsPresets'};
+const directory = (folder: string) => `/sdcard/Android/data/${PACKAGE}/files/${FOLDERS[folder]}`;
 const PREFIX = '/api/headset-presets';
 const MAX_NAME_LENGTH = 48;
 
@@ -47,7 +49,7 @@ function requireName(name: string) {
 }
 
 // Names hold only letters, digits, space and - _ . ( ), so single quotes are enough on the device.
-const remote = (name: string) => `'${DIRECTORY}/${name}.json'`;
+const remote = (dir: string, name: string) => `'${dir}/${name}.json'`;
 
 function adb(args: string[], input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -70,9 +72,9 @@ const shell = (command: string) => adb(['shell', command]);
 
 type PresetInfo = {name: string; modifiedUtc: string};
 
-async function list(): Promise<PresetInfo[]> {
+async function list(dir: string): Promise<PresetInfo[]> {
   // A missing folder (the theremin has saved nothing yet) is an empty list.
-  const out = await shell(`cd '${DIRECTORY}' 2>/dev/null || exit 0; for f in *.json; do [ -f "$f" ] && stat -c '%Y|%n' "$f"; done; true`);
+  const out = await shell(`cd '${dir}' 2>/dev/null || exit 0; for f in *.json; do [ -f "$f" ] && stat -c '%Y|%n' "$f"; done; true`);
   return out.split(/\r?\n/).flatMap(line => {
     const bar = line.indexOf('|');
     if (bar < 0) return [];
@@ -82,54 +84,54 @@ async function list(): Promise<PresetInfo[]> {
   }).sort((a, b) => a.name.localeCompare(b.name, undefined, {sensitivity: 'base'}));
 }
 
-async function findIgnoringCase(name: string) {
-  return (await list()).find(preset => preset.name.toLowerCase() === name.toLowerCase())?.name;
+async function findIgnoringCase(dir: string, name: string) {
+  return (await list(dir)).find(preset => preset.name.toLowerCase() === name.toLowerCase())?.name;
 }
 
-async function read(name: string) {
+async function read(dir: string, name: string) {
   requireName(name);
-  if (!(await list()).some(preset => preset.name === name)) throw new HttpError(404, `There is no preset "${name}".`);
-  return adb(['exec-out', `cat ${remote(name)}`]);
+  if (!(await list(dir)).some(preset => preset.name === name)) throw new HttpError(404, `There is no preset "${name}".`);
+  return adb(['exec-out', `cat ${remote(dir, name)}`]);
 }
 
-async function write(name: string, json: string, overwrite: boolean) {
+async function write(dir: string, name: string, json: string, overwrite: boolean) {
   requireName(name);
   try {
     JSON.parse(json);
   } catch {
     throw new HttpError(400, 'The preset is not valid JSON.');
   }
-  const existing = await findIgnoringCase(name);
+  const existing = await findIgnoringCase(dir, name);
   if (existing && !overwrite) throw new HttpError(409, `A preset named "${existing}" already exists.`);
   const folder = mkdtempSync(path.join(tmpdir(), 'headset-preset-'));
   try {
     const local = path.join(folder, 'preset.json');
     writeFileSync(local, json, 'utf8');
-    await shell(`mkdir -p '${DIRECTORY}'`);
+    await shell(`mkdir -p '${dir}'`);
     // Through a temporary file, as the library writes, so a failed push never leaves half a preset.
-    await adb(['push', local, `${DIRECTORY}/${name}.json.tmp`]);
-    const removeOther = existing && existing !== name ? `rm -f ${remote(existing)} && ` : '';
-    await shell(`${removeOther}mv -f '${DIRECTORY}/${name}.json.tmp' ${remote(name)}`);
+    await adb(['push', local, `${dir}/${name}.json.tmp`]);
+    const removeOther = existing && existing !== name ? `rm -f ${remote(dir, existing)} && ` : '';
+    await shell(`${removeOther}mv -f '${dir}/${name}.json.tmp' ${remote(dir, name)}`);
   } finally {
     rmSync(folder, {recursive: true, force: true});
   }
 }
 
-async function rename(from: string, to: string) {
+async function rename(dir: string, from: string, to: string) {
   requireName(from);
   requireName(to);
-  const presets = await list();
+  const presets = await list(dir);
   if (!presets.some(preset => preset.name === from)) throw new HttpError(404, `There is no preset "${from}".`);
   if (from === to) return;
   const existing = presets.find(preset => preset.name.toLowerCase() === to.toLowerCase())?.name;
   if (existing && existing.toLowerCase() !== from.toLowerCase()) throw new HttpError(409, `A preset named "${existing}" already exists.`);
-  await shell(`mv ${remote(from)} '${DIRECTORY}/${from}.json.renaming' && mv '${DIRECTORY}/${from}.json.renaming' ${remote(to)}`);
+  await shell(`mv ${remote(dir, from)} '${dir}/${from}.json.renaming' && mv '${dir}/${from}.json.renaming' ${remote(dir, to)}`);
 }
 
-async function remove(name: string) {
+async function remove(dir: string, name: string) {
   requireName(name);
-  if (!(await list()).some(preset => preset.name === name)) throw new HttpError(404, `There is no preset "${name}".`);
-  await shell(`rm ${remote(name)}`);
+  if (!(await list(dir)).some(preset => preset.name === name)) throw new HttpError(404, `There is no preset "${name}".`);
+  await shell(`rm ${remote(dir, name)}`);
 }
 
 function body(req: IncomingMessage): Promise<string> {
@@ -174,21 +176,24 @@ export function headsetPresets(): Plugin {
         try {
           const parts = url.pathname.slice(PREFIX.length).split('/').filter(Boolean).map(decodeURIComponent);
           const [name, action] = parts;
-          if (!name && req.method === 'GET') return send(res, 200, {presets: await serially(list)});
-          if (name && !action && req.method === 'GET') return send(res, 200, await serially(() => read(name)), true);
+          const folder = url.searchParams.get('folder') ?? 'voice';
+          if (!FOLDERS[folder]) throw new HttpError(400, `No preset folder "${folder}".`);
+          const dir = directory(folder);
+          if (!name && req.method === 'GET') return send(res, 200, {presets: await serially(() => list(dir))});
+          if (name && !action && req.method === 'GET') return send(res, 200, await serially(() => read(dir, name)), true);
           if (name && !action && req.method === 'PUT') {
             const json = await body(req);
-            await serially(() => write(name, json, url.searchParams.get('overwrite') === '1'));
+            await serially(() => write(dir, name, json, url.searchParams.get('overwrite') === '1'));
           } else if (name && action === 'rename' && req.method === 'POST') {
             const {to} = JSON.parse(await body(req) || '{}') as {to?: unknown};
             if (typeof to !== 'string') throw new HttpError(400, 'A rename needs {to}.');
-            await serially(() => rename(name, to));
+            await serially(() => rename(dir, name, to));
           } else if (name && !action && req.method === 'DELETE') {
-            await serially(() => remove(name));
+            await serially(() => remove(dir, name));
           } else {
             throw new HttpError(404, 'No such headset preset request.');
           }
-          send(res, 200, {presets: await serially(list)});
+          send(res, 200, {presets: await serially(() => list(dir))});
         } catch (error) {
           send(res, error instanceof HttpError ? error.status : 500, {error: error instanceof Error ? error.message : String(error)});
         }

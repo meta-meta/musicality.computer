@@ -3,13 +3,12 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Box, Button, Flex, Grid, Heading, HStack, Link, Stack, Text} from '@chakra-ui/react';
 import {Link as RouterLink} from 'react-router-dom';
-import {IoChevronDown, IoChevronForward} from 'react-icons/io5';
+import type {IconType} from 'react-icons';
+import {LuAudioLines, LuAudioWaveform, LuLibrary, LuFilter, LuFlame, LuFlipVertical2, LuSlidersHorizontal, LuVolume2} from 'react-icons/lu';
 import {Switch} from './components/chakra-ui/switch.tsx';
 import {Slider} from './components/chakra-ui/slider.tsx';
 import {useColorMode} from './components/chakra-ui/color-mode.tsx';
 import {useTitle} from './useTitle.tsx';
-import {css, tonneggRgb} from './visualizer/color.ts';
-import type {Theme} from './visualizer/frame.ts';
 import {useDozenalLabels} from './thereminVoice/guide/useDozenalLabels.ts';
 import {noteName} from './lumatone/leadSheet/labels.ts';
 import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
@@ -46,6 +45,9 @@ import {defaultMapping, loadMacros, macroValues, saveMacros} from './thereminVoi
 import type {Macro} from './thereminVoice/macros.ts';
 import {CONTROLS_ONLY} from './spiral/remote.ts';
 import {MENU_PATH} from './thereminMenu/headset.ts';
+import {EditorHeader, MenuSection} from './thereminMenu/MenuChrome.tsx';
+import {VOICE_SHADE, sectionColors} from './thereminMenu/menuStyle.ts';
+import {Toaster} from './components/chakra-ui/toaster.tsx';
 
 // The headset's controls panel in MusicalityVR's XR-Platform scene is 640 × 1188 pixels
 // (SpatialWebViewWindow.pixelResolution on fishnet-multiplayer-2026), so the right column is that wide.
@@ -60,16 +62,15 @@ const PANEL_WIDTH = '640px';
 
 type Stage = {
   id: string;
-  emoji: string;
+  icon: IconType;
   title: string;
-  step: number;
   about: string;
   groups: {title?: string; ids: number[]; note?: string}[];
 };
 
 const STAGES: Stage[] = [
   {
-    id: 'bank', emoji: '🎼', title: '1 · Oscillator bank', step: 0,
+    id: 'bank', icon: LuAudioWaveform, title: '1 · Oscillator bank',
     about: '32 sine partials at whole-number multiples of the played frequency, summed to mono. Each is weighted by the pulse-wave coefficient for the duty cycle, then by the pitch rolloff and the Nyquist fade.',
     groups: [
       {title: 'Pulse', ids: [ID.duty, ID.absolute], note: 'At 25% duty every fourth harmonic vanishes; at 50%, every even one (a square wave). Absolute amplitudes drops the coefficients\' signs: same magnitudes, partials that were inverted now in phase.'},
@@ -79,17 +80,17 @@ const STAGES: Stage[] = [
     ],
   },
   {
-    id: 'rectify', emoji: '🪞', title: '2 · Rectify', step: 2,
+    id: 'rectify', icon: LuFlipVertical2, title: '2 · Rectify',
     about: 'Blends the sum toward a rounded absolute value, folding the negative half up; this can bring out the octave. Softness rounds the bend at zero. It has its own blend and stays active when the shaper\'s mix is 0.',
     groups: [{ids: [ID.rectification, ID.softness]}],
   },
   {
-    id: 'shape', emoji: '🔥', title: '3 · Waveshape', step: 4,
+    id: 'shape', icon: LuFlame, title: '3 · Waveshape',
     about: 'A dry path and a saturated one, tanh(drive·(x + bias)) − tanh(drive·bias), blended by mix. Drive sets how hard peaks saturate, bias makes the halves differ. Antenna gain comes before this stage, so the volume hand changes tone as well as level.',
     groups: [{ids: [ID.drive, ID.bias, ID.mix, SHAPE_MIX_FADE_ID], note: 'Mix fade with pitch turns the mix down as the played note rises, using the pitch rolloff start and end notes (stage 1): the full mix at or below the start note, the mix × (1 − fade) at or above the end note, and a straight line in semitones between. At 0 the mix is the same at every pitch. Unity sends this mix, not Faust, so moving the rolloff notes moves this fade too.'}],
   },
   {
-    id: 'tone', emoji: '🎛️', title: '4 · Tilt and low-pass', step: 7,
+    id: 'tone', icon: LuFilter, title: '4 · Tilt and low-pass',
     about: 'A fourth-order spectral tilt across the band from tilt low to tilt high, then a two-pole low-pass. Unity holds tilt high below 40% of the output sample rate (19.2 kHz at the Quest\'s 48 kHz), because the tilt filter turns non-finite once tilt high passes Nyquist.',
     groups: [{ids: [ID.tilt, ID.tiltLow, ID.tiltHigh, ID.cutoff]}],
   },
@@ -97,11 +98,12 @@ const STAGES: Stage[] = [
 
 const OPEN_KEY = 'thereminVoice.openSections.v2';
 const PLAY_KEY = 'thereminVoice.play.v1';
-const SECTION_LIGHTNESS: Record<Theme, number> = {dark: 0.72, light: 0.45};
-const sectionColor = (step: number, theme: Theme) => {
-  const lightness = SECTION_LIGHTNESS[theme];
-  return css(tonneggRgb(step / 12, 0, [lightness, lightness]));
-};
+// As the menu that opens it: the Sound tab's colour (the menu's Voice presets sit there), a shade per
+// section in signal order.
+const PALETTE = 'cyan';
+// The wordmark in the colour of the menu's Voice presets.
+const VOICE_ACCENT = sectionColors(VOICE_SHADE.palette, VOICE_SHADE.index, VOICE_SHADE.count).accent;
+const SECTION_ORDER = ['presets', 'macros', 'bank', 'rectify', 'shape', 'tone', 'output'];
 
 function readJson<T extends object>(key: string, fallback: T): T {
   try {
@@ -121,29 +123,6 @@ const DEFAULT_BOX: SweepBox = {low: 36, high: 84, bottom: 0, top: 0.5};
 const DEFAULT_PLAY: PlaySettings = {frequency: 110, gain: 0.5, level: 0.25, hold: false, loop: false, swell: false, box: DEFAULT_BOX};
 const isBox = (box: unknown): box is SweepBox => !!box && typeof box === 'object' &&
   (['low', 'high', 'bottom', 'top'] as const).every(key => Number.isFinite((box as Record<string, unknown>)[key]));
-
-type SectionProps = {id: string; emoji: string; title: string; color: string; open: boolean; onToggle: () => void; summary?: string; children?: ReactNode};
-
-function Section({id, emoji, title, color, open, onToggle, summary, children}: SectionProps) {
-  return (
-    <Stack gap={2} borderTopWidth="1px" pt={2}>
-      <Heading as="h2" size="sm" color={color}>
-        <Flex as="button" w="full" alignItems="center" gap={2} py={1} textAlign="left" cursor="pointer"
-          aria-expanded={open} aria-controls={`theremin-section-${id}`} onClick={onToggle}>
-          <span aria-hidden="true">{emoji}</span>
-          <Box flex="1">{title}</Box>
-          {!open && summary && <Text as="span" fontSize="xs" fontWeight="normal" color="fg.muted">{summary}</Text>}
-          {open ? <IoChevronDown aria-hidden="true"/> : <IoChevronForward aria-hidden="true"/>}
-        </Flex>
-      </Heading>
-      {open && (
-        <Box id={`theremin-section-${id}`} pl={3} pb={1} borderLeftWidth="2px" borderLeftColor={color}>
-          {children}
-        </Box>
-      )}
-    </Stack>
-  );
-}
 
 const midiDetail = (midi: number, dozenal:boolean) => `MIDI ${midi.toFixed(1)} · ${noteName(Math.round(midi), dozenal?'dozenal':'jazz')}`;
 
@@ -215,7 +194,11 @@ export default function ThereminVoicePage() {
   const [dozenal]=useDozenalLabels();
   useTitle('Theremin voice · musicality.computer');
   const [values, setValues] = useState(loadValues);
-  const [open, setOpen] = useState<string[]>(() => readJson(OPEN_KEY, {list: ['bank', 'rectify', 'shape', 'tone', 'output']}).list);
+  // Presets became a section on 2026-12-20: open where the stored list predates it, as it was always shown.
+  const [open, setOpen] = useState<string[]>(() => {
+    const stored = readJson(OPEN_KEY, {list: ['presets', 'bank', 'rectify', 'shape', 'tone', 'output'], presets: false});
+    return stored.presets || stored.list.includes('presets') ? stored.list : [...stored.list, 'presets'];
+  });
   const [play, setPlay] = useState<PlaySettings>(() => {
     const stored = readJson(PLAY_KEY, DEFAULT_PLAY);
     return isBox(stored.box) ? stored : {...stored, box: DEFAULT_BOX};
@@ -279,7 +262,7 @@ export default function ThereminVoicePage() {
   }, [open]);
 
   useEffect(() => saveValues(values), [values]);
-  useEffect(() => writeJson(OPEN_KEY, {list: open}), [open]);
+  useEffect(() => writeJson(OPEN_KEY, {list: open, presets: true}), [open]);
   useEffect(() => writeJson(PLAY_KEY, play), [play]);
 
   const set = (id: number, value: number) => setValues(current => ({...current, [id]: clampValue(id, value)}));
@@ -324,11 +307,10 @@ export default function ThereminVoicePage() {
     unmap: paramId => selectedMacro && setMacros(macros.map(macro => macro.id === selectedMacro.id
       ? {...macro, mappings: macro.mappings.filter(mapping => mapping.paramId !== paramId)} : macro)),
   };
-  const section = (id: string, emoji: string, title: string, step: number) => ({
-    id, emoji, title,
-    color: sectionColor(step, theme),
+  const section = (id: string, title: string, icon: IconType) => ({
+    id, title, icon, palette: PALETTE, index: SECTION_ORDER.indexOf(id), count: SECTION_ORDER.length,
     open: open.includes(id),
-    onToggle: () => setOpen(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id]),
+    onOpenChange: (_: string, isOpen: boolean) => setOpen(current => isOpen ? [...current.filter(other => other !== id), id] : current.filter(other => other !== id)),
   });
 
   // ---- Browser audio ----
@@ -439,18 +421,14 @@ export default function ThereminVoicePage() {
   const stageVisual = (id: string) => {
     switch (id) {
       case 'bank':
+        // Only the pictures: the page puts the legend above them, so it scrolls away while they pin.
         return (
-          <Stack gap={2}>
+          <Stack gap={1}>
             <Flex gap={3} wrap="wrap" alignItems="center" className="partials-view">
               <TimbreChip partials={partialList} numbers/>
               <Box flex="1" minW="16rem"><PartialBars partials={partialList} sampleRate={sampleRate}/></Box>
             </Flex>
-            <Collapsible>
-              <BankLegend>
-                At {play.frequency.toFixed(1)} Hz ({midiDetail(pitch,dozenal)}) the rolloff cutoff is harmonic {cutoff.toFixed(2)}; the Nyquist fade runs {Math.round(fade.start)}–{Math.round(fade.end)} Hz.
-              </BankLegend>
-            </Collapsible>
-            <CyclePlot traces={[{samples: stages.bank, color: colors.out, label: 'sum of partials × gain'}]}/>
+            <CyclePlot wide periods={4} traces={[{samples: stages.bank, color: colors.out, label: 'sum of partials × gain'}]}/>
           </Stack>
         );
       case 'rectify':
@@ -491,6 +469,7 @@ export default function ThereminVoicePage() {
     // Each column scrolls on its own. The site's theme bar is not drawn here; its button sits in the
     // audition header, so the headset panel (?panel=controls) has none and keeps the last theme chosen.
     <MacroContext.Provider value={macroEditing}>
+    <Toaster/>
     <Flex direction={{base: 'column', lg: 'row'}} h={CONTROLS_ONLY ? '100vh' : {lg: '100vh'}} minH="100vh" textAlign="left" className="rate-picker-scope theremin-voice">
       <Stack display={CONTROLS_ONLY ? 'none' : 'flex'} flex="1" minW={0} p={3} pt={3} gap={3} overflowY={{lg: 'auto'}} borderRightWidth={{lg: '1px'}}>
         <Flex alignItems="flex-start" gap={2}>
@@ -544,28 +523,29 @@ export default function ThereminVoicePage() {
         </Stack>
       </Stack>
 
-      <Stack w={CONTROLS_ONLY ? 'full' : {base: 'full', lg: PANEL_WIDTH}} flex={CONTROLS_ONLY ? 1 : undefined} flexShrink={0} minH={0} p={3} pt={3} gap={3} overflowY={CONTROLS_ONLY ? 'auto' : {lg: 'auto'}} ref={panelRef}
+      <Stack w={CONTROLS_ONLY ? 'full' : {base: 'full', lg: PANEL_WIDTH}} flex={CONTROLS_ONLY ? 1 : undefined} flexShrink={0} minH={0} p={3} pt={3} gap={3}
+        // On its own (the headset's panel), the menu's 720 px column, centred by padding so the panel
+        // still scrolls at the window's edge.
+        px={CONTROLS_ONLY ? 'max(var(--chakra-spacing-3), calc((100% - 720px) / 2))' : 3} overflowY={CONTROLS_ONLY ? 'auto' : {lg: 'auto'}} ref={panelRef}
         // Without this the browser shifts the scroll when the pinned block folds, unpinning it again.
         css={{overflowAnchor: 'none'}}>
-      <Box>
-        <Flex alignItems="center" gap={2}>
-          <Heading as="h1" size="md" flex="1">Theremin voice</Heading>
-          {CONTROLS_ONLY && <Button size="xs" variant="outline" onClick={() => window.location.assign(MENU_PATH)}>Menu</Button>}
-        </Flex>
-        <Text fontSize="xs" color="fg.muted">
+      <EditorHeader title="Voice Editor" icon={LuAudioLines} palette={PALETTE} wordmark={VOICE_ACCENT}
+        onMenu={CONTROLS_ONLY ? () => window.location.assign(MENU_PATH) : undefined}
+        detail={<>
           The development theremin's Faust voice (thereminSquareOctFifth), stage by stage in signal order. Pictures show a steady note at the browser audition's pitch and volume. Double-click a spiral dial to reset it.{' '}
           <Link asChild textDecoration="underline"><RouterLink to="/">Home</RouterLink></Link>
-        </Text>
-      </Box>
+        </>}/>
 
-      <PresetsPanel values={values} macros={macros} onLoad={setValues} onLoadMacros={setMacros}
-        onReset={() => setValues(defaultValues())} inHeadset={CONTROLS_ONLY}/>
+      <MenuSection {...section('presets', 'Presets', LuLibrary)}>
+        <PresetsPanel values={values} macros={macros} onLoad={setValues} onLoadMacros={setMacros}
+          onReset={() => setValues(defaultValues())} inHeadset={CONTROLS_ONLY}/>
+      </MenuSection>
 
-      <Section {...section('macros', '🎛️', 'Macro knobs', 3)}
+      <MenuSection {...section('macros', 'Macro knobs', LuSlidersHorizontal)}
         summary={macros.length ? `${macros.length} macro${macros.length === 1 ? '' : 's'}` : undefined}>
         <MacroKnobs macros={macros} selectedId={selectedMacroId} onSelect={setSelectedMacroId} onChange={setMacros}
           onTurn={(id, value) => changeMacro(id, macro => ({...macro, value}))}/>
-      </Section>
+      </MenuSection>
 
       {STAGES.map(stage => {
         const ids = stage.groups.flatMap(group => group.ids);
@@ -579,41 +559,24 @@ export default function ThereminVoicePage() {
         ));
         if (stage.id === 'bank') {
           // The bank's pictures stay pinned at the top of the panel while its own knobs scroll under
-          // them, and its copy folds away once pinned.
-          const {color, open: isOpen, onToggle} = section(stage.id, stage.emoji, stage.title, stage.step);
+          // them and leave with them; the copy above them scrolls away as usual.
           return (
-            // The wrapper bounds the sticky block: it stays pinned while the bank's own controls scroll
-            // under it and leaves with them, so later stages scroll normally.
-            <Box key={stage.id}>
+            <MenuSection key={stage.id} {...section(stage.id, stage.title, stage.icon)} summary={changed ? `${changed} changed` : undefined}>
+              <Note>{stage.about}</Note>
+              <BankLegend>
+                At {play.frequency.toFixed(1)} Hz ({midiDetail(pitch,dozenal)}) the rolloff cutoff is harmonic {cutoff.toFixed(2)}; the Nyquist fade runs {Math.round(fade.start)}–{Math.round(fade.end)} Hz.
+              </BankLegend>
               <Box ref={sentinelRef} h="1px" aria-hidden="true"/>
-              <Box className={`bank-sticky ${stuck ? 'stuck' : ''}`} position="sticky" top={CONTROLS_ONLY ? -3 : {base: 0, lg: -3}} zIndex={1} bg="bg" mx={-3} px={3} pb={2}
-                borderTopWidth="1px" borderBottomWidth={stuck ? '1px' : 0} boxShadow={stuck ? 'md' : undefined}>
-                <Heading as="h2" size="sm" color={color} pt={2}>
-                  <Flex as="button" w="full" alignItems="center" gap={2} py={1} textAlign="left" cursor="pointer"
-                    aria-expanded={isOpen} aria-controls="theremin-section-bank" onClick={onToggle}>
-                    <span aria-hidden="true">{stage.emoji}</span>
-                    <Box flex="1">{stage.title}</Box>
-                    {!isOpen && changed > 0 && <Text as="span" fontSize="xs" fontWeight="normal" color="fg.muted">{changed} changed</Text>}
-                    {isOpen ? <IoChevronDown aria-hidden="true"/> : <IoChevronForward aria-hidden="true"/>}
-                  </Flex>
-                </Heading>
-                {isOpen && (
-                  <Stack gap={2} pl={3} borderLeftWidth="2px" borderLeftColor={color}>
-                    <Collapsible><Note>{stage.about}</Note></Collapsible>
-                    {stageVisual(stage.id)}
-                  </Stack>
-                )}
+              <Box className={`bank-sticky ${stuck ? 'stuck' : ''}`} position="sticky" top={CONTROLS_ONLY ? -3 : {base: 0, lg: -3}} zIndex={1}
+                bg="bg.subtle" mx={-3} px={3} pt={1} pb={2} borderBottomWidth={stuck ? '1px' : 0} boxShadow={stuck ? 'md' : undefined}>
+                {stageVisual(stage.id)}
               </Box>
-              {isOpen && (
-                <Stack id="theremin-section-bank" gap={3} pl={3} ml={0} borderLeftWidth="2px" borderLeftColor={color}>
-                  {groups}
-                </Stack>
-              )}
-            </Box>
+              <Stack id="theremin-section-bank" gap={3}>{groups}</Stack>
+            </MenuSection>
           );
         }
         return (
-          <Section key={stage.id} {...section(stage.id, stage.emoji, stage.title, stage.step)} summary={changed ? `${changed} changed` : undefined}>
+          <MenuSection key={stage.id} {...section(stage.id, stage.title, stage.icon)} summary={changed ? `${changed} changed` : undefined}>
             <Stack gap={3}>
               <Note>{stage.about}</Note>
               {stageVisual(stage.id)}
@@ -625,7 +588,7 @@ export default function ThereminVoicePage() {
               )}
               {groups}
             </Stack>
-          </Section>
+          </MenuSection>
         );
       })}
 
@@ -633,12 +596,12 @@ export default function ThereminVoicePage() {
           change stays in view; it settles into its own place once scrolled to. */}
       <Box className={`output-pin ${outputStuck ? 'stuck' : ''}`} position="sticky" bottom={-3} zIndex={1} bg="bg" mx={-3} px={3} pb={3}
         boxShadow={outputStuck ? '0 -4px 12px rgba(0,0,0,0.25)' : undefined}>
-        <Section {...section('output', '🔊', '5 · Output', 9)}>
+        <MenuSection {...section('output', '5 · Output', LuVolume2)}>
           <Stack gap={2}>
             <Collapsible><Box ref={outputNoteRef}><Note>The computed steady state. The tone stage applies to the harmonics below Nyquist only, so this leaves out the aliasing the rectifier and shaper cause in the real DSP. In the headset the mono signal goes on to Unity's spatialized speaker.</Note></Box></Collapsible>
             <CyclePlot traces={[{samples: stages.output, color: colors.out, label: 'computed output'}]}/>
           </Stack>
-        </Section>
+        </MenuSection>
       </Box>
       <Box ref={outputEndRef} h="1px" mt={-3} aria-hidden="true"/>
 

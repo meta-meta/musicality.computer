@@ -6,14 +6,16 @@ export const SETTINGS_KEY = 'acoustics.settings.v1';
 export const REQUEST_KEY = 'acoustics.request.v1';
 
 /**
- * Meta's acoustic models (MetaXRAcousticNativeInterface.AcousticModel). Automatic uses geometry when
- * any is loaded and otherwise the shoebox room.
+ * How the theremin's voice reaches the ears, since 2026-12-20. Shoebox and Geometry are Meta's acoustic
+ * models (MetaXRAcousticNativeInterface.AcousticModel); Direct and Mono turn the model off and set the
+ * voice's own MetaXRAudioSource. Before then the choice was Meta's Automatic, Shoebox, Geometry or Off,
+ * with a separate switch for the scene's acoustics; readSettings carries those over.
  */
 export const MODELS = [
-  {id: 'automatic', label: 'Automatic', detail: 'geometry when any is in use (the scene\'s or a loaded mesh), otherwise the shoebox'},
-  {id: 'shoebox', label: 'Shoebox', detail: 'a box room around the listener or a point'},
-  {id: 'geometry', label: 'Geometry', detail: 'ray-traced reflections from loaded meshes'},
-  {id: 'none', label: 'Off', detail: 'no reflections or reverb'},
+  {id: 'shoebox', label: 'Shoebox', detail: 'Reflections and reverb from a box room of six walls, set below.'},
+  {id: 'geometry', label: 'Geometry', detail: "Reflections and reverb ray-traced from the scene's own acoustic geometry, and from a mesh loaded below."},
+  {id: 'direct', label: 'Direct spatialized', detail: 'The theremin voice is dry, with no early reflections or reverb, but the spatial HRTF is still applied, so it still sounds from where the theremin is.'},
+  {id: 'mono', label: 'Mono', detail: 'The raw voice, as the synth makes it: no HRTF, reflections or reverb, and the same in both ears wherever you stand.'},
 ] as const;
 export type ModelId = typeof MODELS[number]['id'];
 
@@ -35,8 +37,6 @@ export type AcousticsSettings = {
   model: ModelId;
   /** Reverb send of the theremin's audio source, in dB (MetaXRAudioSource.ReverbSendDb, -60..20). */
   reverbSendDb: number;
-  /** The scene's own acoustic geometry and maps (the theremin scene's "La Sagrada Familia") take part. */
-  sceneAcoustics: boolean;
   room: {
     /** Metres: x, y, z of the box. */
     width: number; height: number; depth: number;
@@ -65,9 +65,8 @@ export type AcousticsSettings = {
 // (0.3 between -60 and 10 dB).
 export const DEFAULTS: AcousticsSettings = {
   version: 1,
-  model: 'automatic',
+  model: 'geometry',
   reverbSendDb: -39,
-  sceneAcoustics: true,
   room: {
     width: 5, height: 8, depth: 13, clutter: 0.769, lockToListener: false,
     materials: {left: 'Marble', right: 'Marble', front: 'Marble', back: 'Marble', ceiling: 'WoodThick', floor: 'CarpetHeavy'},
@@ -79,18 +78,28 @@ const finite = (value: unknown, fallback: number, min: number, max: number) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 const isMaterial = (value: unknown): value is MaterialName => MATERIALS.includes(value as MaterialName);
 
+/** A stored model, with the ones from before 2026-12-20 carried over as the headset reads them. */
+function modelOf(model: unknown, sceneAcoustics: unknown): ModelId {
+  if (MODELS.some(known => known.id === model)) return model as ModelId;
+  if (model === 'none') return 'direct';
+  if (model === 'automatic' && sceneAcoustics === false) return 'shoebox';
+  return DEFAULTS.model;
+}
+
+/** Whether a model has a room, and so reflections and a reverb send. */
+export const hasRoom = (model: ModelId) => model === 'shoebox' || model === 'geometry';
+
 /** Stored settings, each field checked; anything missing or malformed takes its default. */
 export function readSettings(stored: unknown): AcousticsSettings {
-  const raw = (stored && typeof stored === 'object' ? stored : {}) as Partial<AcousticsSettings>;
+  const raw = (stored && typeof stored === 'object' ? stored : {}) as Partial<AcousticsSettings> & {sceneAcoustics?: unknown};
   const room = (raw.room ?? {}) as Partial<AcousticsSettings['room']>;
   const geometry = (raw.geometry ?? {}) as Partial<AcousticsSettings['geometry']>;
   const materials = (room.materials ?? {}) as Partial<Record<Wall, unknown>>;
   const d = DEFAULTS;
   return {
     version: 1,
-    model: MODELS.some(model => model.id === raw.model) ? raw.model! : d.model,
+    model: modelOf(raw.model, raw.sceneAcoustics),
     reverbSendDb: finite(raw.reverbSendDb, d.reverbSendDb, -60, 20),
-    sceneAcoustics: typeof raw.sceneAcoustics === 'boolean' ? raw.sceneAcoustics : d.sceneAcoustics,
     room: {
       width: finite(room.width, d.room.width, 1, 50),
       height: finite(room.height, d.room.height, 1, 50),

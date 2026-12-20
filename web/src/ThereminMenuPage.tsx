@@ -1,52 +1,60 @@
 import {mock,previewPath} from './thereminMenu/mock.ts';
 import {PitchLineSettings} from './thereminMenu/PitchLineSettings.tsx';
 import {ThereminLogo} from './thereminMenu/ThereminLogo.tsx';
-import {TABS, sectionColors, type TabId} from './thereminMenu/menuStyle.ts';
+import {SPACE_SHADE, TABS, VOICE_SHADE, sectionColors, type TabId} from './thereminMenu/menuStyle.ts';
 import {WithButtons} from './thereminMenu/ControllerButton.tsx';
-import {useEffect, useMemo, useState} from 'react';
+import {MenuSection} from './thereminMenu/MenuChrome.tsx';
+import {PresetList} from './thereminMenu/PresetList.tsx';
+import {Dropdown} from './components/Dropdown.tsx';
+import {useFolded} from './thereminMenu/useFolded.ts';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import type {IconType} from 'react-icons';
 import {
-  LuChevronDown, LuGhost, LuGraduationCap, LuPalette, LuLock, LuMic, LuMonitor, LuMusic, LuPuzzle,
-  LuScanFace, LuSettings, LuTag, LuWaves, LuWrench, LuBox, LuGamepad2, LuActivity,
+  LuGhost, LuPalette, LuLock, LuMic, LuPuzzle,
+  LuScanFace, LuSettings, LuTag, LuWaves, LuWrench, LuBox, LuGamepad2, LuActivity, LuPiano,
 } from 'react-icons/lu';
-import {Badge, Box, Button, Collapsible, Flex, Heading, IconButton, Input, SimpleGrid, Stack, Tabs, Text} from '@chakra-ui/react';
+import {Badge, Box, Button, Flex, Heading, IconButton, Input, SimpleGrid, Stack, Tabs, Text} from '@chakra-ui/react';
 import {useTitle} from './useTitle.tsx';
 import {Switch} from './components/chakra-ui/switch.tsx';
 import {Checkbox} from './components/chakra-ui/checkbox.tsx';
 import {Toaster, toaster} from './components/chakra-ui/toaster.tsx';
 import {MenuContent, MenuItem, MenuRoot, MenuTrigger} from './components/chakra-ui/menu.tsx';
 import {DialogBody, DialogCloseTrigger, DialogContent, DialogHeader, DialogRoot, DialogTitle} from './components/chakra-ui/dialog.tsx';
-import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
 import {fromSettings, saveValues} from './thereminVoice/params.ts';
 import {loadMacros, macroValues, readMacros, saveMacros} from './thereminVoice/macros.ts';
 import {checkName, nextName} from './thereminVoice/presets.ts';
 import {useDozenalLabels} from './thereminVoice/guide/useDozenalLabels.ts';
 import {StudentGuide} from './thereminVoice/guide/StudentGuide.tsx';
-import {DEFAULTS, MODELS, SETTINGS_KEY, loadSettings, readSettings} from './acoustics/model.ts';
-import type {AcousticsSettings} from './acoustics/model.ts';
+import {SETTINGS_KEY, readSettings} from './acoustics/model.ts';
 import {MenuClient, listenToMenu, readCurrent, writeCurrent} from './thereminMenu/headset.ts';
-import type {AddOn, Current, ListKind, MenuLists, MenuReply, PitchRange, PresetInfo, ToggleId, Toggles} from './thereminMenu/headset.ts';
+import type {AddOn, Current, InstrumentPreset, ListKind, MenuLists, MenuReply, PitchRange, PresetInfo, ToggleId, Toggles} from './thereminMenu/headset.ts';
 import {readKeyboard, saveKeyboard} from './thereminVoice/guide/keyboard.ts';
 import './components/ratePicker/ratePicker.css';
 import './thereminVoice/thereminVoice.css';
 
 // The theremin's main menu, opened on the headset with the left controller's menu button
-// (MusicalityVR's ThereminMenuBrowser). Voice and space presets are files on the headset: the
-// defaults are made with the editors (the Sound Lab add-on, a development flag for now), and a
-// user preset is a copy of a default as the knobs left it. A load writes the preset where the
-// voice or space page keeps its settings, and the headset applies it from there.
+// (MusicalityVR's ThereminMenuBrowser). Presets are files on the headset. The voice and space presets
+// are made with the editors (the Sound Lab add-on, a development flag for now); an instrument names
+// one of each, with the macro knobs' positions and, if chosen, the range and tuning. The player's
+// instruments are their own; stock ones are made with Sound Lab. A load writes the voice and space
+// where their editors keep their settings, and the headset applies them from there.
 //
 // Layout: four colour-coded tabs (Sound, Display, Performance, Add-ons), each of folding sections.
 // The open tab and each section's state are kept in this browser. Results show as toasts. In a
 // development build a gear menu opens the Unity mock's settings; nothing else differs from the headset.
 
-const EMPTY: MenuLists = {voiceDefault: [], voiceUser: [], spaceDefault: [], spaceUser: []};
+const EMPTY: MenuLists = {voiceDefault: [], voiceUser: [], spaceDefault: [], spaceUser: [], instrumentDefault: [], instrumentUser: []};
 const VOICE_EDITOR = '/theremin/voice?panel=controls';
 const SPACE_EDITOR = '/acoustics?panel=controls';
 const TAB_KEY = 'theremin.menu.tab.v1';
 const FOLDED_KEY = 'theremin.menu.folded.v1';
-const fixed = (digits: number, unit = '') => (value: number) => value.toFixed(digits) + unit;
+// How long after the last turn of a range dial the headset's range is shown again.
+const RANGE_SETTLE_MS = 600;
+
+// The voice and space choosers in the colours of their editors' wordmarks.
+const voiceAccent = sectionColors(VOICE_SHADE.palette, VOICE_SHADE.index, VOICE_SHADE.count).accent;
+const spaceAccent = sectionColors(SPACE_SHADE.palette, SPACE_SHADE.index, SPACE_SHADE.count).accent;
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 
@@ -90,45 +98,11 @@ function notify(title: string, type: 'success' | 'error' | 'info' = 'success') {
 
 // ---- Layout ----
 
-function useFolded() {
-  const [folded, setFolded] = useState<Record<string, boolean>>(() => readStored(FOLDED_KEY, {}));
-  const toggle = (id: string, open: boolean) => setFolded(f => {
-    const next = {...f, [id]: !open};
-    store(FOLDED_KEY, next);
-    return next;
-  });
-  return [folded, toggle] as const;
-}
-
-function Section({id, title, icon: Icon, palette, index = 0, count = 1, detail, folded, onFold, children}: {
-  id: string; title: string; icon: IconType; palette: string; index?: number; count?: number; detail?: string;
-  folded: Record<string, boolean>; onFold: (id: string, open: boolean) => void; children: ReactNode;
+// The menu's sections, from MenuChrome (shared with the editors), folded state passed down.
+function Section({folded, onFold, ...props}: Omit<Parameters<typeof MenuSection>[0], 'open' | 'onOpenChange'> & {
+  folded: Record<string, boolean>; onFold: (id: string, open: boolean) => void;
 }) {
-  const open = !folded[id];
-  const {accent, tint} = useMemo(() => sectionColors(palette, index, count), [palette, index, count]);
-  return (
-    <Collapsible.Root open={open} onOpenChange={event => onFold(id, event.open)}>
-      <Box colorPalette={palette} borderWidth="1px" borderColor="border.subtle" borderInlineStartWidth="3px"
-        borderInlineStartColor={accent} rounded="md" bg="bg.subtle">
-        <Collapsible.Trigger asChild>
-          <Flex as="button" width="100%" alignItems="center" gap={2} px={3} py={2} cursor="pointer" textAlign="left"
-            bg={tint} roundedTop="md" roundedBottom={open ? 0 : 'md'}>
-            <Box color={accent}><Icon/></Box>
-            <Heading as="h2" size="sm" flex="1" color={accent}>{title}</Heading>
-            <Box color="fg.muted" transition="transform 0.15s" transform={open ? 'rotate(0deg)' : 'rotate(-90deg)'}>
-              <LuChevronDown/>
-            </Box>
-          </Flex>
-        </Collapsible.Trigger>
-        <Collapsible.Content>
-          <Stack gap={2} px={3} pb={3}>
-            {detail && <Text fontSize="xs" color="fg.muted">{detail}</Text>}
-            {children}
-          </Stack>
-        </Collapsible.Content>
-      </Box>
-    </Collapsible.Root>
-  );
+  return <MenuSection {...props} open={!folded[props.id]} onOpenChange={onFold}/>;
 }
 
 // Something an add-on unlocks: the add-on's icon and a way to get it.
@@ -162,41 +136,6 @@ function ToggleRow({label, detail, checked, disabled, onChange}: {
 }
 
 // ---- Presets ----
-
-function PresetList({title, presets, current, busy, onLoad, onDelete, empty}: {
-  title: string;
-  presets: PresetInfo[];
-  current?: string;
-  busy: boolean;
-  onLoad: (name: string) => void;
-  onDelete?: (name: string) => void;
-  empty: string;
-}) {
-  // A delete asks once, on the same button.
-  const [confirming, setConfirming] = useState<string | null>(null);
-  return (
-    <Stack gap={1}>
-      <Text fontSize="xs" color="fg.muted" textTransform="uppercase" letterSpacing="wider">{title}</Text>
-      {presets.length === 0 && <Text fontSize="sm" color="fg.muted">{empty}</Text>}
-      {presets.map(preset => (
-        <Flex key={preset.name} gap={2} alignItems="center">
-          <Button flex="1" justifyContent="flex-start" size="sm" disabled={busy}
-            variant={preset.name === current ? 'solid' : 'outline'} aria-pressed={preset.name === current}
-            onClick={() => onLoad(preset.name)}>{preset.name}</Button>
-          {onDelete && (
-            <Button size="sm" variant={confirming === preset.name ? 'solid' : 'ghost'} colorPalette="red" disabled={busy}
-              onBlur={() => setConfirming(null)}
-              onClick={() => {
-                if (confirming !== preset.name) return setConfirming(preset.name);
-                setConfirming(null);
-                onDelete(preset.name);
-              }}>{confirming === preset.name ? 'Delete?' : '×'}</Button>
-          )}
-        </Flex>
-      ))}
-    </Stack>
-  );
-}
 
 // Save and Save as, the same for every kind of preset. Save overwrites the player's preset that is
 // loaded; Save as makes a new one, asking before it replaces one of the same name. With Sound Lab,
@@ -344,6 +283,10 @@ export default function ThereminMenuPage() {
   const [saveRange,setSaveRange]=useState(false);
   const [saveTuning,setSaveTuning]=useState(false);
   const [range,setRange]=useState<PitchRange|null>(null);
+  const rangeWanted = useRef<{lowestHz?: number; octaves?: number}>({});
+  const rangeSending = useRef(false);
+  const rangeTurned = useRef(0);
+  const togglesSending = useRef<Partial<Toggles>>({});
   const client = useMemo(() => new MenuClient(), []);
   const [lists, setLists] = useState<MenuLists>(EMPTY);
   const [addons, setAddons] = useState<AddOn[]>([]);
@@ -356,7 +299,7 @@ export default function ThereminMenuPage() {
     const stored = readStored<string>(TAB_KEY, 'sound');
     return TABS.some(t => t.id === stored) ? stored as TabId : 'sound';
   });
-  const [folded, fold] = useFolded();
+  const [folded, fold] = useFolded(FOLDED_KEY);
   const [dozenal, setDozenal] = useDozenalLabels();
   const [current, setCurrentState] = useState<Current>(readCurrent);
   const setCurrent = (next: Current) => {
@@ -369,11 +312,15 @@ export default function ThereminMenuPage() {
   useEffect(() => listenToMenu((reply: MenuReply) => {
     setConnected(true);
     setLists({voiceDefault: reply.voiceDefault ?? [], voiceUser: reply.voiceUser ?? [],
-      spaceDefault: reply.spaceDefault ?? [], spaceUser: reply.spaceUser ?? []});
+      spaceDefault: reply.spaceDefault ?? [], spaceUser: reply.spaceUser ?? [],
+      instrumentDefault: reply.instrumentDefault ?? [], instrumentUser: reply.instrumentUser ?? []});
     setAddons(reply.addons ?? []);
     setTinkerer(!!reply.tinkerer);
-    if (reply.toggles) setToggles(reply.toggles);
-    if (reply.range?.saved) setRange(reply.range);
+    // A switch with a request in flight shows what was chosen: an answer to an older request still
+    // carries its old state.
+    if (reply.toggles) setToggles({...reply.toggles, ...togglesSending.current});
+    // Not while the dials are turned here: the answer may be to an older turn.
+    if (reply.range?.saved && !rangeSending.current && Date.now() - rangeTurned.current > RANGE_SETTLE_MS) setRange(reply.range);
     client.receive(reply);
   }), [client]);
   useEffect(() => {
@@ -393,64 +340,79 @@ export default function ThereminMenuPage() {
     }
   };
 
-  // ---- Voice ----
+  // ---- Instruments ----
+  // An instrument is a voice preset and a space preset (the editors' own), the macro knobs where they
+  // were, and the pitch range and tuning if saved with it. Choosing a voice or a space here loads that
+  // preset; Save keeps the lot under a name.
 
-  const loadVoice = (kind: ListKind, name: string) => void run(mock?`Loaded ${name}.`:`Playing ${name}.`, async () => {
-    const reply = await client.send({op: 'load', kind, name});
-    const stored = JSON.parse(reply.text || 'null') as {macros?: unknown; basedOn?: string; tuning?: {saved?: boolean; a4?: number}} | null;
-    // A preset saved with its tuning sets A4 here, where the headset reads it.
-    const a4 = stored?.tuning?.saved ? stored.tuning.a4 : undefined;
-    if (typeof a4 === 'number' && a4 >= 380 && a4 <= 500) saveKeyboard({...readKeyboard(), a4});
+  /** Writes a voice preset where the voice page keeps its settings, the knobs at knobs where given. */
+  const applyVoice = (text: string, knobs?: number[]) => {
+    const stored = JSON.parse(text || 'null') as {macros?: unknown} | null;
     // As the voice page loads a preset: a preset from before macros were saved keeps the current ones,
     // and each macro sets what it maps, as the knobs do.
     const hasMacros = !!stored && Array.isArray(stored.macros);
-    const macros = hasMacros ? readMacros(stored!.macros) : loadMacros();
-    const values = macros.reduce((settings, macro) => ({...settings, ...macroValues(macro)}), fromSettings(stored));
-    saveValues(values);
-    if (hasMacros) saveMacros(macros);
-    const basedOn = kind === 'voiceDefault' ? name : stored?.basedOn || '';
-    setCurrent({...readCurrent(), voice: {kind, name, basedOn}});
+    const macros = (hasMacros ? readMacros(stored!.macros) : loadMacros())
+      .map((macro, i) => knobs && knobs[i] >= 0 && knobs[i] <= 1 ? {...macro, value: knobs[i]} : macro);
+    saveValues(macros.reduce((settings, macro) => ({...settings, ...macroValues(macro)}), fromSettings(stored)));
+    if (hasMacros || knobs) saveMacros(macros);
+  };
+  const applySpace = (text: string) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(readSettings(JSON.parse(text || 'null'))));
+
+  const loadVoice = (name: string) => void run(`Voice: ${name}.`, async () => {
+    applyVoice((await client.send({op: 'load', kind: 'voiceDefault', name})).text);
+    setCurrent({...readCurrent(), voice: {kind: 'voiceDefault', name, basedOn: name}});
   });
 
-  const saveVoice = (kind: ListKind, name: string, overwrite: boolean) => void run(`Saved ${name}.`, async () => {
-    const basedOn = current.voice?.basedOn ?? '';
-    await client.send({op: 'saveVoice', kind, name, overwrite, basedOn, saveRange:kind==='voiceUser' && saveRange,
-      saveTuning: kind === 'voiceUser' && saveTuning, a4: readKeyboard().a4});
-    setCurrent({...readCurrent(), voice: {kind, name, basedOn: kind === 'voiceDefault' ? name : basedOn}});
+  const loadSpace = (name: string) => void run(`Space: ${name}.`, async () => {
+    applySpace((await client.send({op: 'load', kind: 'spaceDefault', name})).text);
+    setCurrent({...readCurrent(), space: {kind: 'spaceDefault', name}});
   });
 
-  // ---- Space ----
-
-  const [space, setSpaceState] = useState<AcousticsSettings>(loadSettings);
-  const setSpace = (change: (settings: AcousticsSettings) => AcousticsSettings) => setSpaceState(settings => {
-    const next = change(settings);
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-    return next;
-  });
-  // The room's size: its depth, with width and height in proportion.
-  const resize = (depth: number) => setSpace(s => {
-    const factor = depth / s.room.depth;
-    const scaled = (value: number) => Math.min(50, Math.max(1, value * factor));
-    return {...s, room: {...s.room, width: scaled(s.room.width), height: scaled(s.room.height), depth}};
-  });
-
-  const loadSpace = (kind: ListKind, name: string) => void run(`Using ${name}.`, async () => {
+  const loadInstrument = (kind: ListKind, name: string) => void run('', async () => {
     const reply = await client.send({op: 'load', kind, name});
-    const settings = readSettings(JSON.parse(reply.text || 'null'));
-    setSpace(() => settings);
-    setCurrent({...readCurrent(), space: {kind, name}});
+    const stored = JSON.parse(reply.text || 'null') as Partial<InstrumentPreset> | null;
+    if (!stored) throw new Error(`“${name}” is empty.`);
+    // Its tuning sets A4 here, where the headset reads it; its range the headset has applied.
+    const a4 = stored.tuning?.saved ? stored.tuning.a4 : undefined;
+    if (typeof a4 === 'number' && a4 >= 380 && a4 <= 500) saveKeyboard({...readKeyboard(), a4});
+    const next: Current = {...readCurrent(), instrument: {kind, name}};
+    // A voice or space that is gone leaves what plays, and says so.
+    const missing: string[] = [];
+    const knobs = Array.isArray(stored.knobs) ? stored.knobs : undefined;
+    if (stored.voice) {
+      try {
+        applyVoice((await client.send({op: 'load', kind: 'voiceDefault', name: stored.voice})).text, knobs);
+        next.voice = {kind: 'voiceDefault', name: stored.voice, basedOn: stored.voice};
+      } catch {
+        missing.push(`the voice “${stored.voice}”`);
+      }
+    } else if (knobs) applyVoice(JSON.stringify({macros: loadMacros()}), knobs);
+    if (stored.space) {
+      try {
+        applySpace((await client.send({op: 'load', kind: 'spaceDefault', name: stored.space})).text);
+        next.space = {kind: 'spaceDefault', name: stored.space};
+      } catch {
+        missing.push(`the space “${stored.space}”`);
+      }
+    }
+    setCurrent(next);
+    if (missing.length) notify(`Playing ${name}, but ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} gone: the current one stays.`, 'info');
+    else notify(mock ? `Loaded ${name}.` : `Playing ${name}.`);
   });
 
-  const saveSpace = (kind: ListKind, name: string, overwrite: boolean) => void run(`Saved ${name}.`, async () => {
-    await client.send({op: 'saveSpace', kind, name, overwrite, settings: JSON.stringify(space)});
-    setCurrent({...readCurrent(), space: {kind, name}});
+  const saveInstrument = (kind: ListKind, name: string, overwrite: boolean) => void run(`Saved ${name}.`, async () => {
+    const now = readCurrent();
+    await client.send({op: 'saveInstrument', kind, name, overwrite,
+      voice: now.voice?.kind === 'voiceDefault' ? now.voice.name : now.voice?.basedOn ?? '',
+      space: now.space?.kind === 'spaceDefault' ? now.space.name : '',
+      saveRange, saveTuning, a4: readKeyboard().a4});
+    setCurrent({...readCurrent(), instrument: {kind, name}});
   });
 
   const remove = (kind: ListKind, name: string) => void run(`Deleted ${name}.`, async () => {
     await client.send({op: 'delete', kind, name});
     const now = readCurrent();
-    if (now.voice?.kind === kind && now.voice.name === name) delete now.voice;
-    if (now.space?.kind === kind && now.space.name === name) delete now.space;
+    if (now.instrument?.kind === kind && now.instrument.name === name) delete now.instrument;
     setCurrent(now);
   });
 
@@ -464,26 +426,56 @@ export default function ThereminMenuPage() {
     });
   };
 
-  // Shown at once; the headset's answer says what it did.
-  // The lowest-note knob's value. Shown at once; quick turns of the dial send one request at a time.
-  const setLowest = (lowestHz: number) => {
-    setRange(r => r && {...r, lowestHz});
-    void run('', async () => {
-      await client.send({op: 'setRange', lowestHz});
-    });
+  // The range dials. Shown at once. The headset reads a request a few times a second, so a turn
+  // keeps only its latest value: one request is in flight at a time, and the next carries whatever
+  // the dials say once it is answered.
+  const setLowest = (lowestHz: number) => changeRange({lowestHz});
+  const setOctaves = (octaves: number) => changeRange({octaves});
+  const changeRange = (change: {lowestHz?: number; octaves?: number}) => {
+    setRange(r => r && {...r, ...change});
+    rangeWanted.current = {...rangeWanted.current, ...change};
+    rangeTurned.current = Date.now();
+    sendRange();
+  };
+  const sendRange = () => {
+    const wanted = rangeWanted.current;
+    if (rangeSending.current || (wanted.lowestHz === undefined && wanted.octaves === undefined)) return;
+    rangeWanted.current = {};
+    rangeSending.current = true;
+    client.send({op: 'setRange', ...wanted})
+      .catch(problem => notify(problem instanceof Error ? problem.message : String(problem), 'error'))
+      .finally(() => {
+        rangeSending.current = false;
+        rangeTurned.current = Date.now();
+        sendRange();
+      });
   };
 
   const toggle = (name: ToggleId, on: boolean) => {
     setToggles(t => t && {...t, [name]: on});
-    void run('', async () => {
-      await client.send({op: 'toggle', name, on});
-    });
+    togglesSending.current = {...togglesSending.current, [name]: on};
+    client.send({op: 'toggle', name, on})
+      .then(() => finish(), problem => {
+        finish();
+        notify(problem instanceof Error ? problem.message : String(problem), 'error');
+        // Refused: show the headset's own state.
+        client.send({op: 'list'}).catch(() => undefined);
+      });
+    // Its own answer has arrived (or failed): later answers say how it stands, unless it was flipped again.
+    function finish() {
+      if (togglesSending.current[name] === on) {
+        const rest = {...togglesSending.current};
+        delete rest[name];
+        togglesSending.current = rest;
+      }
+    }
   };
 
-  const voiceName = (kind: ListKind) => current.voice?.kind === kind ? current.voice.name : undefined;
-  const spaceName = (kind: ListKind) => current.space?.kind === kind ? current.space.name : undefined;
-  const userVoiceName = nextName(lists.voiceUser, current.voice?.basedOn || 'My voice');
-  const userSpaceName = nextName(lists.spaceUser, current.space?.name || 'My space');
+  const instrumentName = (kind: ListKind) => current.instrument?.kind === kind ? current.instrument.name : undefined;
+  const userInstrumentName = nextName(lists.instrumentUser, 'My instrument');
+  // The voice and space playing, as the editors' presets name them ('' when it is none of them).
+  const playingVoice = current.voice?.kind === 'voiceDefault' ? current.voice.name : current.voice?.basedOn ?? '';
+  const playingSpace = current.space?.kind === 'spaceDefault' ? current.space.name : '';
   // A section's colour: its tab's, in the shade for its place among the tab's sections.
   const section = (palette: string, index = 0, count = 1) => ({palette, index, count, folded, onFold: fold});
   const waiting = <Text fontSize="sm" color="fg.muted">Shown once the headset answers.</Text>;
@@ -519,10 +511,28 @@ export default function ThereminMenuPage() {
 
           <Tabs.Content value="sound">
             <Stack gap={3}>
-              <Section id="voice" title="Voice presets" icon={LuMic} {...section('cyan', 0, 3)}
-                detail="The knobs on the theremin play each preset's macros. Save keeps the voice as the knobs left it.">
+              <Section id="instrument" title="Instruments" icon={LuPiano} {...section('cyan', 0, 2)}
+                detail="A voice and a space, made in the editors, with the knobs where you left them. Save keeps them together under a name.">
+                <SimpleGrid columns={{base: 1, sm: 2}} gap={3}>
+                  <Stack gap={1}>
+                    <Flex alignItems="center" gap={2} color={voiceAccent}><LuMic/><Text fontSize="sm" fontWeight="semibold">Voice</Text></Flex>
+                    <Dropdown aria-label="Voice" style={{width: '100%'}} value={playingVoice} disabled={busy || !connected}
+                      items={[...(playingVoice && !lists.voiceDefault.some(p => p.name === playingVoice) ? [{label: `${playingVoice} (gone)`, value: playingVoice}] : []),
+                        ...(playingVoice ? [] : [{label: '(choose a voice)', value: ''}]),
+                        ...lists.voiceDefault.map(p => ({label: p.name, value: p.name}))]}
+                      onValueChange={(name: string) => name && loadVoice(name)}/>
+                  </Stack>
+                  <Stack gap={1}>
+                    <Flex alignItems="center" gap={2} color={spaceAccent}><LuBox/><Text fontSize="sm" fontWeight="semibold">Space</Text></Flex>
+                    <Dropdown aria-label="Space" style={{width: '100%'}} value={playingSpace} disabled={busy || !connected}
+                      items={[...(playingSpace && !lists.spaceDefault.some(p => p.name === playingSpace) ? [{label: `${playingSpace} (gone)`, value: playingSpace}] : []),
+                        ...(playingSpace ? [] : [{label: '(choose a space)', value: ''}]),
+                        ...lists.spaceDefault.map(p => ({label: p.name, value: p.name}))]}
+                      onValueChange={(name: string) => name && loadSpace(name)}/>
+                  </Stack>
+                </SimpleGrid>
                 <Stack gap={1} fontSize="sm" css={{'& [data-part=control][data-state=unchecked]': {borderColor: 'border.emphasized'}}}>
-                  <Text fontSize="xs" color="fg.muted">Also keep with my presets:</Text>
+                  <Text fontSize="xs" color="fg.muted">Also keep with the instrument:</Text>
                   <Checkbox checked={saveRange} onCheckedChange={e => setSaveRange(!!e.checked)}>
                     Range <Text as="span" color="fg.muted">· lowest frequency, octaves and low-note distance</Text>
                   </Checkbox>
@@ -530,53 +540,21 @@ export default function ThereminMenuPage() {
                     Tuning <Text as="span" color="fg.muted">· A4</Text>
                   </Checkbox>
                 </Stack>
-                <SaveControls mine={lists.voiceUser} defaults={lists.voiceDefault} current={voiceName('voiceUser')}
-                  suggested={userVoiceName} busy={busy || !connected} tinkerer={tinkerer} tinkererAddOn={addon('tinkerer')}
-                  onGet={get} onSave={(name, asDefault, overwrite) => saveVoice(asDefault ? 'voiceDefault' : 'voiceUser', name, overwrite)}/>
+                <SaveControls mine={lists.instrumentUser} defaults={lists.instrumentDefault} current={instrumentName('instrumentUser')}
+                  suggested={userInstrumentName} busy={busy || !connected} tinkerer={tinkerer} tinkererAddOn={addon('tinkerer')}
+                  onGet={get} onSave={(name, asDefault, overwrite) => saveInstrument(asDefault ? 'instrumentDefault' : 'instrumentUser', name, overwrite)}/>
                 <SimpleGrid columns={{base: 1, md: 2}} gap={3}>
-                  <PresetList title="Defaults" presets={lists.voiceDefault} current={voiceName('voiceDefault')} busy={busy}
-                    onLoad={name => loadVoice('voiceDefault', name)}
-                    onDelete={tinkerer ? name => remove('voiceDefault', name) : undefined}
-                    empty="None yet: defaults are made in the voice editor."/>
-                  <PresetList title="Mine" presets={lists.voiceUser} current={voiceName('voiceUser')} busy={busy}
-                    onLoad={name => loadVoice('voiceUser', name)} onDelete={name => remove('voiceUser', name)}
-                    empty="None yet: load a default, turn the knobs, and save."/>
+                  <PresetList title="Stock" presets={lists.instrumentDefault} current={instrumentName('instrumentDefault')} busy={busy}
+                    onLoad={name => loadInstrument('instrumentDefault', name)}
+                    onDelete={tinkerer ? name => remove('instrumentDefault', name) : undefined}
+                    empty="None yet: stock instruments are made with Sound Lab."/>
+                  <PresetList title="Mine" presets={lists.instrumentUser} current={instrumentName('instrumentUser')} busy={busy}
+                    onLoad={name => loadInstrument('instrumentUser', name)} onDelete={name => remove('instrumentUser', name)}
+                    empty="None yet: choose a voice and a space, set the knobs, and save."/>
                 </SimpleGrid>
               </Section>
 
-              <Section id="space" title="Space presets" icon={LuBox} {...section('cyan', 1, 3)} detail="The room the theremin sounds in.">
-                <Flex gap={2} wrap="wrap">
-                  {MODELS.map(model => (
-                    <Button key={model.id} size="sm" variant={space.model === model.id ? 'solid' : 'outline'}
-                      aria-pressed={space.model === model.id}
-                      onClick={() => setSpace(s => ({...s, model: model.id}))}>{model.label}</Button>
-                  ))}
-                </Flex>
-                <SimpleGrid columns={3} gap={3}>
-                  <SpiralDial label="reverb" value={space.reverbSendDb} min={-60} max={20} perTurn={20}
-                    initial={DEFAULTS.reverbSendDb} format={fixed(1, ' dB')}
-                    onChange={value => setSpace(s => ({...s, reverbSendDb: value}))}/>
-                  <SpiralDial label="room size" value={space.room.depth} min={1} max={50} perTurn={10}
-                    initial={DEFAULTS.room.depth} format={fixed(1, ' m')} onChange={resize}/>
-                  <SpiralDial label="clutter" value={space.room.clutter} min={0} max={1} perTurn={1}
-                    initial={DEFAULTS.room.clutter} format={fixed(2)}
-                    onChange={clutter => setSpace(s => ({...s, room: {...s.room, clutter}}))}/>
-                </SimpleGrid>
-                <SaveControls mine={lists.spaceUser} defaults={lists.spaceDefault} current={spaceName('spaceUser')}
-                  suggested={userSpaceName} busy={busy || !connected} tinkerer={tinkerer} tinkererAddOn={addon('tinkerer')}
-                  onGet={get} onSave={(name, asDefault, overwrite) => saveSpace(asDefault ? 'spaceDefault' : 'spaceUser', name, overwrite)}/>
-                <SimpleGrid columns={{base: 1, md: 2}} gap={3}>
-                  <PresetList title="Defaults" presets={lists.spaceDefault} current={spaceName('spaceDefault')} busy={busy}
-                    onLoad={name => loadSpace('spaceDefault', name)}
-                    onDelete={tinkerer ? name => remove('spaceDefault', name) : undefined}
-                    empty="None yet: defaults are made in the space editor."/>
-                  <PresetList title="Mine" presets={lists.spaceUser} current={spaceName('spaceUser')} busy={busy}
-                    onLoad={name => loadSpace('spaceUser', name)} onDelete={name => remove('spaceUser', name)}
-                    empty="None yet: turn the dials above and save."/>
-                </SimpleGrid>
-              </Section>
-
-              <Section id="advanced" title="Advanced" icon={LuWrench} {...section('cyan', 2, 3)}
+              <Section id="advanced" title="Advanced" icon={LuWrench} {...section('cyan', 1, 2)}
                 detail="Go beyond the presets and design your own sounds. Menu, at the top of each editor, brings you back here.">
                 {tinkerer
                   ? <Stack gap={2}>
@@ -615,7 +593,7 @@ export default function ThereminMenuPage() {
               </Section>
               <Section id="keyboard" title="Pitch line and tuning" icon={LuPalette} {...section('purple', 3, 5)}>
                 <PitchLineSettings pitchLine={toggles ? toggles.freqViz : null} onShowPitchLine={() => toggle('freqViz', true)}
-                  lowestHz={range?.lowestHz ?? null} onLowest={setLowest}/>
+                  range={range} onLowest={setLowest} onOctaves={setOctaves}/>
               </Section>
               <Section id="scene" title="Scene" icon={LuScanFace} {...section('purple', 4, 5)}>
                 {!toggles ? waiting : <>

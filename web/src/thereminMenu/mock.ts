@@ -1,5 +1,5 @@
 // Local UI preview. No Unity requests, ADB calls, files or checkout.
-import type {AddOn,ListKind,MenuReply,MenuRequest,PresetInfo,Toggles} from './headset.ts';
+import type {AddOn,InstrumentPreset,ListKind,MenuReply,MenuRequest,PresetInfo,Toggles} from './headset.ts';
 import {DEFAULTS} from '../acoustics/model.ts';
 import {defaultValues,ID,loadValues,toSettings} from '../thereminVoice/params.ts';
 import {loadMacros} from '../thereminVoice/macros.ts';
@@ -26,12 +26,29 @@ function defaults(){
     voiceUser:[entry('My lead',{...toSettings({...voice,[ID.duty]:.42}),basedOn:'Classic'})],
     spaceDefault:[entry('Studio',{...DEFAULTS,model:'shoebox',room:{...DEFAULTS.room,width:6,height:3,depth:7}}),
       entry('Concert hall',{...DEFAULTS,model:'shoebox',reverbSendDb:-12,room:{...DEFAULTS.room,width:19,height:12,depth:32}})],
-    spaceUser:[entry('My room',DEFAULTS)]
+    spaceUser:[entry('My room',DEFAULTS)],
+    instrumentDefault:stockInstruments(),
+    instrumentUser:[] as Entry[],
   };
   return {toggles,addons,lists,range:{lowest:130.8128,octaves:3,distance:1}};
 }
+// Stock instruments, as the editors' presets make them up.
+function stockInstruments(){
+  const instrument=(voice:string,space:string,knobs:number[]):InstrumentPreset=>({voice,space,knobs});
+  return [entry('Classic in the studio',instrument('Classic','Studio',[0.5,0.3,0.5])),
+    entry('Reed in the hall',instrument('Warm reed','Concert hall',[0.4,0.6,0.5]))];
+}
 function createMock(){
   const data:ReturnType<typeof defaults>=JSON.parse(localStorage.getItem(key)??'null')??defaults();
+  // Instruments replaced the menu's own voice and space presets on 2026-12-20: as the headset does,
+  // each user voice becomes an instrument, with no space.
+  if(!data.lists.instrumentDefault)data.lists.instrumentDefault=stockInstruments();
+  if(!data.lists.instrumentUser){
+    data.lists.instrumentUser=data.lists.voiceUser.map(item=>{
+      const saved=JSON.parse(item.text) as {basedOn?:string;macros?:{value:number}[];tuning?:InstrumentPreset['tuning']};
+      return entry(item.name,{voice:saved.basedOn??'',space:'',knobs:[0,1,2].map(i=>saved.macros?.[i]?.value??-1),tuning:saved.tuning});
+    });
+  }
   // Student was dropped on 2026-12-19: the performance guide is open to everyone.
   data.addons=data.addons.filter(a=>a.id!=='student');
   // Names follow the headset's, as renamed (Tinkerer became Sound Lab on 2026-12-19).
@@ -45,7 +62,7 @@ function createMock(){
   }
   function reply():MenuReply{
     return {seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:owned('tinkerer'),
-      voiceDefault:list('voiceDefault'),voiceUser:list('voiceUser'),spaceDefault:list('spaceDefault'),spaceUser:list('spaceUser'),
+      voiceDefault:list('voiceDefault'),voiceUser:list('voiceUser'),spaceDefault:list('spaceDefault'),spaceUser:list('spaceUser'),instrumentDefault:list('instrumentDefault'),instrumentUser:list('instrumentUser'),
       toggles:{...toggles,ghostHandsOwned:owned('ghostHands')},addons:addons.map(a=>({...a})),
       range:{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance}};
   }
@@ -75,23 +92,26 @@ function createMock(){
     publish();
     return list(kind);
   }
-  const voice:PresetStore={
+  // The editors' own lists: the default voices and spaces.
+  const store=(kind:ListKind):PresetStore<unknown>=>({
     where:'headset',
-    async list(){return list('voiceDefault');},
-    async save(name,settings,overwrite){return save('voiceDefault',name,settings,overwrite);},
-    async load(name){return JSON.parse(get('voiceDefault',name).text);},
-    async remove(name){return remove('voiceDefault',name);},
+    async list(){return list(kind);},
+    async save(name,settings,overwrite){return save(kind,name,settings,overwrite);},
+    async load(name){return JSON.parse(get(kind,name).text);},
+    async remove(name){return remove(kind,name);},
     async rename(from,to){
-      const item=get('voiceDefault',from),other=find('voiceDefault',to);
+      const item=get(kind,from),other=find(kind,to);
       if(other && other!==item)throw Error('That preset already exists.');
       item.name=to;
       publish();
-      return list('voiceDefault');
+      return list(kind);
     },
-  };
+  });
+  const voice=store('voiceDefault');
+  const space=store('spaceDefault');
   const guide=createGuide();
   return {
-    voice,currentKey,
+    voice,space,currentKey,
     listen(receive:(r:MenuReply)=>void){
       listeners.add(receive);
       receive(reply());
@@ -108,11 +128,13 @@ function createMock(){
       localStorage.removeItem(currentKey+'.voice');
       location.reload();
     },
-    send({op,kind,name='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,lowestHz}:Omit<MenuRequest,'seq'|'page'>){
+    send({op,kind,name='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
       let text='';
       if(op==='setRange'){
-        if(!(lowestHz!>=0.125 && lowestHz!<=20000))throw Error('Invalid local pitch range.');
-        data.range.lowest=lowestHz!;
+        if(lowestHz!==undefined && !(lowestHz>=0.125 && lowestHz<=20000))throw Error('Invalid local pitch range.');
+        if(octaves!==undefined && !(octaves>=0.25 && octaves<=10))throw Error('Invalid local pitch range.');
+        if(lowestHz!==undefined)data.range.lowest=lowestHz;
+        if(octaves!==undefined)data.range.octaves=octaves;
         publish();
       }else if(op==='toggle' && name in toggles){
         toggles[name as keyof Toggles]=!!on;
@@ -128,12 +150,22 @@ function createMock(){
         if(op!=='load' && kind.endsWith('Default') && !owned('tinkerer'))throw Error('Own Sound Lab in the mock settings.');
         if(op==='load'){
           text=get(kind,name).text;
-          const range=JSON.parse(text).range;
-          if(range){data.range=range;publish();}
+          const saved=JSON.parse(text);
+          if(saved.range){data.range=saved.range;publish();}
+          // An instrument's range, as Unity applies it.
+          const r=saved.pitchRange;
+          if(r?.saved){data.range={lowest:r.lowestHz,octaves:r.octaves,distance:r.distance};publish();}
         }else if(op==='saveVoice'){
           save(kind,name,{...toSettings(loadValues()),macros:loadMacros(),basedOn,range:saveRange?data.range:undefined,
             tuning:saveTuning?{saved:true,a4}:undefined},!!overwrite);
         }else if(op==='saveSpace')save(kind,name,JSON.parse(settings!),!!overwrite);
+        else if(op==='saveInstrument'){
+          const macros=loadMacros();
+          const instrument:InstrumentPreset={voice:voice??'',space:space??'',knobs:[0,1,2].map(i=>macros[i]?.value??-1),
+            pitchRange:saveRange?{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance}:undefined,
+            tuning:saveTuning?{saved:true,a4:a4!}:undefined};
+          save(kind,name,instrument,!!overwrite);
+        }
         else if(op==='delete')remove(kind,name);
       }
       return {...reply(),op,kind:kind??'',name,text};

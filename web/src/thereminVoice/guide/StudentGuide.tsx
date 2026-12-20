@@ -268,7 +268,7 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
     {error && <Text role="alert" color="fg.error">{error}</Text>}
     {status && <Text role="status">{status}</Text>}
     <Box rounded="md" overflow="hidden" bg="#091522">
-      <ScrubCanvas canvas={canvas} duration={run.song.duration} position={()=>run.time} seek={seek}/>
+      <ScrubCanvas canvas={canvas} duration={run.song.duration} position={()=>run.time} seek={seek} height="clamp(280px,48vh,520px)"/>
       <Box px={2} py={2} color="#ffcc78" bg="#152a3d">
         <div className="student-readout" ref={readout}>
           <span>You —</span><span>—</span><span>—</span><span>0%</span><span/>

@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {antennaRgb, css} from '../visualizer/color.ts';
 import {PERFORMANCE, sectionColors} from './menuStyle.ts';
+import {highestHz, type PitchRange} from './headset.ts';
 import {noteName, pitchLabel} from '../lumatone/leadSheet/labels.ts';
 import {hasPiece, home, pc, spelling, tuningShift, type Keyboard} from '../thereminVoice/guide/keyboard.ts';
 
@@ -22,7 +23,10 @@ const SCALE = 1.3;
 // pitch axis (home 50, tritone 25, the rest 12.5, from 5); piano marks hang below it (white keys 25,
 // black 20, from 4), twice as thick, flat-ended, white or grey.
 const MM = 0.6;
-const AXIS = 36;
+// The antenna's ends sit on a row above the pitch line.
+const RANGE_Y = 10;
+const AXIS = 50;
+const RANGE = '#cbd5e1';
 const BLACK = [1, 3, 6, 8, 10];
 // The strips' names sit in a gutter on the left.
 const GUTTER = 62;
@@ -39,7 +43,12 @@ const MUTED = '#9aa3ad';
 const FAINT = '#6b7480';
 const CALLOUT = '#fbbf24';
 
-export function PitchLinePreview({keyboard, dozenal}: {keyboard: Keyboard; dozenal: boolean}) {
+/** A frequency, compactly: three figures below 10 Hz, one decimal below 100, kilohertz from 1000. */
+const formatHz = (hz: number) => hz < 10 ? `${Number(hz.toPrecision(3))} Hz` : hz < 100 ? `${hz.toFixed(1)} Hz`
+  : hz < 1000 ? `${Math.round(hz)} Hz` : `${Number((hz / 1000).toFixed(2))} kHz`;
+
+/** range: the antenna's lowest frequency and octaves, drawn as arrows at its two ends; null until known. */
+export function PitchLinePreview({keyboard, dozenal, range = null}: {keyboard: Keyboard; dozenal: boolean; range?: PitchRange | null}) {
   const frame = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(0);
   useEffect(() => {
@@ -82,6 +91,48 @@ export function PitchLinePreview({keyboard, dozenal}: {keyboard: Keyboard; dozen
   if (tonicClass !== null) { tonic = tonicClass - homeNote; if (tonic < from) tonic += 12; }
   const tonicText = tonic === null ? '' : `${spelling(keyboard, 0)[tonicClass!]}${Math.floor(pitchOf(tonic) / 12) - 1} = ${Number(hz(tonic).toFixed(2))} Hz`;
   const height = (tonic === null ? CALLOUT_Y : PIECE_Y) + 14;
+  // A frequency's nearest note at this tuning, spelled as the concert strip spells it, with the cents off it.
+  const nearest = (frequency: number) => {
+    const midi = 69 + 12 * Math.log2(frequency / keyboard.a4);
+    const note = Math.round(midi), cents = Math.round((midi - note) * 100);
+    const name = concert ? concert[pc(note)] + (Math.floor(note / 12) - 1) : noteName(note, dozenal ? 'dozenal' : 'jazz');
+    return cents ? `${name} ${cents > 0 ? '+' : '−'}${Math.abs(cents)}¢` : name;
+  };
+  // The antenna's ends: the far end (lowest) and the near end (highest). In view, an end's arrow points
+  // outward from its own place. Out of view, the lowest stays at the left edge and the highest at the
+  // right, whichever side of the pitch line they lie, each arrow pointing the way its frequency lies.
+  const ends = range && (() => {
+    const offsetOf = (frequency: number) => 12 * Math.log2(frequency / hz(0));
+    const end = (frequency: number, side: -1 | 1) => {
+      const offset = offsetOf(frequency);
+      const inView = offset >= from && offset <= to;
+      return {
+        text: `${formatHz(frequency)} · ${nearest(frequency)}`, side, inView, line: x(offset),
+        anchor: inView ? x(offset) : side < 0 ? x(from) - 8 : x(to) + 8,
+        direction: (inView ? side : offset < from ? -1 : 1) as -1 | 1,
+      };
+    };
+    return [end(range.lowestHz, -1), end(highestHz(range.lowestHz, range.octaves), 1)];
+  })();
+  const arrow = (tipX: number, direction: -1 | 1) =>
+    <path d={`M ${tipX} ${RANGE_Y} l ${-direction * 6} -3.5 v 7 Z`} fill={RANGE}/>;
+  // An end's arrow and label, laid out from its anchor: rightwards for the lowest, leftwards for the highest.
+  // Each spans its label's width plus 9 for the arrow. When the two would meet (both ends close together in
+  // view), the highest moves right, as far as the edge; its dashed line still marks its place.
+  const span = (text: string) => text.length * SMALL * 0.6 + 9;
+  const push = ends ? Math.max(0, Math.min(width - 2 - ends[1].anchor,
+    ends[0].anchor + span(ends[0].text) + 8 - (ends[1].anchor - span(ends[1].text)))) : 0;
+  const antennaEnd = ({text, side, anchor: at, direction}: NonNullable<typeof ends>[number]) => {
+    const anchor = side > 0 ? at + push : at;
+    const w = text.length * SMALL * 0.6;
+    const outward = direction === side; // The arrow is on the outer side of its label.
+    const tip = outward ? anchor : anchor - side * (w + 9);
+    const textX = outward ? anchor - side * 9 : anchor;
+    return <g key={side}>
+      {arrow(tip, direction)}
+      <text x={textX} y={RANGE_Y + 3} textAnchor={side < 0 ? 'start' : 'end'} fill={RANGE} style={{fontFamily: 'inherit', fontSize: SMALL}}>{text}</text>
+    </g>;
+  };
   const highlight = (offset: number) => offset === a4 ? CALLOUT : offset === tonic ? PIECE : null;
   // A dashed line from the top through every strip, to a rounded label below them.
   const callout = (offset: number, text: string, y: number, stroke: string) => {
@@ -97,9 +148,16 @@ export function PitchLinePreview({keyboard, dozenal}: {keyboard: Keyboard; dozen
   return (
     <div ref={frame}>
     <svg viewBox={`0 0 ${width} ${height}`} width="100%" role="img"
-      aria-label={`Pitch line preview: ${actual} is the home note, shown in red and named ${dozenal ? '0' : 'C'}. ${a4Text}.${tonicText ? ` The piece's key note: ${tonicText}.` : ''}`}
+      aria-label={`Pitch line preview: ${actual} is the home note, shown in red and named ${dozenal ? '0' : 'C'}. ${a4Text}.${ends ? ` Lowest ${ends[0].text}; highest ${ends[1].text}.` : ''}${tonicText ? ` The piece's key note: ${tonicText}.` : ''}`}
       style={{display: 'block', background: '#0b1018', borderRadius: 6}}>
       {gutter('pitch line', AXIS + 2)}
+      {ends && <g>
+        {gutter('antenna', RANGE_Y + 3)}
+        {/* In view, a faint line drops from an end to the pitch line. */}
+        {ends.filter(end => end.inView).map(end =>
+          <line key={end.side} x1={end.line} x2={end.line} y1={RANGE_Y + 4} y2={AXIS} stroke={RANGE} strokeOpacity={0.35} strokeDasharray="2 2"/>)}
+        {ends.map(antennaEnd)}
+      </g>}
       {gutter('concert', CONCERT_Y)}
       {gutter('Hz', HZ_Y + 10)}
       {notes.map(offset => {
@@ -113,13 +171,15 @@ export function PitchLinePreview({keyboard, dozenal}: {keyboard: Keyboard; dozen
         return <line key={offset} x1={x(offset)} x2={x(offset)} y1={AXIS + 4 * MM} y2={AXIS + (black ? 20 : 25) * MM}
           stroke={black ? '#555555' : '#ffffff'} strokeOpacity={black ? 0.8 : 0.5} strokeWidth={4} strokeLinecap="butt"/>;
       })}
-      {notes.filter(offset => !BLACK.includes(pc(offset))).map(offset => (
-        <text key={offset} x={x(offset)} y={AXIS + 25 * MM + 15} textAnchor="middle"
-          fontWeight={pc(offset) ? 400 : 700} fill={pc(offset) ? '#9aa3ad' : color(60 + homeNote + offset)}
-          style={{fontFamily: 'inherit', fontSize: pc(offset) ? NAME : NAME + 1}}>
+      {/* Every key named; the black keys' names smaller and fainter, as the concert strip does. */}
+      {notes.map(offset => {
+        const black = BLACK.includes(pc(offset));
+        return <text key={offset} x={x(offset)} y={AXIS + 25 * MM + 15} textAnchor="middle"
+          fontWeight={pc(offset) ? 400 : 700} fill={!pc(offset) ? color(60 + homeNote + offset) : black ? FAINT : MUTED}
+          style={{fontFamily: 'inherit', fontSize: !pc(offset) ? NAME + 1 : black ? SMALL : NAME}}>
           {dozenal ? pitchLabel(offset, 'dozenal') : name(offset)}
-        </text>
-      ))}
+        </text>;
+      })}
       {notes.map(offset => {
         const marked = highlight(offset);
         const accidental = BLACK.includes(pc(pitchOf(offset)));

@@ -1,7 +1,11 @@
 import {Dropdown} from './components/Dropdown.tsx';
 import {useEffect, useRef, useState} from 'react';
-import type {ReactNode} from 'react';
-import {Box, Button, Flex, Heading, SimpleGrid, Stack, Text} from '@chakra-ui/react';
+import {Box, Button, Flex, SimpleGrid, Stack, Text} from '@chakra-ui/react';
+import {LuBox, LuBuilding2, LuCuboid, LuLibrary, LuSlidersHorizontal} from 'react-icons/lu';
+import {Toaster} from './components/chakra-ui/toaster.tsx';
+import {SpacePresetsPanel} from './acoustics/SpacePresetsPanel.tsx';
+import {ModelPicker} from './acoustics/ModelPicker.tsx';
+import {SPACE_SHADE, sectionColors} from './thereminMenu/menuStyle.ts';
 import {Switch} from './components/chakra-ui/switch.tsx';
 import {ColorModeButton} from './colorMode.tsx';
 import {useTitle} from './useTitle.tsx';
@@ -9,33 +13,34 @@ import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
 import {CONTROLS_ONLY} from './spiral/remote.ts';
 import {mock} from './thereminMenu/mock.ts';
 import {MENU_PATH} from './thereminMenu/headset.ts';
+import {EditorHeader, MenuSection} from './thereminMenu/MenuChrome.tsx';
+import {useFolded} from './thereminMenu/useFolded.ts';
 import {
-  DEFAULTS, MATERIALS, MODELS, REQUEST_KEY, SETTINGS_KEY, WALLS,
+  DEFAULTS, MATERIALS, MODELS, REQUEST_KEY, SETTINGS_KEY, WALLS, hasRoom,
   listenToHeadset, loadSettings, pageId,
 } from './acoustics/model.ts';
 import type {AcousticsSettings, GeometryFile, HeadsetReply, MaterialName, Wall} from './acoustics/model.ts';
 import './components/ratePicker/ratePicker.css';
 import './thereminVoice/thereminVoice.css';
 
-// Controls for Meta XR Acoustics on the headset: which model, the shoebox room, and mesh files
-// loaded as acoustic geometry. The headset's AcousticsController reads these settings from this
+// Controls for how the theremin's voice reaches the ears on the headset: a shoebox room or ray-traced
+// geometry (Meta XR Acoustics), or no room at all, spatialized or mono. Only the chosen model's section
+// shows: the shoebox room, or the geometry (the scene's own and mesh files loaded as acoustic geometry). The headset's AcousticsController reads these settings from this
 // page's storage, so in a desktop browser the page only edits them.
 
 const GEOMETRY_FOLDER_HINT = '/sdcard/Android/data/city.cyberfunk.theremin.devtheremin/files/AcousticGeometry/';
 const fixed = (digits: number, unit = '') => (value: number) => value.toFixed(digits) + unit;
 
-function Section({title, detail, children}: {title: string; detail?: string; children: ReactNode}) {
-  return (
-    <Stack gap={2} borderTopWidth="1px" pt={3}>
-      <Heading as="h2" size="sm">{title}</Heading>
-      {detail && <Text fontSize="xs" color="fg.muted">{detail}</Text>}
-      {children}
-    </Stack>
-  );
-}
+// As the menu that opens it: the Sound tab's colour (the menu's Space presets sit there), shaded per section.
+const PALETTE = 'cyan';
+// The wordmark in the colour of the menu's Space presets.
+const SPACE_ACCENT = sectionColors(SPACE_SHADE.palette, SPACE_SHADE.index, SPACE_SHADE.count).accent;
+const SECTIONS = ['presets', 'model', 'room', 'geometry'];
 
 export default function AcousticsPage() {
   useTitle('Acoustics · musicality.computer');
+  const [folded, fold] = useFolded('acoustics.folded.v1');
+  const section = (id: string) => ({id, palette: PALETTE, index: SECTIONS.indexOf(id), count: SECTIONS.length, open: !folded[id], onOpenChange: fold});
   const [settings, setSettings] = useState<AcousticsSettings>(loadSettings);
   useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)), [settings]);
 
@@ -76,41 +81,34 @@ export default function AcousticsPage() {
 
   return (
     <Box minH="100vh" textAlign="left" className="rate-picker-scope theremin-voice" p={3}>
-      <Stack gap={3} maxW="980px" mx="auto">
-        <Flex alignItems="center" gap={2}>
-          <Heading as="h1" size="md" flex="1">🏛️ Acoustics</Heading>
-          <Button size="xs" variant="outline" onClick={() => setSettings(DEFAULTS)}>Reset all</Button>
-          {CONTROLS_ONLY && <Button size="xs" variant="outline" onClick={() => window.location.assign(MENU_PATH)}>Menu</Button>}
+      <Toaster/>
+      <Stack gap={3} maxW="720px" mx="auto">
+        <EditorHeader title="Space Editor" icon={LuBuilding2} palette={PALETTE} wordmark={SPACE_ACCENT}
+          detail="Where the theremin sounds: in a room (Meta XR Acoustics on the headset), or dry. The theremin's reverb knob is a macro knob now; the reverb send is set here."
+          onMenu={CONTROLS_ONLY ? () => window.location.assign(MENU_PATH) : undefined}>
           {!CONTROLS_ONLY && <ColorModeButton/>}
-        </Flex>
-        <Text fontSize="xs" color="fg.muted">
-          Meta XR Acoustics on the headset. The theremin's reverb knob is a macro knob now; the reverb send is set here.
-        </Text>
+        </EditorHeader>
 
-        <Section title="Model" detail={MODELS.find(model => model.id === settings.model)?.detail}>
-          <Flex gap={2} wrap="wrap">
-            {MODELS.map(model => (
-              <Button key={model.id} size="sm" variant={settings.model === model.id ? 'solid' : 'outline'}
-                aria-pressed={settings.model === model.id}
-                onClick={() => setSettings(s => ({...s, model: model.id}))}>{model.label}</Button>
-            ))}
-          </Flex>
-          <Switch size="sm" checked={settings.sceneAcoustics} onCheckedChange={event => setSettings(s => ({...s, sceneAcoustics: event.checked}))}>
-            The scene's own acoustics
-          </Switch>
-          <Text fontSize="xs" color="fg.muted">
-            {sceneAcoustics === null ? 'Waiting for the headset to say what the scene has.'
-              : sceneAcoustics.length === 0 ? 'The scene has no acoustic geometry or maps.'
-              : sceneAcoustics.join(' · ')}
-          </Text>
-          <SimpleGrid columns={{base: 2, md: 4}} gap={3}>
-            <SpiralDial label="reverb send" value={settings.reverbSendDb} min={-60} max={20} perTurn={20}
-              initial={DEFAULTS.reverbSendDb} format={fixed(1, ' dB')}
-              onChange={value => setSettings(s => ({...s, reverbSendDb: value}))}/>
-          </SimpleGrid>
-        </Section>
+        <MenuSection {...section('presets')} title="Presets" icon={LuLibrary}>
+          <SpacePresetsPanel settings={settings} onLoad={setSettings} inHeadset={CONTROLS_ONLY}/>
+        </MenuSection>
 
-        <Section title="Shoebox room" detail="A box of six walls, each with a material. Used by the Shoebox model, and by Automatic with no mesh loaded.">
+        <MenuSection {...section('model')} title="Model" icon={LuSlidersHorizontal}
+          summary={MODELS.find(model => model.id === settings.model)?.label}>
+          <ModelPicker value={settings.model} onChange={model => setSettings(s => ({...s, model}))}/>
+          <Text fontSize="xs" color="fg.muted">{MODELS.find(model => model.id === settings.model)?.detail}</Text>
+          {hasRoom(settings.model) && (
+            <SimpleGrid columns={{base: 2, md: 4}} gap={3}>
+              <SpiralDial label="reverb send" value={settings.reverbSendDb} min={-60} max={20} perTurn={20}
+                initial={DEFAULTS.reverbSendDb} format={fixed(1, ' dB')}
+                onChange={value => setSettings(s => ({...s, reverbSendDb: value}))}/>
+            </SimpleGrid>
+          )}
+        </MenuSection>
+
+        {settings.model === 'shoebox' && <MenuSection {...section('room')} title="Shoebox room" icon={LuBox}
+          summary={`${r.width.toFixed(1)} × ${r.height.toFixed(1)} × ${r.depth.toFixed(1)} m`}
+          detail="A box of six walls, each with a material.">
           <SimpleGrid columns={{base: 2, md: 4}} gap={3}>
             <SpiralDial label="width (x)" value={r.width} min={1} max={50} perTurn={10} initial={DEFAULTS.room.width}
               format={fixed(2, ' m')} onChange={width => room({width})}/>
@@ -134,9 +132,15 @@ export default function AcousticsPage() {
               </Stack>
             ))}
           </SimpleGrid>
-        </Section>
+        </MenuSection>}
 
-        <Section title="Geometry" detail="A mesh file from the headset, ray-traced by the Geometry model (and by Automatic). One material covers the whole mesh.">
+        {settings.model === 'geometry' && <MenuSection {...section('geometry')} title="Geometry" icon={LuCuboid} summary={g.file || 'Scene only'}
+          detail="The scene's own acoustic geometry, and a mesh file from the headset if one is loaded. One material covers the whole mesh.">
+          <Text fontSize="xs" color="fg.muted">
+            From the scene: {sceneAcoustics === null ? 'waiting for the headset to say what it has.'
+              : sceneAcoustics.length === 0 ? 'none; it has no acoustic geometry or maps.'
+              : sceneAcoustics.join(' · ')}
+          </Text>
           <Text fontSize="xs" color="fg.muted">
             Put .obj or .xrageo files in {folder} (for example with adb push).
           </Text>
@@ -172,7 +176,7 @@ export default function AcousticsPage() {
           </SimpleGrid>
           <Text fontSize="xs" color="fg.muted">Absorption 0 reflects everything; transmission 0 lets nothing through; scattering 0 reflects like a mirror.</Text>
           <Switch size="sm" checked={g.show} onCheckedChange={event => geometry({show: event.checked})}>Show the mesh</Switch>
-        </Section>
+        </MenuSection>}
       </Stack>
     </Box>
   );

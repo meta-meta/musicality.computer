@@ -234,9 +234,9 @@
 }
 .student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
 .student-readout span:last-child { color:#9aebfc; }
-/* The bank's pictures keep one size, pinned or not. */
-.theremin-voice .bank-sticky .partial-bars{max-height:480px}
-.theremin-voice .bank-sticky .stage-plot svg{max-height:200px}
+/* The bank's pinned pictures: short enough to leave room for the knobs scrolling under them. */
+.theremin-voice .bank-sticky .partial-bars{max-height:200px}
+.theremin-voice .bank-sticky .timbre-chip{width:130px;height:130px}
 .theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
   background: color-mix(in srgb, currentColor 8%, transparent);
   border: 0;

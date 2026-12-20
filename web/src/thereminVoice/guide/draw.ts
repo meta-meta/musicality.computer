@@ -70,11 +70,16 @@ export function draw(canvas: HTMLCanvasElement, run: Performance, hz: number, mo
     ctx.fillRect(38,y(p)-step/2,w,step);
     ctx.fillStyle = key ? '#30475c' : colorAt(p);
     ctx.fillRect(38,y(p),w,1);
-    if (key===0 || (key%Math.ceil(14/step)===0 && (12-key)*step>=14)) {
+    // Every pitch is named once its row is 9 px or more, the text shrinking to fit (the home note always at
+    // 11 px); in shorter rows, as before, only the home note and a spaced few.
+    const size=key ? Math.max(8,Math.min(11,step-1)) : 11;
+    if (key===0 || (step>=9 ? true : key%Math.ceil(14/step)===0 && (12-key)*step>=14)) {
       ctx.fillStyle = colorAt(p);
-      ctx.fillText(guideName(p,run,mode),5,y(p)+4);
+      ctx.font = `${size}px monospace`;
+      ctx.fillText(guideName(p,run,mode),5,y(p)+size*0.36);
     }
   }
+  ctx.font = '11px monospace';
   ctx.save();
   ctx.beginPath();
   ctx.rect(38,0,w-38,h);

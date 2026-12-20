@@ -2,6 +2,8 @@ import {useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import {Box,Button,Flex,Stack,Text} from '@chakra-ui/react';
 import {HertzDial} from '../thereminVoice/HertzDial.tsx';
+import {SpiralDial} from '../thereminVoice/SpiralDial.tsx';
+import {highestHz, type PitchRange} from './headset.ts';
 import {Dropdown} from '../components/Dropdown.tsx';
 import {describeKey,hasPiece,home,keyboardKey,pitchNames,readKeyboard,saveKeyboard,spelling,type Keyboard} from '../thereminVoice/guide/keyboard.ts';
 import {useDozenalLabels} from '../thereminVoice/guide/useDozenalLabels.ts';
@@ -37,12 +39,14 @@ function Setting({title,children,control}:{title:string;children:ReactNode;contr
 const fill={'& .frequency-dial-container':{maxWidth:'none'}};
 
 /**
- * pitchLine: whether the pitch line is shown; lowestHz: the theremin's lowest frequency (the lowest-note
+ * pitchLine: whether the pitch line is shown; range: the theremin's lowest frequency and octaves (the lowest-note and octaves
  * knob's). Each is null until the headset says.
  */
-export function PitchLineSettings({pitchLine,onShowPitchLine,lowestHz,onLowest}:{
-  pitchLine:boolean|null; onShowPitchLine:()=>void; lowestHz:number|null; onLowest:(hertz:number)=>void;
+export function PitchLineSettings({pitchLine,onShowPitchLine,range,onLowest,onOctaves}:{
+  pitchLine:boolean|null; onShowPitchLine:()=>void; range:PitchRange|null;
+  onLowest:(hertz:number)=>void; onOctaves:(octaves:number)=>void;
 }){
+  const lowestHz=range?.lowestHz ?? null;
   const [k,set]=useState(readKeyboard);
   // The home note under the dial's handle while dragging, shown in the preview before it is chosen.
   const [previewNote,setPreviewNote]=useState<number|null>(null);
@@ -76,9 +80,12 @@ export function PitchLineSettings({pitchLine,onShowPitchLine,lowestHz,onLowest}:
       <Text flex="1" fontSize="sm">The pitch line is off, so these change only the performance guide.</Text>
       <Button size="xs" colorPalette="purple" onClick={onShowPitchLine}>Show it</Button>
     </Flex>}
-    <Box opacity={pitchLine===false?0.4:1} transition="opacity 0.2s">
-      <PitchLinePreview dozenal={dozenal}
-        keyboard={previewNote===null || (following && previewNote===home(k)) ? k : {...k,mode:'custom',custom:previewNote}}/>
+    {/* Stays in view while the settings below scroll, on the section's background so they pass under it. */}
+    <Box position="sticky" top={0} zIndex={2} bg="bg.subtle" py={1}>
+      <Box opacity={pitchLine===false?0.4:1} transition="opacity 0.2s">
+        <PitchLinePreview dozenal={dozenal} range={range}
+          keyboard={previewNote===null || (following && previewNote===home(k)) ? k : {...k,mode:'custom',custom:previewNote}}/>
+      </Box>
     </Box>
 
     {/* A4 on the site's frequency picker, as the voice page's frequencies are; a double-click resets it to 440. */}
@@ -133,10 +140,22 @@ export function PitchLineSettings({pitchLine,onShowPitchLine,lowestHz,onLowest}:
     {/* The headset's own range, unlike the settings around it, which are kept in this browser. */}
     <Setting title="Lowest frequency" control={lowestHz===null
       ? <Text fontSize="xs" color="fg.muted" textAlign="right">Shown once the headset answers.</Text>
-      : <Box width="100%" css={fill}><HertzDial label="lowest" value={lowestHz} min={0.125} max={5000} onChange={onLowest}/></Box>
+      : <Box width="100%" css={fill}><HertzDial label="lowest" value={lowestHz} min={0.125} max={5000} initial={20} onChange={onLowest}/></Box>
     }>
       The note at the far end of the pitch antenna, with your hand furthest away; it rises from there as your hand
       comes closer. The theremin's lowest-note knob sets the same thing, and Fit range in the guide sets it for a piece.
+      Double-click the dial for 20 Hz.
+    </Setting>
+
+    {/* The headset's octaves knob, a spiral there too. */}
+    <Setting title="Octaves" control={range===null
+      ? <Text fontSize="xs" color="fg.muted" textAlign="right">Shown once the headset answers.</Text>
+      : <Box width="100%" css={fill}><SpiralDial label="octaves" value={range.octaves} min={0.25} max={10} initial={4.5}
+          perTurn={2} unit="octaves" format={n=>String(Number(n.toFixed(2)))} onChange={onOctaves}/></Box>
+    }>
+      How far the pitch rises from the far end of the antenna to the near end. The near end reaches a tenth further
+      than the knob says, so the highest note is {Number((range ? range.octaves*1.1 : 4.95).toFixed(2))} octaves above the lowest
+      {range && `, ${Math.round(highestHz(range.lowestHz,range.octaves)).toLocaleString()} Hz`}.
     </Setting>
   </Stack>;
 }

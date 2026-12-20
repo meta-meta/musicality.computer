@@ -6,11 +6,13 @@ type Props = {
   position: () => number;
   seek: (time:number, finished:boolean) => void;
   begin?: () => void;
+  /** CSS height; the voice page's guide keeps the default. */
+  height?: string;
 };
 
 // Drag the score under the playhead. The label gutter is fixed, and eight seconds
 // span the drawing area at every playback speed.
-export function ScrubCanvas({canvas,duration,position,seek,begin}:Props) {
+export function ScrubCanvas({canvas,duration,position,seek,begin,height='clamp(145px,23vh,240px)'}:Props) {
   const drag=useRef<{id:number; x:number; start:number; time:number}|undefined>(undefined);
   function move(e:PointerEvent<HTMLCanvasElement>) {
     const d=drag.current;
@@ -26,7 +28,7 @@ export function ScrubCanvas({canvas,duration,position,seek,begin}:Props) {
     seek(d.time,true);
   }
   return <canvas ref={canvas} aria-label="Scrolling pitch targets" title="Drag horizontally to scrub"
-    style={{width:'100%',height:'clamp(145px,23vh,240px)',display:'block',touchAction:'none',cursor:'grab'}}
+    style={{width:'100%',height,display:'block',touchAction:'none',cursor:'grab'}}
     onPointerDown={e=>{
       if (e.button!==0 || drag.current) return;
       e.currentTarget.setPointerCapture(e.pointerId);

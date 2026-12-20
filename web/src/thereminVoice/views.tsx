@@ -257,8 +257,9 @@ export function BankLegend({children}: {children?: ReactNode}) {
 
 export type Trace = {samples: ArrayLike<number>; color: string; label: string; faint?: boolean};
 
-export function CyclePlot({traces, periods = 2}: {traces: Trace[]; periods?: number}) {
-  const W = 320, H = 110;
+/** A steady note's cycle, repeated periods times. Wide: three times as wide for the same height, for a full-width strip. */
+export function CyclePlot({traces, periods = 2, wide = false}: {traces: Trace[]; periods?: number; wide?: boolean}) {
+  const W = wide ? 960 : 320, H = 110;
   const peak = Math.max(1e-6, ...traces.map(t => peakOf(t.samples)));
   const scale = (H / 2 - 4) / peak;
   const path = (samples: ArrayLike<number>) => {
@@ -272,7 +273,7 @@ export function CyclePlot({traces, periods = 2}: {traces: Trace[]; periods?: num
   };
   return (
     <figure className="stage-plot">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`One period, ${traces.map(t => t.label).join(' and ')}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${periods} periods, ${traces.map(t => t.label).join(' and ')}`}>
         <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke={EDGE} strokeWidth={0.5}/>
         {traces.map(t => <path key={t.label} d={path(t.samples)} fill="none" stroke={t.color} strokeWidth={t.faint ? 1 : 1.6} opacity={t.faint ? 0.45 : 1}/>)}
       </svg>

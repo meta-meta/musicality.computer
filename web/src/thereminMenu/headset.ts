@@ -11,11 +11,31 @@ export const MENU_REQUEST_KEY = 'theremin.menu.request.v1';
 /** What the menu last loaded, per kind, so the lists can mark it and a saved copy can name its default. */
 export const MENU_CURRENT_KEY = mock?.currentKey ?? 'theremin.menu.current.v1';
 
-export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser';
-export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'load' | 'delete' | 'buy' | 'toggle' | 'guide' | 'setRange';
+/**
+ * The headset's preset lists (ThereminMenuService). The menu shows the instruments; the voice and space
+ * defaults are the editors' presets, which instruments name. voiceUser and spaceUser are the menu's
+ * own voice and space presets from before instruments (2026-12-20), no longer shown.
+ */
+export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser' | 'instrumentDefault' | 'instrumentUser';
 
-/** The theremin's pitch range (Theremin.PitchRange): the lowest frequency, at the far end of the antenna. */
+/**
+ * An instrument preset (ThereminMenuService.InstrumentPreset): a voice and a space preset by name ('' for
+ * none: a load keeps what plays), each macro knob's position (-1 for none), and the pitch range and
+ * tuning where saved with it.
+ */
+export type InstrumentPreset = {
+  voice: string; space: string; knobs: number[];
+  pitchRange?: PitchRange; tuning?: {saved: boolean; a4: number};
+};
+export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'delete' | 'buy' | 'toggle' | 'guide' | 'setRange';
+
+/**
+ * The theremin's pitch range (Theremin.PitchRange): the lowest frequency, at the far end of the antenna, and
+ * the octaves knob. The near end reaches 10% further (Theremin.FreqDistMinPad): see highestHz.
+ */
 export type PitchRange = {saved: boolean; lowestHz: number; octaves: number; distance: number};
+/** The frequency at the near end of the antenna, as Theremin.FreqAtDistMin computes it. */
+export const highestHz = (lowestHz: number, octaves: number) => lowestHz * 2 ** (octaves * 1.1);
 
 /** The headset's scene switches (ThereminSceneToggles). */
 export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'ampViz' | 'mirror' | 'controllerModels' | 'controllerTooltips';
@@ -35,10 +55,14 @@ export type MenuRequest = {
   /** Save A4 (a4) with a user voice preset. */
   saveTuning?: boolean;
   a4?: number;
-  /** The lowest frequency (op 'setRange'). */
+  /** The lowest frequency and the octaves knob (op 'setRange'); either may be left out. */
   lowestHz?: number;
+  octaves?: number;
   /** A space preset's settings, as JSON text. */
   settings?: string;
+  /** An instrument's voice and space presets (op 'saveInstrument'). */
+  voice?: string;
+  space?: string;
   /** The default a user voice preset was saved from. */
   basedOn?: string;
   sku?: string;
@@ -148,7 +172,7 @@ export class MenuClient {
   }
 }
 
-export type Current = {voice?: {kind: ListKind; name: string; basedOn: string}; space?: {kind: ListKind; name: string}};
+export type Current = {voice?: {kind: ListKind; name: string; basedOn: string}; space?: {kind: ListKind; name: string}; instrument?: {kind: ListKind; name: string}};
 
 export function readCurrent(): Current {
   try {

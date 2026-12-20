@@ -68,12 +68,12 @@ export const settingsKey = (settings: PresetSettings) =>
 
 export class PresetError extends Error {}
 
-export interface PresetStore {
+export interface PresetStore<T = PresetSettings> {
   /** Where the files are: always the headset now; kept so a remembered current preset says so. */
   readonly where: 'headset';
   list(): Promise<PresetInfo[]>;
   /** Writes a preset. Without overwrite, an existing name (in any capitalization) is refused. */
-  save(name: string, settings: PresetSettings, overwrite: boolean): Promise<PresetInfo[]>;
+  save(name: string, settings: T, overwrite: boolean): Promise<PresetInfo[]>;
   rename(from: string, to: string): Promise<PresetInfo[]>;
   remove(name: string): Promise<PresetInfo[]>;
   /** The preset's stored settings, unchecked: read them with fromSettings. */
@@ -92,13 +92,18 @@ const API = '/api/headset-presets';
  * copies them over adb (web/headset-presets.ts). The headset needs to be connected (USB or wireless
  * adb), not running the theremin.
  */
-export class DesktopPresetStore implements PresetStore {
+export class DesktopPresetStore implements PresetStore<unknown> {
   readonly where = 'headset' as const;
+
+  /** The voice presets (ThereminPresets), or the default spaces (AcousticsPresets). */
+  constructor(private readonly folder: 'voice' | 'space' = 'voice') {}
 
   private async call(path: string, init?: RequestInit): Promise<Response> {
     let response: Response;
+    const url = new URL(API + path, window.location.origin);
+    if (this.folder !== 'voice') url.searchParams.set('folder', this.folder);
     try {
-      response = await fetch(API + path, {cache: 'no-store', ...init});
+      response = await fetch(url, {cache: 'no-store', ...init});
     } catch {
       throw new NoHeadsetError('The development server did not answer.');
     }
@@ -118,9 +123,9 @@ export class DesktopPresetStore implements PresetStore {
     return this.presets(await this.call(''));
   }
 
-  async save(name: string, settings: PresetSettings, overwrite: boolean) {
+  async save(name: string, settings: unknown, overwrite: boolean) {
     requireName(name);
-    const json = JSON.stringify({...settings, capturedUtc: new Date().toISOString()}, null, 2);
+    const json = JSON.stringify({...settings as object, capturedUtc: new Date().toISOString()}, null, 2);
     return this.presets(await this.call(`/${encodeURIComponent(name)}${overwrite ? '?overwrite=1' : ''}`, {
       method: 'PUT', headers: {'Content-Type': 'application/json'}, body: json,
     }));
