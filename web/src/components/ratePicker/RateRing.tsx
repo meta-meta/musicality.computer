@@ -1,8 +1,10 @@
 import { CENTER, RADIUS, point } from './ringGeometry'
 
-export function RateRing({handle, ticks}: {
+export function RateRing({handle, ticks, handleColor}: {
   handle: {x: number; y: number}
   ticks: {phase: number; major: boolean}[]
+  /** Overrides the accent on the handle, to mark a value that means something more. */
+  handleColor?: string
 }) {
   return <>
     <circle cx={CENTER} cy={CENTER} r={RADIUS} className="frequency-ring-back"/>
@@ -13,7 +15,7 @@ export function RateRing({handle, ticks}: {
       const outer = point(tick.phase, 86)
       return <line key={i} x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y} className={tick.major ? 'frequency-tick-major' : 'frequency-tick'}/>
     })}
-    <circle cx={handle.x} cy={handle.y} r="10" className="frequency-handle"/>
-    <circle cx={handle.x} cy={handle.y} r="3" className="frequency-handle-center"/>
+    <circle cx={handle.x} cy={handle.y} r="10" className="frequency-handle" style={handleColor ? {stroke: handleColor} : undefined}/>
+    <circle cx={handle.x} cy={handle.y} r="3" className="frequency-handle-center" style={handleColor ? {fill: handleColor} : undefined}/>
   </>
 }

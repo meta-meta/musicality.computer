@@ -1,7 +1,10 @@
 export const pitchNames=['C','C♯ / D♭','D','E♭','E','F','F♯ / G♭','G','A♭','A','B♭','B'];
 export const keyboardKey='theremin.keyboard.v1';
 export type Keyboard={mode:'song'|'concert'|'custom'; custom:number; relative:boolean; a4:number; song:string; shift:number};
-export const defaultKeyboard:Keyboard={mode:'song',custom:0,relative:false,a4:440,song:'Night Signal',shift:0};
+// No piece at first (song ''): one is chosen in the performance guide. Without one, Song key falls back to C.
+export const defaultKeyboard:Keyboard={mode:'song',custom:0,relative:false,a4:440,song:'',shift:0};
+/** Whether a piece is chosen, so the keyboard follows its key. */
+export const hasPiece=(k:Keyboard)=>k.song in keys;
 // Home notes for the three chromatic studies are editorial choices.
 const keys:Record<string,[number,boolean]>={
   'The Swan':[7,false], 'Clair de lune':[1,false], 'Vocalise':[1,true],
@@ -50,5 +53,5 @@ export function spelling(k:Keyboard,offset=home(k)){
 export function describeKey(k:Keyboard) {
   const key=keys[k.song];
   const title=key?k.song+' · '+spelling(k,0)[pc(key[0]+k.shift)]+(key[1]?' minor':' major'):'Imported song · concert fallback';
-  return title+' · Red C = '+(k.mode==='song'?spelling(k,0)[home(k)]:pitchNames[home(k)])+' · A4 = '+k.a4+' Hz';
+  return title+' · Home note '+(k.mode==='song'?spelling(k,0)[home(k)]:pitchNames[home(k)])+' · A4 = '+k.a4+' Hz';
 }

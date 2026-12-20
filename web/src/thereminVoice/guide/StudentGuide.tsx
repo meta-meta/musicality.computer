@@ -10,20 +10,55 @@ import {loadUstx} from './timeline.ts';
 import {midi,Performance} from './performance.ts';
 import {spatialGuide} from './spatial.ts';
 import {useDozenalLabels} from './useDozenalLabels.ts';
+import {ControllerButton} from '../../thereminMenu/ControllerButton.tsx';
 import {draw,guideName} from './draw.ts';
 
-import {describeKey,readKeyboard,saveKeyboard} from './keyboard.ts';
+import {describeKey,readKeyboard,saveKeyboard,type Keyboard} from './keyboard.ts';
 
 type Clock={stick?:number;time:number;playing:boolean;lowest:number;hz:number;stamp:number;gain:number;band:[number,number];start:number;trace:number[];levels?:number[]};
 const clock=()=>(window as Window & {__studentClock?:Clock}).__studentClock;
 type Song=keyof typeof songs;
 
-export function StudentGuide() {
+const isSong=(name:string):name is Song=>Object.prototype.hasOwnProperty.call(songs,name);
+
+/** Choosing a piece, with "No piece" first. */
+function PieceDropdown({value,disabled,onChange}:{value:Song|'';disabled?:boolean;onChange:(name:Song|'')=>void}) {
+  return <Dropdown aria-label="Melody" disabled={disabled} value={value} onValueChange={v=>onChange(isSong(v)?v:'')}>
+    <option value="">No piece</option>
+    {Object.keys(songs).map(name=><option key={name} value={name}>{name}</option>)}
+  </Dropdown>;
+}
+
+/**
+ * The headset's performance guide. Embedded (the menu's Performance tab), it leaves out its heading and
+ * Menu button. No piece is chosen at first; the guide runs, and the headset shows it, only with one.
+ */
+export function StudentGuide({embedded=false}:{embedded?:boolean}={}) {
   const [prefs]=useState(readKeyboard);
+  const [name,select]=useState<Song|''>(isSong(prefs.song)?prefs.song:'');
+  const choose=(next:Song|'')=>{
+    select(next);
+    // Without a piece the keyboard's Song key falls back to C, so the choice is kept at once.
+    if (!next) saveKeyboard({...readKeyboard(),song:'',shift:0});
+  };
+  return <Stack className="rate-picker-scope theremin-voice" gap={3} p={embedded?0:3} textAlign="left" fontSize="sm">
+    {!embedded && <Flex align="center" gap={2}>
+      <Heading size="lg" flex="1">Performance guide</Heading>
+      <Button asChild variant="outline" size="sm"><a href={MENU_PATH}>Menu</a></Button>
+    </Flex>}
+    {name
+      ? <GuidePlayer name={name} prefs={prefs} onChoose={choose}/>
+      : <>
+          <Flex><PieceDropdown value="" onChange={choose}/></Flex>
+          <Text color="fg.muted">Choose a piece to practise. The guide shows its melody for you to follow, and its key can colour the keyboard.</Text>
+        </>}
+  </Stack>;
+}
+
+function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(name:Song|'')=>void}) {
   const readout=useRef<HTMLDivElement>(null);
   const meter=useRef<HTMLDivElement>(null);
   const zone=useRef<HTMLDivElement>(null);
-  const [name,select]=useState<Song>(Object.prototype.hasOwnProperty.call(songs,prefs.song)?prefs.song as Song:'Night Signal');
   const [shift,transpose]=useState(prefs.shift);
   const keyboard=useMemo(()=>({...prefs,song:name,shift}),[prefs,name,shift]);
   useEffect(()=>saveKeyboard(keyboard),[keyboard]);
@@ -58,7 +93,7 @@ export function StudentGuide() {
   const queue=useRef(Promise.resolve());
   const previousNotes=useRef('');
   useEffect(()=>listenToMenu(reply=>{
-    allow(!!reply.addons?.some(a=>a.id==='student' && a.owned));
+    allow(true); // Any answer: the headset is there. The guide needs no add-on.
     client.receive(reply);
   }),[client]);
 
@@ -207,14 +242,9 @@ export function StudentGuide() {
     setStatus('');report('');setLoaded(false);setPlaying(false);
   }
   const disabled=busy || !allowed;
-  return <Stack className="rate-picker-scope theremin-voice" gap={3} p={3} textAlign="left" fontSize="sm">
-    <Flex align="center" gap={2}>
-      <Heading size="lg" flex="1">Performance guide</Heading>
-      <Button asChild variant="outline" size="sm"><a href={MENU_PATH}>Menu</a></Button>
-    </Flex>
+  return <>
     <Flex wrap="wrap" align="center" gap={2}>
-      <Dropdown aria-label="Melody" disabled={busy} value={name} items={Object.keys(songs)}
-        onValueChange={v=>{reset();select(v as Song);transpose(0);}}/>
+      <PieceDropdown value={name} disabled={busy} onChange={v=>{reset();onChoose(v);transpose(0);}}/>
       <label>Speed <Dropdown aria-label="Speed" disabled={busy} value={speed}
         onValueChange={v=>{setSpeed(+v);if(loaded) void send('Speed',{speed:+v});}}>
         {[.25,.5,.65,.75,.85,1,1.25,1.5].map(v=><option key={v} value={v}>{v}×</option>)}
@@ -234,7 +264,7 @@ export function StudentGuide() {
     </Flex>
     <Text fontSize="sm">{describeKey(keyboard)}</Text>
     {mock && <Text fontSize="xs" color="fg.muted">Unity mock · Silent transport preview without hand tracking.</Text>}
-    {!allowed && <Text>Waiting for the Student add-on…</Text>}
+    {!allowed && <Text>Waiting for the headset…</Text>}
     {error && <Text role="alert" color="fg.error">{error}</Text>}
     {status && <Text role="status">{status}</Text>}
     <Box rounded="md" overflow="hidden" bg="#091522">
@@ -260,7 +290,7 @@ export function StudentGuide() {
       <label><input type="checkbox" disabled={busy} checked={loop} onChange={e=>void changeLoop(a,b,e.target.checked)}/> Loop A–B</label>
       <Button size="sm" variant="ghost" disabled={busy} onClick={()=>void changeLoop(0,undefined,false)}>Clear loop</Button>
     </Flex>
-    <Text fontSize="xs" color="fg.muted">Drag or tilt either stick left or right to scrub. The hollow gold dot shows silent pitch. Follow the falling line to the pitch ruler. Green is within 25¢, blue within 50¢. Wider means louder. Cyan suggests a comfortable volume range.</Text>
+    <Text fontSize="xs" color="fg.muted">Drag or tilt either <ControllerButton id="stick"/> stick left or right to scrub. The hollow gold dot shows silent pitch. Follow the falling line to the pitch ruler. Green is within 25¢, blue within 50¢. Wider means louder. Cyan suggests a comfortable volume range.</Text>
     <Backing run={run} song={name} onNative={setBacking}/>
-  </Stack>;
+  </>;
 }

@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {RateRing} from './components/ratePicker/RateRing';
 import {point} from './components/ratePicker/ringGeometry';
 import {turnDelta} from './components/ratePicker/frequency';
@@ -6,11 +6,19 @@ import {Dropdown} from './components/Dropdown';
 
 type Choice = {phase: number; caption: string; name: string};
 
-export function ChoiceDial({choices, label, choose, value}: {
+/**
+ * highlight: a choice whose handle is drawn in highlightColor while it is shown, as while dragging over it.
+ * onPreview: the choice shown while dragging or stepping with the keys, before it is chosen; null after.
+ */
+export function ChoiceDial({choices, label, choose, value, highlight, highlightColor, onPreview}: {
   choices: Choice[]; label: string; choose: (index: number) => void; value?: number;
+  highlight?: number; highlightColor?: string; onPreview?: (index: number | null) => void;
 }) {
   const [last, setLast] = useState(0);
   const [preview, setPreview] = useState<number | null>(null);
+  const previewRef = useRef(onPreview);
+  previewRef.current = onPreview;
+  useEffect(() => { previewRef.current?.(preview); }, [preview]);
   const index = preview ?? value ?? last;
   const current = choices[index];
   function nearest(e: React.PointerEvent<SVGSVGElement>) {
@@ -48,7 +56,8 @@ export function ChoiceDial({choices, label, choose, value}: {
           else return;
           e.preventDefault();
         }}>
-        <RateRing handle={point(current.phase)} ticks={choices.map(({phase}) => ({phase, major: true}))}/>
+        <RateRing handle={point(current.phase)} ticks={choices.map(({phase}) => ({phase, major: true}))}
+          handleColor={index === highlight ? highlightColor : undefined}/>
         {numbered && choices.map(({caption, phase}) => <text key={caption} {...point(phase, 64)}
           textAnchor="middle" dominantBaseline="central" fontSize="12" fill="currentColor">{caption}</text>)}
         <text x="120" y="120" dominantBaseline="central" textAnchor="middle" fontSize="26" fill="currentColor">{current.caption}</text>

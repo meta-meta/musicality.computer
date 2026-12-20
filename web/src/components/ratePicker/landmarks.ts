@@ -15,6 +15,8 @@ export interface PickerSettings {
   ratios: number[]
   bpmStep: number
   precisionBand: number
+  /** Turns of the ring per octave; 1 unless a narrow range is spread around it. Not saved. */
+  turnsPerOctave?: number
 }
 
 export const MAX_PRECISION = 8
@@ -40,7 +42,8 @@ export function clockReferenceHz(settings: PickerSettings) {
   return settings.reference === 'c' ? writtenCHz(settings) : settings.reference === 'one-hz' ? 1 : settings.customReferenceHz
 }
 
-export const ratePhase = (hertz: number, settings: PickerSettings) => wrapTurn(Math.log2(hertz / clockReferenceHz(settings)))
+export const turnsPerOctave = (settings: PickerSettings) => settings.turnsPerOctave ?? 1
+export const ratePhase = (hertz: number, settings: PickerSettings) => wrapTurn(turnsPerOctave(settings) * Math.log2(hertz / clockReferenceHz(settings)))
 
 export function precisionAtRadius(radius: number, trackRadius: number, band: number) {
   const edge = trackRadius + 10
@@ -103,9 +106,13 @@ export function nextLandmark(hertz: number, direction: number, min: number, max:
   return candidates.length ? (direction > 0 ? Math.min(...candidates) : Math.max(...candidates)) : hertz
 }
 
-export function precisionLabel(settings: PickerSettings, level: number) {
+/** The snapping step at a level. Linear (BPM) steps are given in Hz when the picker shows Hz. */
+export function precisionLabel(settings: PickerSettings, level: number, unit?: RateUnit) {
   if (settings.landmarks === 'none') return 'Free rate · no snapping'
-  if (settings.landmarks === 'bpm') return `Snap every ${Number((settings.bpmStep / 10 ** level).toPrecision(8))} BPM`
+  if (settings.landmarks === 'bpm') {
+    const step = settings.bpmStep / 10 ** level
+    return unit === 'Hz' ? `Snap every ${Number((step / 60).toPrecision(8))} Hz` : `Snap every ${Number(step.toPrecision(8))} BPM`
+  }
   if (settings.landmarks === 'equal') {
     const cents = Number((1200 / settings.divisions / 2 ** level).toPrecision(8))
     return `Snap every ${cents} ${cents === 1 ? 'cent' : 'cents'}`
@@ -121,10 +128,15 @@ export function landmarkTicks(hertz: number, min: number, max: number, settings:
     const reference = clockReferenceHz(settings)
     const start = reference * 2 ** Math.floor(Math.log2(hertz / reference)) * 60
     const end = start * 2
-    const low = Math.max(min * 60, start), high = Math.min(max * 60, end)
+    // The octave around the rate, so ticks from different octaves never share the ring; a range under
+    // an octave cannot overlap itself, so all of it is drawn.
+    const narrow = turnsPerOctave(settings) * Math.log2(max / min) < 1
+    const low = narrow ? min * 60 : Math.max(min * 60, start), high = narrow ? max * 60 : Math.min(max * 60, end)
     const count = Math.floor((high - low) / settings.bpmStep)
     const stride = Math.max(1, Math.ceil(count / 140))
-    for (let index = Math.ceil(low / settings.bpmStep); index * settings.bpmStep <= high + 1e-9; index += stride) ticks.push({ phase: ratePhase(index * settings.bpmStep / 60, settings), major: true })
+    // Dense ticks are grouped in tens, every tenth long.
+    const grouped = count / stride > 40
+    for (let index = Math.ceil(low / settings.bpmStep); index * settings.bpmStep <= high + 1e-9; index += stride) ticks.push({ phase: ratePhase(index * settings.bpmStep / 60, settings), major: !grouped || index % (10 * stride) === 0 })
     if (level) {
       const fineStep = settings.bpmStep / 10 ** level
       const nearest = Math.round(hertz * 60 / fineStep)

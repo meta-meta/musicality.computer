@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { clampFrequency, decimalPlaceAt, rateInHertz, rateInUnit, shiftFrequency, trackTurns, wrapTurn, type RateUnit } from './frequency.ts'
-import { clockReferenceHz, detailedRate, landmarkTicks, nextLandmark, precisionAtRadius, precisionLabel, ratePhase, snapRate, type PickerSettings, type RateKind } from './landmarks.ts'
+import { MAX_PRECISION, turnsPerOctave, clockReferenceHz, detailedRate, landmarkTicks, nextLandmark, precisionAtRadius, precisionLabel, ratePhase, snapRate, type PickerSettings, type RateKind } from './landmarks.ts'
 import { CENTER, RADIUS, point } from './ringGeometry'
 import { RateRing } from './RateRing'
 import PickerConfiguration from './PickerConfiguration.tsx'
@@ -28,13 +28,23 @@ interface Props {
   landmarkRootHz?: number
   /** Show the snapping step (such as "Snap every 100 cents") under the dial. On by default. */
   showPrecision?: boolean
+  /** Show the ÷2 and ×2 buttons. On by default; pointless when the range is under an octave. */
+  showOctaveButtons?: boolean
+  /** Show the mapping and landmark settings. On by default. */
+  showConfiguration?: boolean
+  /** Draw only the ticks of rates between min and max. Off by default; changes nothing for a range of an octave or more. */
+  ticksInRange?: boolean
+  /** Show the snapping step and value by the pointer while dragging. On by default. */
+  showDragCaption?: boolean
+  /** The finest precision level pulling outward reaches. */
+  maxPrecision?: number
   onChange: (frequency: number, historyGroup?: string) => void
 }
 
 interface PointerPreview { x: number; y: number; centerX: number; centerY: number; trackRadius: number }
 
 // The sounding rate, clock orientation, and snapping grid are independent quantities.
-export default function RatePicker({ value, min, max, label, kind, settings: configuredSettings, onSettingsChange, unit, onUnitChange, disabled = false, rateContext, valueDescription, landmarkRootHz, showPrecision = true, compact, onChange }: Props) {
+export default function RatePicker({ value, min, max, label, kind, settings: configuredSettings, onSettingsChange, unit, onUnitChange, disabled = false, rateContext, valueDescription, landmarkRootHz, showPrecision = true, showOctaveButtons = true, showConfiguration = true, ticksInRange = false, showDragCaption = true, maxPrecision = MAX_PRECISION, compact, onChange }: Props) {
   const settings = landmarkRootHz === undefined ? configuredSettings : { ...configuredSettings, tuningRoot: 'custom' as const, customTuningHz: landmarkRootHz }
   const id = useId()
   const valueRef = useRef(value)
@@ -72,7 +82,7 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
     const radius = Math.hypot(dx, dy) * 240 / rect.width
     return {
       phase: wrapTurn(Math.atan2(dx, -dy) / (2 * Math.PI)), radius,
-      level: precisionAtRadius(radius, RADIUS, settings.precisionBand),
+      level: Math.min(maxPrecision, precisionAtRadius(radius, RADIUS, settings.precisionBand)),
       preview: { x: clientX, y: clientY, centerX, centerY, trackRadius: RADIUS * rect.width / 240 },
     }
   }
@@ -130,7 +140,7 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
     if (!gesture) return
     if (location.radius < 12) return
     // Precision changes the snapping grid, never the angular origin.
-    const rawHz = gesture.startHz * 2 ** gesture.turns(location.phase)
+    const rawHz = gesture.startHz * 2 ** (gesture.turns(location.phase) / turnsPerOctave(settings))
     setPointer(location.preview)
     emit(snapRate(rawHz, min, max, settings, location.level), gesture.group)
   }
@@ -175,10 +185,16 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
   }
 
   const handle = point(ratePhase(value, settings))
-  const ticks = landmarkTicks(value, min, max, settings, precision)
+  const allTicks = landmarkTicks(value, min, max, settings, precision)
+  // A tick stands for its rate in every octave; it is in range if one of those lies between min and max.
+  // Linear (BPM) ticks are made within the range already, and on any turns-per-octave scale.
+  const ticks = !ticksInRange || settings.landmarks === 'bpm' ? allTicks : allTicks.filter(tick => {
+    const rate = clockReferenceHz(settings) * 2 ** tick.phase
+    return rate * 2 ** Math.ceil(Math.log2(min / rate) - 1e-9) <= max * (1 + 1e-9)
+  })
   const shown = compact?.(value)
   const readout = shown ? shown.text : detailedRate(value, unit)
-  const precisionText = precisionLabel(settings, precision)
+  const precisionText = precisionLabel(settings, precision, unit)
   const portalTarget = dialRef.current?.closest('dialog') ?? (typeof document !== 'undefined' ? document.body : null)
   // The drag line runs from the handle, which sits at the snapped or clamped value, not from the
   // track under the pointer: the two part whenever the pointer is between landmarks or past a limit.
@@ -199,7 +215,7 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
           event.currentTarget.setPointerCapture(event.pointerId)
           const startHz = valueRef.current
           const turns = trackTurns(ratePhase(startHz, settings))
-          const rawHz = startHz * 2 ** turns(location.phase)
+          const rawHz = startHz * 2 ** (turns(location.phase) / turnsPerOctave(settings))
           const group = crypto.randomUUID()
           drag.current = { group, startHz, turns }
           setPrecision(location.level)
@@ -222,14 +238,14 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
       </div>
     </div>
     {showPrecision && <div className="rate-precision-status" role="status">{precisionText}</div>}
-    <div className="frequency-octaves"><button disabled={disabled || value / 2 < min} aria-label={`Halve ${label.toLowerCase()}`} onClick={() => emit(shiftFrequency(value, -1200, min, max))}>÷ 2</button><span>1 turn = double rate</span><button disabled={disabled || value * 2 > max} aria-label={`Double ${label.toLowerCase()}`} onClick={() => emit(shiftFrequency(value, 1200, min, max))}>× 2</button></div>
+    {showOctaveButtons && <div className="frequency-octaves"><button disabled={disabled || value / 2 < min} aria-label={`Halve ${label.toLowerCase()}`} onClick={() => emit(shiftFrequency(value, -1200, min, max))}>÷ 2</button><span>1 turn = double rate</span><button disabled={disabled || value * 2 > max} aria-label={`Double ${label.toLowerCase()}`} onClick={() => emit(shiftFrequency(value, 1200, min, max))}>× 2</button></div>}
     {rateContext}
     <p id={`${id}-help`} className="frequency-help">On track: snap to landmarks.<br/>Hold and pull outward for finer steps.<br/>Arrows: step · Shift: finer · Page: ×2/÷2.<br/>Click the value for unsnapped {unit} entry.</p>
-    <PickerConfiguration fixedUnit={!onUnitChange} settings={settings} kind={kind} unit={unit} label={label} disabled={disabled} landmarkRootHz={landmarkRootHz} onChange={next => { setPrecision(0); onSettingsChange(next) }}/>
+    {showConfiguration && <PickerConfiguration fixedUnit={!onUnitChange} settings={settings} kind={kind} unit={unit} label={label} disabled={disabled} landmarkRootHz={landmarkRootHz} onChange={next => { setPrecision(0); onSettingsChange(next) }}/>}
     {error && <p className="frequency-error" role="alert">{error}</p>}
     {pointer && portalTarget && createPortal(<div className="rate-drag-overlay" aria-hidden="true">
       <svg><line x1={pointer.centerX + (handle.x - CENTER) * handleScale} y1={pointer.centerY + (handle.y - CENTER) * handleScale} x2={pointer.x} y2={pointer.y}/><circle cx={pointer.x} cy={pointer.y} r="6"/></svg>
-      <div className="rate-drag-caption" style={{ left: Math.max(8, Math.min(window.innerWidth - 210, pointer.x + 18)), top: Math.max(8, Math.min(window.innerHeight - 75, pointer.y + 18)) }}><strong>{precisionText}</strong><span>{readout} {shown?.unit ?? unit}</span></div>
+      {showDragCaption && <div className="rate-drag-caption" style={{ left: Math.max(8, Math.min(window.innerWidth - 210, pointer.x + 18)), top: Math.max(8, Math.min(window.innerHeight - 75, pointer.y + 18)) }}><strong>{precisionText}</strong><span>{readout} {shown?.unit ?? unit}</span></div>}
     </div>, portalTarget)}
   </div>
 }

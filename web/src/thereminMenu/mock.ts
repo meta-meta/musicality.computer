@@ -17,9 +17,8 @@ function defaults(){
   const toggles:Toggles={ghostHands:true,ghostHandsOwned:true,mirrorAvailable:true,mirror:false,
     waveform:true,freqViz:true,ampViz:true,controllerModels:true,controllerTooltips:true};
   const addons:AddOn[]=[
-    {id:'ghostHands',name:'Ghost hands',sku:'mock-ghost',known:true,owned:true,devOnly:false},
-    {id:'student',name:'Student',sku:'',known:true,owned:true,devOnly:true},
-    {id:'tinkerer',name:'Tinkerer',sku:'',known:true,owned:true,devOnly:true},
+    {id:'ghostHands',name:'Ghost Hands',sku:'mock-ghost',known:true,owned:true,devOnly:false},
+    {id:'tinkerer',name:'Sound Lab',sku:'',known:true,owned:true,devOnly:true},
   ];
   const lists:Record<ListKind,Entry[]>={
     voiceDefault:[entry('Classic',toSettings(voice)),
@@ -33,6 +32,11 @@ function defaults(){
 }
 function createMock(){
   const data:ReturnType<typeof defaults>=JSON.parse(localStorage.getItem(key)??'null')??defaults();
+  // Student was dropped on 2026-12-19: the performance guide is open to everyone.
+  data.addons=data.addons.filter(a=>a.id!=='student');
+  // Names follow the headset's, as renamed (Tinkerer became Sound Lab on 2026-12-19).
+  const names=Object.fromEntries(defaults().addons.map(a=>[a.id,a.name]));
+  for(const a of data.addons)a.name=names[a.id]??a.name;
   const {toggles,addons,lists}=data;
   const listeners=new Set<(r:MenuReply)=>void>();
   const owned=(id:string)=>addons.some(a=>a.id===id && a.owned);
@@ -42,7 +46,8 @@ function createMock(){
   function reply():MenuReply{
     return {seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:owned('tinkerer'),
       voiceDefault:list('voiceDefault'),voiceUser:list('voiceUser'),spaceDefault:list('spaceDefault'),spaceUser:list('spaceUser'),
-      toggles:{...toggles,ghostHandsOwned:owned('ghostHands')},addons:addons.map(a=>({...a}))};
+      toggles:{...toggles,ghostHandsOwned:owned('ghostHands')},addons:addons.map(a=>({...a})),
+      range:{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance}};
   }
   function publish(){
     localStorage.setItem(key,JSON.stringify(data));
@@ -90,7 +95,7 @@ function createMock(){
     listen(receive:(r:MenuReply)=>void){
       listeners.add(receive);
       receive(reply());
-      const stop=location.pathname==='/theremin/performance'?guide.start():undefined;
+      const stop=guide.start();
       return ()=>{listeners.delete(receive);stop?.();};
     },
     setOwned(id:string,value:boolean){
@@ -103,9 +108,13 @@ function createMock(){
       localStorage.removeItem(currentKey+'.voice');
       location.reload();
     },
-    send({op,kind,name='',settings,on,sku,basedOn,overwrite,saveRange}:Omit<MenuRequest,'seq'|'page'>){
+    send({op,kind,name='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,lowestHz}:Omit<MenuRequest,'seq'|'page'>){
       let text='';
-      if(op==='toggle' && name in toggles){
+      if(op==='setRange'){
+        if(!(lowestHz!>=0.125 && lowestHz!<=20000))throw Error('Invalid local pitch range.');
+        data.range.lowest=lowestHz!;
+        publish();
+      }else if(op==='toggle' && name in toggles){
         toggles[name as keyof Toggles]=!!on;
         publish();
       }else if(op==='buy'){
@@ -114,16 +123,16 @@ function createMock(){
         item.owned=true;
         publish();
       }else if(op==='guide'){
-        if(!owned('student'))throw Error('Enable Student in the preview.');
         guide.command(name,JSON.parse(settings||'{}'));
       }else if(kind){
-        if(op!=='load' && kind.endsWith('Default') && !owned('tinkerer'))throw Error('Enable Tinkerer in the preview.');
+        if(op!=='load' && kind.endsWith('Default') && !owned('tinkerer'))throw Error('Own Sound Lab in the mock settings.');
         if(op==='load'){
           text=get(kind,name).text;
           const range=JSON.parse(text).range;
           if(range){data.range=range;publish();}
         }else if(op==='saveVoice'){
-          save(kind,name,{...toSettings(loadValues()),macros:loadMacros(),basedOn,range:saveRange?data.range:undefined},!!overwrite);
+          save(kind,name,{...toSettings(loadValues()),macros:loadMacros(),basedOn,range:saveRange?data.range:undefined,
+            tuning:saveTuning?{saved:true,a4}:undefined},!!overwrite);
         }else if(op==='saveSpace')save(kind,name,JSON.parse(settings!),!!overwrite);
         else if(op==='delete')remove(kind,name);
       }

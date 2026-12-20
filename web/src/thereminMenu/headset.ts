@@ -12,7 +12,10 @@ export const MENU_REQUEST_KEY = 'theremin.menu.request.v1';
 export const MENU_CURRENT_KEY = mock?.currentKey ?? 'theremin.menu.current.v1';
 
 export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser';
-export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'load' | 'delete' | 'buy' | 'toggle' | 'guide';
+export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'load' | 'delete' | 'buy' | 'toggle' | 'guide' | 'setRange';
+
+/** The theremin's pitch range (Theremin.PitchRange): the lowest frequency, at the far end of the antenna. */
+export type PitchRange = {saved: boolean; lowestHz: number; octaves: number; distance: number};
 
 /** The headset's scene switches (ThereminSceneToggles). */
 export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'ampViz' | 'mirror' | 'controllerModels' | 'controllerTooltips';
@@ -29,6 +32,11 @@ export type MenuRequest = {
   name?: string;
   overwrite?: boolean;
   saveRange?: boolean;
+  /** Save A4 (a4) with a user voice preset. */
+  saveTuning?: boolean;
+  a4?: number;
+  /** The lowest frequency (op 'setRange'). */
+  lowestHz?: number;
   /** A space preset's settings, as JSON text. */
   settings?: string;
   /** The default a user voice preset was saved from. */
@@ -53,22 +61,38 @@ export type MenuReply = MenuLists & {
   addons: AddOn[];
   /** Missing until the scene's switches are ready. */
   toggles?: Toggles;
+  /** The theremin's pitch range now; missing (or not saved) before the theremin is ready. */
+  range?: PitchRange;
 };
 
 type MenuWindow = Window & {__thereminMenuInbox?: MenuReply[]; __thereminPageId?: string};
 const menuWindow = () => window as MenuWindow;
 
-/** Calls onReply with each answer, including any that arrived before. Returns the unsubscribe function. */
+// Every listener on the page gets every answer (the menu and the performance guide each listen), and
+// one that starts late gets the last answer, which carries the lists, add-ons and switches.
+const listeners = new Set<(reply: MenuReply) => void>();
+let lastReply: MenuReply | null = null;
+function drain() {
+  const inbox = menuWindow().__thereminMenuInbox;
+  if (!inbox) return;
+  while (inbox.length) {
+    const reply = inbox.shift()!;
+    lastReply = reply;
+    listeners.forEach(listener => listener(reply));
+  }
+}
+
+/** Calls onReply with each answer, including the last one before. Returns the unsubscribe function. */
 export function listenToMenu(onReply: (reply: MenuReply) => void) {
   if(mock)return mock.listen(onReply);
-  const drain = () => {
-    const inbox = menuWindow().__thereminMenuInbox;
-    if (!inbox) return;
-    while (inbox.length) onReply(inbox.shift()!);
-  };
+  if (listeners.size === 0) window.addEventListener('thereminMenu', drain);
+  listeners.add(onReply);
+  if (lastReply) onReply(lastReply);
   drain();
-  window.addEventListener('thereminMenu', drain);
-  return () => window.removeEventListener('thereminMenu', drain);
+  return () => {
+    listeners.delete(onReply);
+    if (listeners.size === 0) window.removeEventListener('thereminMenu', drain);
+  };
 }
 
 const REPLY_TIMEOUT_MS = 5000;
@@ -79,7 +103,8 @@ export class MenuError extends Error {}
 
 /** Sends requests and matches answers to them by seq. */
 export class MenuClient {
-  private seq = Date.now();
+  // Shared, so two clients on one page never use the same number.
+  private static seq = Date.now();
   private waiting = new Map<number, {resolve: (reply: MenuReply) => void; reject: (error: Error) => void; timer: number}>();
 
   receive(reply: MenuReply) {
@@ -90,12 +115,22 @@ export class MenuClient {
     waiter.resolve(reply);
   }
 
-  async send(request: Omit<MenuRequest, 'page' | 'seq'>): Promise<MenuReply> {
-    if(mock)return mock.send(request);
+  // The headset reads one request slot a few times a second, so a request sent before the last
+  // was answered could overwrite it: requests from every client on the page go one at a time.
+  private static queue: Promise<unknown> = Promise.resolve();
+
+  send(request: Omit<MenuRequest, 'page' | 'seq'>): Promise<MenuReply> {
+    if(mock)return Promise.resolve().then(() => mock!.send(request));
+    const task = MenuClient.queue.then(() => this.sendNow(request));
+    MenuClient.queue = task.catch(() => undefined);
+    return task;
+  }
+
+  private async sendNow(request: Omit<MenuRequest, 'page' | 'seq'>): Promise<MenuReply> {
     // Named by the headset on its first read of this page.
     const page = menuWindow().__thereminPageId;
     if (!page) throw new MenuError('The headset has not read this page yet.');
-    const seq = ++this.seq;
+    const seq = ++MenuClient.seq;
     const reply = new Promise<MenuReply>((resolve, reject) => {
       const timer = window.setTimeout(() => {
         this.waiting.delete(seq);
