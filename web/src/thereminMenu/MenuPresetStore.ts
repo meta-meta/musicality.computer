@@ -17,8 +17,9 @@ export class MenuPresetStore implements PresetStore<unknown> {
   constructor(private readonly kind: ListKind, onList: (presets: PresetInfo[]) => void) {
     this.stop = listenToMenu(reply => {
       this.client.receive(reply);
+      // The performance guide's answers carry empty lists (JsonUtility's placeholder), not the real ones.
       const listed = reply[this.kind];
-      if (Array.isArray(listed)) onList(listed);
+      if (reply.op !== 'guide' && Array.isArray(listed)) onList(listed);
     });
   }
 

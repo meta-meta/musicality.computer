@@ -168,7 +168,14 @@ function createMock(){
         }
         else if(op==='delete')remove(kind,name);
       }
-      return {...reply(),op,kind:kind??'',name,text};
+      const r=reply();
+      const answer:MenuReply=op==='guide'
+        // Unity skips the lists for the guide, but JsonUtility still writes them, empty; the pages ignore them.
+        ?{...r,op,kind:kind??'',name,text,voiceDefault:[],voiceUser:[],spaceDefault:[],spaceUser:[],instrumentDefault:[],instrumentUser:[]}
+        :{...r,op,kind:kind??'',name,text};
+      // As in the headset, every listener on the page gets every answer, not only the one that asked.
+      listeners.forEach(receive=>receive(answer));
+      return answer;
     }
   };
 

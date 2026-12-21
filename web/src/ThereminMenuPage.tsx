@@ -311,14 +311,19 @@ export default function ThereminMenuPage() {
   // Every answer carries the lists, so any answer brings them up to date.
   useEffect(() => listenToMenu((reply: MenuReply) => {
     setConnected(true);
-    setLists({voiceDefault: reply.voiceDefault ?? [], voiceUser: reply.voiceUser ?? [],
-      spaceDefault: reply.spaceDefault ?? [], spaceUser: reply.spaceUser ?? [],
-      instrumentDefault: reply.instrumentDefault ?? [], instrumentUser: reply.instrumentUser ?? []});
     setAddons(reply.addons ?? []);
-    setTinkerer(!!reply.tinkerer);
-    // A switch with a request in flight shows what was chosen: an answer to an older request still
-    // carries its old state.
-    if (reply.toggles) setToggles({...reply.toggles, ...togglesSending.current});
+    // The performance guide's answers (op 'guide') skip the lists, switches and Sound Lab to stay
+    // cheap, but Unity's JsonUtility still writes them, as empty lists and all-false switches, so they
+    // must not overwrite the real ones (they hid the pitch line, amplitude viz and mirror).
+    if (reply.op !== 'guide') {
+      setLists({voiceDefault: reply.voiceDefault ?? [], voiceUser: reply.voiceUser ?? [],
+        spaceDefault: reply.spaceDefault ?? [], spaceUser: reply.spaceUser ?? [],
+        instrumentDefault: reply.instrumentDefault ?? [], instrumentUser: reply.instrumentUser ?? []});
+      setTinkerer(!!reply.tinkerer);
+      // A switch with a request in flight shows what was chosen: an answer to an older request still
+      // carries its old state.
+      if (reply.toggles) setToggles({...reply.toggles, ...togglesSending.current});
+    }
     // Not while the dials are turned here: the answer may be to an older turn.
     if (reply.range?.saved && !rangeSending.current && Date.now() - rangeTurned.current > RANGE_SETTLE_MS) setRange(reply.range);
     client.receive(reply);
