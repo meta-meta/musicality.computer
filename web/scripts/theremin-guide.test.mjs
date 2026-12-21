@@ -180,9 +180,9 @@ test('spatial repeat gaps leave the pitch samples and playback intact',()=>{
   assert.equal(cents[180],7100);
 });
 
-test('all nine bundled guides preserve pitch, silences and transpose on the headset grid',()=>{
+test('all fourteen bundled guides preserve pitch, silences and transpose on the headset grid',()=>{
   const songs=readdirSync(guideDir).filter(f=>f.endsWith('.ustx'));
-  assert.equal(songs.length,9);
+  assert.equal(songs.length,14);
   for(const file of songs){
     const source=readFileSync(new URL(file,guideDir),'utf8');
     const timeline=loadUstx(source).compile();
@@ -226,12 +226,14 @@ test('auto-retry ignores silence and caps repeated failures at two replays',()=>
 import midiFile from 'midi-file';
 import {readBacking,PianoCursor,PianoSchedule} from '../src/thereminVoice/guide/midi.ts';
 
-test('all nine piano accompaniments use the melody clock, pickup and duration',()=>{
+test('all fourteen piano accompaniments use the melody clock, pickup and duration',()=>{
   for(const file of readdirSync(guideDir).filter(f=>f.endsWith('.ustx'))){
     const song=loadUstx(readFileSync(new URL(file,guideDir),'utf8')).compile();
     const path=new URL('../public/guide-midi/'+file.replace('.ustx','.mid'),import.meta.url);
     const [track]=readBacking(readFileSync(path));
-    if (['Vocalise.ustx','The Swan.ustx'].includes(file)) assert.ok(song.notes[0].start>track.notes[0].start);
+    // These open with a piano introduction.
+    if (['Vocalise.ustx','The Swan.ustx','Ave Maria (Schubert).ustx','Ave Maria (Bach–Gounod).ustx','Gymnopédie No. 1.ustx'].includes(file))
+      assert.ok(song.notes[0].start>track.notes[0].start);
     else assert.ok(Math.abs(song.notes[0].start-track.notes[0].start)<.0001,file);
     assert.ok(track.notes.every(n=>n.start<n.end && n.end<=song.duration+.001),file);
     assert.ok(track.notes.some((n,i)=>i>0 && n.start<track.notes[i-1].end),file);
@@ -263,8 +265,11 @@ test('import MIDI tempo changes, track selection, pedal, velocity and restarts',
   assert.throws(()=>readBacking(new Uint8Array([1,2,3])));
 });
 
-for (const [name,beats,first,last,count] of [
-  ['The Swan',166.5,67,67,113],['Vocalise',264.5,76,73,364],['Clair de lune',319.5,68,92,284]
+// [name, beats, first pitch, last pitch, melody notes, fewest piano notes, melody's share of the duration]
+for (const [name,beats,first,last,count,keys=1000,tail=.95] of [
+  ['The Swan',166.5,67,67,113],['Vocalise',264.5,76,73,364],['Clair de lune',319.5,68,92,284],
+  ['Air on the G String',154,78,74,298,600],['Ave Maria (Schubert)',173,70,70,282,1000,.9],
+  ['Ave Maria (Bach–Gounod)',294,76,55,211],['Arabesque No. 1',425,61,64,528,900],['Gymnopédie No. 1',235,78,62,116,300]
 ]) test(name+' complete form and shared piano/theremin rubato',()=>{
   const source=readFileSync(new URL(name+'.ustx',guideDir),'utf8');
   const guide=loadUstx(source).compile();
@@ -277,7 +282,7 @@ for (const [name,beats,first,last,count] of [
   assert.equal(guide.notes.length,count);
   assert.equal(guide.notes[0].pitch,first);
   assert.equal(guide.notes.at(-1).pitch,last);
-  assert.ok(part.notes.length>1000);
+  assert.ok(part.notes.length>keys);
   let tick=0,seconds=0,us=500000;
   const map=[];
   for(const e of raw.tracks[0]){
@@ -308,7 +313,7 @@ for (const [name,beats,first,last,count] of [
     close(guide.notes[i].end,midiTime(t+n.duration));
     assert.ok(Number.isFinite(guide.pitchAt(midiTime(t)+.001)));
   });
-  assert.ok(guide.notes.at(-1).end>guide.duration*.95);
+  assert.ok(guide.notes.at(-1).end>guide.duration*tail);
   assert.ok(part.notes.at(-1).start>guide.duration*.94);
 });
 
