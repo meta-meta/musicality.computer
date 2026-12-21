@@ -2,6 +2,9 @@ import {dynamics} from './dynamics.ts';
 import {defaultKeyboard,home,spelling,tuningShift,type Keyboard} from './keyboard.ts';
 import {evaluate, type Timeline} from './timeline.ts';
 
+/** The guide plays from 1/16 to 4 times a piece's own timing; Unity's guide accepts the same range. */
+export const SPEED_MIN=1/16, SPEED_MAX=4;
+
 export const midi = (hz: number) => 69 + 12 * Math.log2(hz / 440);
 export const grade = (cents: number) => cents <= 25 ? 'Perfect' : cents <= 50 ? 'Good' : cents <= 100 ? 'Okay' : 'Miss';
 export type Sample = {time: number; index: number; target: number; actual: number; sounding: boolean; error: number; status: string};
@@ -38,7 +41,7 @@ export class Performance {
 
   setSpeed(speed:number, now:number) {
     this.tick(now);
-    this.speed=Math.max(.25,Math.min(1.5,speed));
+    this.speed=Math.max(SPEED_MIN,Math.min(SPEED_MAX,speed));
     this.anchor=now-this.time/this.speed;
   }
   private jump(time:number,now:number) {

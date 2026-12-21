@@ -11,6 +11,7 @@ import {Performance} from './performance.ts';
 import {useDozenalLabels} from './useDozenalLabels.ts';
 import {draw} from './draw.ts';
 import {songs} from './songs.ts';
+import {Tempo} from './Tempo.tsx';
 const detail = (pitch: number) => Number.isFinite(pitch)
   ? pitch.toFixed(2)+' MIDI / '+(440*2**((pitch-69)/12)).toFixed(1)+' Hz' : '—';
 
@@ -178,9 +179,7 @@ export function Guide({engine, children, standalone=false}: {standalone?:boolean
           }}>{m}</Button>)}
         {needsVoice && <label>Guide <input aria-label="Guide volume" type="range" min="0" max=".5" step=".01"
           style={{width:80}} value={volume} onChange={e=>setVolume(+e.target.value)}/></label>}
-        <label>Speed <Dropdown aria-label="Speed" value={speed} onValueChange={choiceValue =>setSpeed(+choiceValue)}>
-          {[.25,.5,.65,.75,.85,1,1.25,1.5].map(v=><option key={v} value={v}>{v}×</option>)}
-        </Dropdown></label>
+        <Tempo base={run.song.bpm} speed={speed} onChange={setSpeed}/>
       </Flex>
       <div>{describeKey(keyboard)} · Wider means louder</div>
       <Backing context={engine?.context} run={run} song={name} localName={file?.name}/>

@@ -232,7 +232,7 @@ test('all fourteen piano accompaniments use the melody clock, pickup and duratio
     const path=new URL('../public/guide-midi/'+file.replace('.ustx','.mid'),import.meta.url);
     const [track]=readBacking(readFileSync(path));
     // These open with a piano introduction.
-    if (['Vocalise.ustx','The Swan.ustx','Ave Maria (Schubert).ustx','Ave Maria (Bach–Gounod).ustx','Gymnopédie No. 1.ustx'].includes(file))
+    if (['Vocalise.ustx','The Swan.ustx','Ave Maria (Schubert).ustx','Ave Maria (Bach–Gounod).ustx','Gymnopédie No. 1.ustx','Arabesque No. 1.ustx'].includes(file))
       assert.ok(song.notes[0].start>track.notes[0].start);
     else assert.ok(Math.abs(song.notes[0].start-track.notes[0].start)<.0001,file);
     assert.ok(track.notes.every(n=>n.start<n.end && n.end<=song.duration+.001),file);
@@ -269,7 +269,7 @@ test('import MIDI tempo changes, track selection, pedal, velocity and restarts',
 for (const [name,beats,first,last,count,keys=1000,tail=.95] of [
   ['The Swan',166.5,67,67,113],['Vocalise',264.5,76,73,364],['Clair de lune',319.5,68,92,284],
   ['Air on the G String',154,78,74,298,600],['Ave Maria (Schubert)',173,70,70,282,1000,.9],
-  ['Ave Maria (Bach–Gounod)',294,76,55,211],['Arabesque No. 1',425,61,64,528,900],['Gymnopédie No. 1',235,78,62,116,300]
+  ['Ave Maria (Bach–Gounod)',294,76,55,211],['Arabesque No. 1',425,73,64,514,1400],['Gymnopédie No. 1',235,78,74,120,300]
 ]) test(name+' complete form and shared piano/theremin rubato',()=>{
   const source=readFileSync(new URL(name+'.ustx',guideDir),'utf8');
   const guide=loadUstx(source).compile();
@@ -379,8 +379,19 @@ test('key signatures distinguish enharmonic tonics and follow the displayed keyb
   const scale=(k,notes)=>notes.map(n=>spelling(k)[n]).join(' ');
   assert.equal(scale(clair,[1,3,5,6,8,10,0]),'D♭ E♭ F G♭ A♭ B♭ C');
   assert.equal(scale(vocalise,[1,3,4,6,8,9,11,0]),'C♯ D♯ E F♯ G♯ A B B♯');
-  assert.match(describeKey(vocalise),/C♯ minor · Red C = C ·/);
+  assert.match(describeKey(vocalise),/C♯ minor · Home note C ·/);
   assert.equal(scale({...vocalise,mode:'song'},[0,2,3,5,7,8,10]),'C D E♭ F G A♭ B♭');
   assert.equal(scale({...vocalise,mode:'song',relative:true},[9,11,0,2,4,5,7]),'A B C D E F G');
   assert.equal(scale({...clair,shift:5},[6,8,10,11,1,3,5]),'F♯ G♯ A♯ B C♯ D♯ E♯');
+});
+
+test('reference tempo is the marked BPM for steady songs and the average pace under rubato',()=>{
+  const steady=loadUstx(readFileSync(new URL('Happy Birthday.ustx',guideDir),'utf8')).compile();
+  close(steady.bpm,100);
+  for(const name of ['The Swan','Air on the G String','Gymnopédie No. 1']){
+    const text=readFileSync(new URL(name+'.ustx',guideDir),'utf8');
+    const song=loadUstx(text).compile();
+    const bpms=JSON.parse(text).tempos.map(t=>t.bpm);
+    assert.ok(song.bpm>Math.min(...bpms) && song.bpm<Math.max(...bpms),name);
+  }
 });

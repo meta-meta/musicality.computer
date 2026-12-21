@@ -6,6 +6,7 @@ import {MENU_PATH,MenuClient,listenToMenu} from '../../thereminMenu/headset.ts';
 import {Backing,type NativeBacking} from './Backing.tsx';
 import {ScrubCanvas} from './ScrubCanvas.tsx';
 import {songs} from './songs.ts';
+import {Tempo} from './Tempo.tsx';
 import {loadUstx} from './timeline.ts';
 import {midi,Performance} from './performance.ts';
 import {spatialGuide} from './spatial.ts';
@@ -245,10 +246,8 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
   return <>
     <Flex wrap="wrap" align="center" gap={2}>
       <PieceDropdown value={name} disabled={busy} onChange={v=>{reset();onChoose(v);transpose(0);}}/>
-      <label>Speed <Dropdown aria-label="Speed" disabled={busy} value={speed}
-        onValueChange={v=>{setSpeed(+v);if(loaded) void send('Speed',{speed:+v});}}>
-        {[.25,.5,.65,.75,.85,1,1.25,1.5].map(v=><option key={v} value={v}>{v}×</option>)}
-      </Dropdown></label>
+      <Tempo base={run.song.bpm} speed={speed} disabled={busy}
+        onChange={v=>{setSpeed(v);if(loaded) void send('Speed',{speed:v});}}/>
       <label>Transpose <Dropdown aria-label="Transpose" disabled={busy} value={shift}
         onValueChange={v=>{reset();transpose(+v);}}>
         {Array.from({length:97},(_,i)=>i-48).map(n=><option key={n} value={n}>{n>0?'+':''}{n} st</option>)}

@@ -17,6 +17,11 @@ export interface PickerSettings {
   precisionBand: number
   /** Turns of the ring per octave; 1 unless a narrow range is spread around it. Not saved. */
   turnsPerOctave?: number
+  /**
+   * A linear ring instead: hertz per turn, so equal rate steps are equal angles. For BPM landmarks over a
+   * fixed range; turnsPerOctave is then ignored. Not saved.
+   */
+  hzPerTurn?: number
 }
 
 export const MAX_PRECISION = 8
@@ -43,7 +48,13 @@ export function clockReferenceHz(settings: PickerSettings) {
 }
 
 export const turnsPerOctave = (settings: PickerSettings) => settings.turnsPerOctave ?? 1
-export const ratePhase = (hertz: number, settings: PickerSettings) => wrapTurn(turnsPerOctave(settings) * Math.log2(hertz / clockReferenceHz(settings)))
+export const ratePhase = (hertz: number, settings: PickerSettings) => wrapTurn(settings.hzPerTurn
+  ? (hertz - clockReferenceHz(settings)) / settings.hzPerTurn
+  : turnsPerOctave(settings) * Math.log2(hertz / clockReferenceHz(settings)))
+/** The rate reached by turning `turns` from `startHz`. */
+export const rateAfterTurns = (startHz: number, turns: number, settings: PickerSettings) => settings.hzPerTurn
+  ? startHz + turns * settings.hzPerTurn
+  : startHz * 2 ** (turns / turnsPerOctave(settings))
 
 export function precisionAtRadius(radius: number, trackRadius: number, band: number) {
   const edge = trackRadius + 10
@@ -130,7 +141,7 @@ export function landmarkTicks(hertz: number, min: number, max: number, settings:
     const end = start * 2
     // The octave around the rate, so ticks from different octaves never share the ring; a range under
     // an octave cannot overlap itself, so all of it is drawn.
-    const narrow = turnsPerOctave(settings) * Math.log2(max / min) < 1
+    const narrow = settings.hzPerTurn ? (max - min) / settings.hzPerTurn < 1 : turnsPerOctave(settings) * Math.log2(max / min) < 1
     const low = narrow ? min * 60 : Math.max(min * 60, start), high = narrow ? max * 60 : Math.min(max * 60, end)
     const count = Math.floor((high - low) / settings.bpmStep)
     const stride = Math.max(1, Math.ceil(count / 140))

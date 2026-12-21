@@ -17,7 +17,8 @@ function number(value: unknown, field: string, min = 0, integer = true) {
 }
 
 export type Note = {start: number; end: number; pitch: number; lyric: unknown; expression: ReturnType<typeof expression>; joined:boolean};
-export type Timeline = {duration: number; low: number; high: number; notes: Note[]; authored:boolean; pitchAt:(time:number,index?:number)=>number};
+/** bpm: the piece's reference tempo in quarter notes per minute, averaged across its tempo map. */
+export type Timeline = {duration: number; low: number; high: number; notes: Note[]; authored:boolean; bpm:number; pitchAt:(time:number,index?:number)=>number};
 
 function parseProject(text:string):unknown {
   // Long bundled scores are JSON, a subset of YAML. Flow YAML still uses the full parser.
@@ -68,7 +69,7 @@ export function loadUstx(text: string) {
   if (!choices.length) throw Error('No melody found. Choose a USTX with nonempty voice parts.');
   function compile(id = choices[0].id, phrase = false): Timeline {
     const notes: Note[] = [];
-    let duration = 0, low = Infinity, high = -Infinity;
+    let duration = 0, low = Infinity, high = -Infinity, lastTick = 0;
     for (const part of tracks[id].parts) {
       const offset = number(part.position, 'part position');
       const curve = deviation(part,offset);
@@ -76,6 +77,7 @@ export function loadUstx(text: string) {
       for (const note of rows(part.notes, 'notes')) {
         const tick = offset + number(note.position, 'note position');
         const endTick = tick + number(note.duration, 'note duration', 1);
+        lastTick = Math.max(lastTick, endTick);
         const start = seconds(tick), end = seconds(endTick);
         const pitch = number(note.tone, 'tone');
         if (pitch > 127 || !(end > start)) throw Error('Check note duration and MIDI tone (0–127).');
@@ -91,7 +93,9 @@ export function loadUstx(text: string) {
     if (notes.some((n,i) => i && n.start < notes[i-1].end)) throw Error('Overlapping notes. Select a monophonic track.');
     const authored=notes.some(expressive);
     prepare(notes,phrase && !authored,ticks);
-    const song:Timeline={duration,low,high,notes,authored,
+    // Average over the whole project, so a rubato piece's reference tempo is its overall pace.
+    const bpm=60*lastTick/resolution/seconds(lastTick);
+    const song:Timeline={duration,low,high,notes,authored,bpm,
       pitchAt(time,index=evaluate(song,time)) {
         return index<0 ? NaN : contour(notes,index,time,ticks);
       }};

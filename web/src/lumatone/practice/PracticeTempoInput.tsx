@@ -20,9 +20,24 @@ export function readTempoPicker(storage: Pick<Storage, 'getItem'>): Saved {
   }
 }
 
+/**
+ * A user-facing tempo dial for a fixed range: BPM only, with no mapping settings or help text. The ring is
+ * linear: the whole range spreads evenly over 90% of one turn with `center` at 12 o'clock, so every 1 BPM
+ * tick is drawn, equally spaced, and the ticks never change as the value moves. Pulling outward snaps to 0.1 BPM.
+ * Clicking the 12 o'clock arrow or double-clicking the dial returns to `center`.
+ */
+function PlainTempoDial({bpm, onChange, label, min, max, center}: {bpm: number; onChange: (value: number) => void; label: string; min: number; max: number; center: number}) {
+  const settings: PickerSettings = {...defaultPickerSettings('tempo'), reference: 'custom', customReferenceHz: center / 60,
+    hzPerTurn: (max - min) / 60 / .9};
+  return <RatePicker label={label} kind="tempo" value={bpm / 60} min={min / 60} max={max / 60} settings={settings}
+    onSettingsChange={() => {}} unit="BPM" bare showPrecision={false} showOctaveButtons={false} showConfiguration={false}
+    ticksInRange showDragCaption={false} maxPrecision={1} onReset={() => onChange(center)}
+    onChange={hertz => onChange(Number((hertz * 60).toFixed(6)))}/>;
+}
+
 // Mounted only while the popover is open, so each opening reads the saved
 // mapping even when another tempo control changed it.
-function TempoDial({bpm, onChange, label}: {bpm: number; onChange: (value: number) => void; label: string}) {
+function TempoDial({bpm, onChange, label, min, max}: {bpm: number; onChange: (value: number) => void; label: string; min: number; max: number}) {
   const [saved, setSaved] = useState<Saved>(() => {
     try {return readTempoPicker(window.localStorage);} catch {return {settings: defaultPickerSettings('tempo'), unit: 'BPM'};}
   });
@@ -30,14 +45,18 @@ function TempoDial({bpm, onChange, label}: {bpm: number; onChange: (value: numbe
     try {window.localStorage.setItem(TEMPO_PICKER_KEY, JSON.stringify(saved));} catch { /* The mapping still applies while open. */ }
   }, [saved]);
   // The picker works in hertz; practice tempo stays in BPM.
-  return <RatePicker label={label} kind="tempo" value={bpm / 60} min={MIN_BPM / 60} max={MAX_BPM / 60}
+  return <RatePicker label={label} kind="tempo" value={bpm / 60} min={min / 60} max={max / 60}
     settings={saved.settings} onSettingsChange={settings => setSaved(current => ({...current, settings}))}
     unit={saved.unit} onUnitChange={unit => setSaved(current => ({...current, unit}))}
     onChange={hertz => onChange(Number((hertz * 60).toFixed(6)))}/>;
 }
 
-export function PracticeTempoInput({bpm, onChange, disabled, label = 'Tempo'}: {
-  bpm: number; onChange: (value: number) => void; disabled: boolean; label?: string;
+/**
+ * min and max are in BPM; they default to the practice range, 10–420. With `plain` (the BPM at 12 o'clock),
+ * the dial is the plain user-facing one for that range.
+ */
+export function PracticeTempoInput({bpm, onChange, disabled, label = 'Tempo', min = MIN_BPM, max = MAX_BPM, plain}: {
+  bpm: number; onChange: (value: number) => void; disabled: boolean; label?: string; min?: number; max?: number; plain?: number;
 }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {if (disabled) setOpen(false);}, [disabled]);
@@ -50,7 +69,9 @@ export function PracticeTempoInput({bpm, onChange, disabled, label = 'Tempo'}: {
     </PopoverTrigger>
     <PopoverContent width="300px" maxWidth="calc(100vw - 16px)">
       <PopoverBody className="rate-picker-scope" maxHeight="min(80vh, 720px)" overflowY="auto">
-        <TempoDial bpm={bpm} onChange={onChange} label={label}/>
+        {plain === undefined
+          ? <TempoDial bpm={bpm} onChange={onChange} label={label} min={min} max={max}/>
+          : <PlainTempoDial bpm={bpm} onChange={onChange} label={label} min={min} max={max} center={plain}/>}
       </PopoverBody>
     </PopoverContent>
   </PopoverRoot>;
