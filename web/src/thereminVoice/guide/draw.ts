@@ -135,9 +135,12 @@ export function draw(canvas: HTMLCanvasElement, run: Performance, hz: number, mo
     ctx.beginPath();
     let connected=false,px=0,prev=0;
     ctx.strokeStyle='#ffcc78';
-    for (let j=0;j<live.trace.length;j++) {
+    // Only the visible stretch; while playing, nothing past the playhead (an earlier pass of a loop).
+    const first=Math.max(0,Math.floor((time-(now-38)/speed)*100)-live.start-1);
+    const last=Math.min(live.trace.length,Math.ceil((time+(w-now)/speed)*100)-live.start+1);
+    for (let j=first;j<last;j++) {
       const t=(live.start+j)/100;
-      if(t>time) break;
+      if(t>time && run.state==='Playing') break;
       const cents=live.trace[j];
       if(cents===-1) {connected=false;continue;}
       const py=Math.max(22,Math.min(h-10,y(cents/100)));

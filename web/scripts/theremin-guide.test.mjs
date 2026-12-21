@@ -5,7 +5,7 @@ import {loadUstx, evaluate} from '../src/thereminVoice/guide/timeline.ts';
 import {midi, grade, Performance, repeatGain} from '../src/thereminVoice/guide/performance.ts';
 
 for (const [name,count,ticks,bpm,pickup,firstPitch] of [
-  ['Happy Birthday',25,14400,100,960,69], ['Amazing Grace',35,24480,100,960,62], ['Danny Boy',90,32640,96,1200,59]
+  ['Happy Birthday',25,14400,100,960,69], ['Amazing Grace',35,24480,100,960,62], ['Danny Boy',90,32640,60,1200,59]
 ]) test(name,()=>{
   const song=loadUstx(readFileSync(new URL('../src/thereminVoice/guide/'+name+'.ustx',import.meta.url),'utf8')).compile();
   assert.equal(song.notes.length,count);
@@ -180,9 +180,9 @@ test('spatial repeat gaps leave the pitch samples and playback intact',()=>{
   assert.equal(cents[180],7100);
 });
 
-test('all fourteen bundled guides preserve pitch, silences and transpose on the headset grid',()=>{
+test('all sixteen bundled guides preserve pitch, silences and transpose on the headset grid',()=>{
   const songs=readdirSync(guideDir).filter(f=>f.endsWith('.ustx'));
-  assert.equal(songs.length,14);
+  assert.equal(songs.length,16);
   for(const file of songs){
     const source=readFileSync(new URL(file,guideDir),'utf8');
     const timeline=loadUstx(source).compile();
@@ -226,13 +226,13 @@ test('auto-retry ignores silence and caps repeated failures at two replays',()=>
 import midiFile from 'midi-file';
 import {readBacking,PianoCursor,PianoSchedule} from '../src/thereminVoice/guide/midi.ts';
 
-test('all fourteen piano accompaniments use the melody clock, pickup and duration',()=>{
+test('all sixteen piano accompaniments use the melody clock, pickup and duration',()=>{
   for(const file of readdirSync(guideDir).filter(f=>f.endsWith('.ustx'))){
     const song=loadUstx(readFileSync(new URL(file,guideDir),'utf8')).compile();
     const path=new URL('../public/guide-midi/'+file.replace('.ustx','.mid'),import.meta.url);
     const [track]=readBacking(readFileSync(path));
     // These open with a piano introduction.
-    if (['Vocalise.ustx','The Swan.ustx','Ave Maria (Schubert).ustx','Ave Maria (Bach–Gounod).ustx','Gymnopédie No. 1.ustx','Arabesque No. 1.ustx'].includes(file))
+    if (['Vocalise.ustx','The Swan.ustx','Ave Maria (Schubert).ustx','Ave Maria (Bach–Gounod).ustx','Gymnopédie No. 1.ustx','Gymnopédie No. 2.ustx','Gymnopédie No. 3.ustx','Arabesque No. 1.ustx'].includes(file))
       assert.ok(song.notes[0].start>track.notes[0].start);
     else assert.ok(Math.abs(song.notes[0].start-track.notes[0].start)<.0001,file);
     assert.ok(track.notes.every(n=>n.start<n.end && n.end<=song.duration+.001),file);
@@ -269,7 +269,8 @@ test('import MIDI tempo changes, track selection, pedal, velocity and restarts',
 for (const [name,beats,first,last,count,keys=1000,tail=.95] of [
   ['The Swan',166.5,67,67,113],['Vocalise',264.5,76,73,364],['Clair de lune',319.5,68,92,284],
   ['Air on the G String',154,78,74,298,600],['Ave Maria (Schubert)',173,70,70,282,1000,.9],
-  ['Ave Maria (Bach–Gounod)',294,76,55,211],['Arabesque No. 1',425,73,64,514,1400],['Gymnopédie No. 1',235,78,74,120,300]
+  ['Ave Maria (Bach–Gounod)',294,76,55,211],['Arabesque No. 1',425,73,64,514,1400],['Gymnopédie No. 1',235,78,74,120,300],
+  ['Gymnopédie No. 2',196,79,81,75,250,.9],['Gymnopédie No. 3',181,81,72,84,200]
 ]) test(name+' complete form and shared piano/theremin rubato',()=>{
   const source=readFileSync(new URL(name+'.ustx',guideDir),'utf8');
   const guide=loadUstx(source).compile();
@@ -388,7 +389,7 @@ test('key signatures distinguish enharmonic tonics and follow the displayed keyb
 test('reference tempo is the marked BPM for steady songs and the average pace under rubato',()=>{
   const steady=loadUstx(readFileSync(new URL('Happy Birthday.ustx',guideDir),'utf8')).compile();
   close(steady.bpm,100);
-  for(const name of ['The Swan','Air on the G String','Gymnopédie No. 1']){
+  for(const name of ['The Swan','Air on the G String','Gymnopédie No. 1','Gymnopédie No. 2','Gymnopédie No. 3']){
     const text=readFileSync(new URL(name+'.ustx',guideDir),'utf8');
     const song=loadUstx(text).compile();
     const bpms=JSON.parse(text).tempos.map(t=>t.bpm);

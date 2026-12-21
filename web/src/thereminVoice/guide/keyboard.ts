@@ -9,7 +9,7 @@ export const hasPiece=(k:Keyboard)=>k.song in keys;
 const keys:Record<string,[number,boolean]>={
   'The Swan':[7,false], 'Clair de lune':[1,false], 'Vocalise':[1,true],
   'Air on the G String':[2,false], 'Ave Maria (Schubert)':[10,false], 'Ave Maria (Bach–Gounod)':[0,false],
-  'Arabesque No. 1':[4,false], 'Gymnopédie No. 1':[2,false],
+  'Arabesque No. 1':[4,false], 'Gymnopédie No. 1':[2,false], 'Gymnopédie No. 2':[0,false], 'Gymnopédie No. 3':[9,true],
   'Happy Birthday':[2,false], 'Danny Boy':[0,false], 'Amazing Grace':[7,false],
   'Night Signal':[2,true], 'Last Transmission':[0,true], 'Orbital Drift':[4,true],
 };

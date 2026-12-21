@@ -12,11 +12,12 @@ import schubert from './Ave Maria (Schubert).ustx?raw';
 import gounod from './Ave Maria (Bach–Gounod).ustx?raw';
 import arabesque from './Arabesque No. 1.ustx?raw';
 import gymnopedie from './Gymnopédie No. 1.ustx?raw';
+import gymnopedie2 from './Gymnopédie No. 2.ustx?raw';
+import gymnopedie3 from './Gymnopédie No. 3.ustx?raw';
 import orbit from './Orbital Drift.ustx?raw';
 import transmission from './Last Transmission.ustx?raw';
 
 export const songs = {
-  'Night Signal': nocturne,
   'The Swan': swan,
   'Vocalise': vocalise,
   'Clair de lune': clair,
@@ -25,7 +26,34 @@ export const songs = {
   'Ave Maria (Bach–Gounod)': gounod,
   'Arabesque No. 1': arabesque,
   'Gymnopédie No. 1': gymnopedie,
+  'Gymnopédie No. 2': gymnopedie2,
+  'Gymnopédie No. 3': gymnopedie3,
+  'Happy Birthday': birthday, 'Amazing Grace': grace, 'Danny Boy': danny,
+  'Night Signal': nocturne,
   'Orbital Drift': orbit,
   'Last Transmission': transmission,
-  'Happy Birthday': birthday, 'Amazing Grace': grace, 'Danny Boy': danny
 };
+
+/**
+ * Original test pieces written with the guide, not repertoire: Night Signal exercises every expressive
+ * marking the guide reads, and the other two are studies in wide slides. The browser guide lists them
+ * last, marked as dev material; the headset's guide leaves them out.
+ */
+export const devSongs: ReadonlySet<string> = new Set(['Night Signal', 'Orbital Drift', 'Last Transmission']);
+type Song = keyof typeof songs;
+/**
+ * The pieces by difficulty on the theremin (range, leaps, speed, ornaments and length), alphabetical within
+ * each level. An editorial judgement, not a graded syllabus.
+ */
+const alphabetical = (names: readonly Song[]) => [...names].sort((a, b) => a.localeCompare(b));
+export const levels: readonly (readonly [string, readonly Song[]])[] = ([
+  ['Beginner', ['Happy Birthday', 'Amazing Grace', 'Danny Boy']],
+  ['Intermediate', ['Gymnopédie No. 1', 'Gymnopédie No. 3', 'Gymnopédie No. 2', 'The Swan', 'Air on the G String',
+    'Ave Maria (Bach–Gounod)', 'Ave Maria (Schubert)']],
+  ['Advanced', ['Vocalise', 'Clair de lune', 'Arabesque No. 1']],
+] as const).map(([level, names]) => [level, alphabetical(names)] as const);
+/** The pieces offered in the headset, in level order. */
+export const appSongs: readonly Song[] = levels.flatMap(([, names]) => names);
+/** The browser guide's groups: the levels, then the dev material. */
+export const browserLevels: readonly (readonly [string, readonly Song[]])[] = [...levels,
+  ['Dev material', alphabetical(Object.keys(songs).filter(name => devSongs.has(name)) as Song[])]];

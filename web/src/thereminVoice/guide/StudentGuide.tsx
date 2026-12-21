@@ -5,7 +5,7 @@ import {mock} from '../../thereminMenu/mock.ts';
 import {MENU_PATH,MenuClient,listenToMenu} from '../../thereminMenu/headset.ts';
 import {Backing,type NativeBacking} from './Backing.tsx';
 import {ScrubCanvas} from './ScrubCanvas.tsx';
-import {songs} from './songs.ts';
+import {appSongs,levels,songs} from './songs.ts';
 import {Tempo} from './Tempo.tsx';
 import {loadUstx} from './timeline.ts';
 import {midi,Performance} from './performance.ts';
@@ -20,13 +20,14 @@ type Clock={stick?:number;time:number;playing:boolean;lowest:number;hz:number;st
 const clock=()=>(window as Window & {__studentClock?:Clock}).__studentClock;
 type Song=keyof typeof songs;
 
-const isSong=(name:string):name is Song=>Object.prototype.hasOwnProperty.call(songs,name);
+const SHOW_3D_KEY='theremin.guide.show3d.v1';
+const isSong=(name:string):name is Song=>(appSongs as readonly string[]).includes(name);
 
 /** Choosing a piece, with "No piece" first. */
 function PieceDropdown({value,disabled,onChange}:{value:Song|'';disabled?:boolean;onChange:(name:Song|'')=>void}) {
   return <Dropdown aria-label="Melody" disabled={disabled} value={value} onValueChange={v=>onChange(isSong(v)?v:'')}>
     <option value="">No piece</option>
-    {Object.keys(songs).map(name=><option key={name} value={name}>{name}</option>)}
+    {levels.map(([level,names])=><optgroup key={level} label={level}>{names.map(name=><option key={name} value={name}>{name}</option>)}</optgroup>)}
   </Dropdown>;
 }
 
@@ -80,9 +81,16 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
   const [error,report]=useState('');
   const [status,setStatus]=useState('');
   const [backing,setBacking]=useState<NativeBacking>();
+  const [show3D,setShow3D]=useState(()=>{try{return localStorage.getItem(SHOW_3D_KEY)!=='0';}catch{return true;}});
   const client=useMemo(()=>new MenuClient(),[]);
   const run=useMemo(()=>new Performance(loadUstx(songs[name]).compile(),shift,keyboard),[name,shift,keyboard]);
   const end=b??run.song.duration;
+  // Everything played since Play started the piece, on the song's 10 ms grid (-1 where silent or not yet
+  // played), so scrubbing can compare it with the guide. Only a new start clears it.
+  const recording=useMemo(()=>{
+    const length=Math.ceil(run.song.duration*100)+1;
+    return {start:0,trace:new Array<number>(length).fill(-1),levels:new Array<number>(length).fill(0)};
+  },[run]);
   useEffect(()=>{
     run.loop=loop?{start:a,end}:undefined;
   },[run,loop,a,end]);
@@ -110,6 +118,11 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
   },[client]);
 
   useEffect(()=>{
+    try{localStorage.setItem(SHOW_3D_KEY,show3D?'1':'0');}catch{/* private browser */}
+    if (allowed) void send('Show3D',{visible:show3D}).catch(()=>{});
+  },[show3D,allowed,send]);
+
+  useEffect(()=>{
     if (!loaded || !backing?.ready || !allowed) return;
     const timer=setTimeout(()=>{
       const notes=JSON.stringify(backing.notes);
@@ -135,7 +148,6 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
   },[run,loaded,send]);
   useEffect(()=>{
     let frame=0,stamp=-1,previous=performance.now(),scrolling=false;
-    const trail={start:0,trace:[] as number[],levels:[] as number[]};
     function render(){
       const c=clock();
       const now=performance.now();
@@ -161,22 +173,13 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
       const tracing=loaded && !dragging.current && c && c.stamp>lastCommand.current;
       if (c && stamp!==c.stamp) {
         stamp=c.stamp;
-        if(!tracing || (c.start===0 && !c.trace?.length)){
-          trail.trace.length=trail.levels.length=0;
-          trail.start=0;
-        }
         if(tracing && c.trace?.length){
-          const overlap=c.start-trail.start;
-          if(overlap<0 || overlap>trail.trace.length) {
-            trail.start=c.start;
-            trail.trace.length=trail.levels.length=0;
-          } else trail.trace.length=trail.levels.length=overlap;
-          trail.trace.push(...c.trace);
-          trail.levels.push(...(c.levels??c.trace.map(()=>50)));
-          const trim=Math.max(0,trail.trace.length-205);
-          trail.trace.splice(0,trim);
-          trail.levels.splice(0,trim);
-          trail.start+=trim;
+          for(let j=0;j<c.trace.length;j++){
+            const index=c.start+j;
+            if(index<0 || index>=recording.trace.length) continue;
+            recording.trace[index]=c.trace[j];
+            recording.levels[index]=c.levels?.[j]??50;
+          }
         }
         const actual=c.hz?midi(c.hz)-run.tuning:NaN;
         const cents=Math.round((actual-run.song.pitchAt(c.time)-shift)*100);
@@ -193,7 +196,7 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
           zone.current.style.width=(band?(band[1]-band[0])*100:0)+'%';
         }
       }
-      if (canvas.current) draw(canvas.current,run,c?.hz||NaN,dozenal?'dozenal':'jazz',undefined,c?.gain,tracing?trail:undefined);
+      if (canvas.current) draw(canvas.current,run,c?.hz||NaN,dozenal?'dozenal':'jazz',undefined,c?.gain,recording);
       if (time.current) time.current.value=String(run.time);
       if (info.current) info.current.textContent=run.time.toFixed(1)+' / '+run.song.duration.toFixed(1)+' s'
         +(c?.lowest?' · Lowest '+c.lowest.toFixed(1)+' Hz':'');
@@ -201,7 +204,7 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
     }
     render();
     return ()=>cancelAnimationFrame(frame);
-  },[run,loaded,speed,dozenal,shift,seek]);
+  },[run,loaded,speed,dozenal,shift,seek,recording]);
 
   async function command(action:string) {
     setBusy(true);report('');setStatus('');
@@ -209,10 +212,11 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
       const start=action==='Start', fit=action==='Fit';
       const chart=start || fit ? JSON.parse(spatialGuide(songs[name],speed,shift,name)):undefined;
       if (start && run.time>=run.song.duration) run.time=0;
+      if (start) {recording.trace.fill(-1);recording.levels.fill(0);}
       if(start && loop && (run.time<a || run.time>=end))run.time=a;
       await send(action,start?{...chart,loopStart:loop?a:0,loopEnd:loop?end:0,position:run.time,notes:backing?.notes,patch:backing?.patch}:chart);
       lastCommand.current=performance.now();
-      if (fit) setStatus('Range fitted with six semitones on each side.');
+      if (fit) setStatus('Range fitted with half an octave below and a full octave above.');
       if (start) {setLoaded(true);previousNotes.current=JSON.stringify(backing?.notes);}
       if (action==='Stop') {setLoaded(false);run.stop();}
       if (!fit) setPlaying(start || action==='Resume');
@@ -260,6 +264,7 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
       </Button>
       <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Stop')}>Stop</Button>
       <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Fit')}>Fit range</Button>
+      <label><input type="checkbox" checked={show3D} onChange={e=>setShow3D(e.target.checked)}/> 3D guide at the antenna</label>
     </Flex>
     <Text fontSize="sm">{describeKey(keyboard)}</Text>
     {mock && <Text fontSize="xs" color="fg.muted">Unity mock · Silent transport preview without hand tracking.</Text>}
@@ -289,7 +294,7 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
       <label><input type="checkbox" disabled={busy} checked={loop} onChange={e=>void changeLoop(a,b,e.target.checked)}/> Loop A–B</label>
       <Button size="sm" variant="ghost" disabled={busy} onClick={()=>void changeLoop(0,undefined,false)}>Clear loop</Button>
     </Flex>
-    <Text fontSize="xs" color="fg.muted">Drag or tilt either <ControllerButton id="stick"/> stick left or right to scrub. The hollow gold dot shows silent pitch. Follow the falling line to the pitch ruler. Green is within 25¢, blue within 50¢. Wider means louder. Cyan suggests a comfortable volume range.</Text>
+    <Text fontSize="xs" color="fg.muted">Drag or tilt either <ControllerButton id="stick"/> stick left or right to scrub. The gold line is what you played; it stays until you play the piece from the start again, so you can scrub back and compare it with the guide. The hollow gold dot shows silent pitch. Follow the falling line to the pitch ruler. Green is within 25¢, blue within 50¢. Wider means louder. Cyan suggests a comfortable volume range.</Text>
     <Backing run={run} song={name} onNative={setBacking}/>
   </>;
 }

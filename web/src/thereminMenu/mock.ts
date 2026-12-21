@@ -172,17 +172,20 @@ function createMock(){
     }
   };
 
-  // Advance the guide in browser time. No synthesized hand input or spatial audio.
+  // Advance the guide in browser time. No hand input or spatial audio: while playing, a pretend player
+  // follows the guide's notes a little sharp and flat, so the page's played line can be seen.
   function createGuide(){
     const host=window as Window & {__studentClock?:unknown};
-    let time=0,playing=false,last=performance.now(),speed=1,end=0,a=0,b=0;
+    let time=0,playing=false,last=performance.now(),speed=1,end=0,a=0,b=0,cents:number[]=[];
     function tick(){
       const stamp=performance.now();
       if(playing)time+=(stamp-last)*speed/1000;
       last=stamp;
       if(b>a && time>=b)time=a+(time-a)%(b-a);
       if(time>=end){playing=false;time=end;}
-      host.__studentClock={stamp,time,playing,lowest:data.range.lowest,hz:0,gain:0,band:[0,1],start:0,trace:[]};
+      const now=Math.floor(time*100), start=playing?Math.max(0,now-20):0;
+      const trace=playing?cents.slice(start,now+1).map((c,i)=>c<0?-1:Math.round(c+35*Math.sin((start+i)/23))):[];
+      host.__studentClock={stamp,time,playing,lowest:data.range.lowest,hz:0,gain:0,band:[0,1],start,trace,levels:trace.map(()=>60)};
     }
     return {
       start(){
@@ -196,10 +199,11 @@ function createMock(){
           const notes=s.cents.filter(c=>c>=0);
           const low=Math.floor(Math.min(...notes)/100)-6;
           data.range.lowest=readKeyboard().a4*2**((low-69)/12);
-          data.range.octaves=(Math.ceil(Math.max(...notes)/100)+6-low)/13.2;
+          // As Theremin.FitRange: half an octave below the piece, a full octave above it.
+          data.range.octaves=(Math.ceil(Math.max(...notes)/100)+12-low)/13.2;
           publish();
         }
-        if(action==='Start'){end=s.cents.length/100;playing=true;}
+        if(action==='Start'){end=s.cents.length/100;playing=true;cents=s.cents;}
         if(action==='Speed'||action==='Start')speed=s.speed;
         if(action==='Start'||action==='Seek')time=s.position;
         if(action==='Start'||action==='Loop'){a=s.loopStart;b=s.loopEnd;}

@@ -2,7 +2,7 @@ import {createListCollection, Portal, Select} from '@chakra-ui/react';
 import {Children, Fragment, isValidElement, useMemo} from 'react';
 import type {AriaAttributes, CSSProperties, ReactNode} from 'react';
 
-type Item = {label: string; value: string; disabled?: boolean};
+type Item = {label: string; value: string; disabled?: boolean; group?: string};
 type Props = AriaAttributes & {
   value: number | string;
   onValueChange: (value: string) => void;
@@ -14,16 +14,30 @@ type Props = AriaAttributes & {
 };
 
 // Option children describe data only. Never mount a platform picker in a spatial WebView.
-function options(children: ReactNode, result: Item[] = []) {
+// An <optgroup label> heads its options in the list.
+function options(children: ReactNode, result: Item[] = [], group?: string) {
   Children.forEach(children, child => {
-    if (!isValidElement<{children?: ReactNode; value?: string | number; disabled?: boolean}>(child)) return;
+    if (!isValidElement<{children?: ReactNode; value?: string | number; disabled?: boolean; label?: string}>(child)) return;
     if (child.type === Fragment) {
-      options(child.props.children, result);
+      options(child.props.children, result, group);
+    } else if (child.type === 'optgroup') {
+      options(child.props.children, result, child.props.label);
     } else if (child.type === 'option') {
       const label = Children.toArray(child.props.children).join('');
-      result.push({label, value: String(child.props.value ?? label), disabled: child.props.disabled});
+      result.push({label, value: String(child.props.value ?? label), disabled: child.props.disabled, group});
     }
   });
+  return result;
+}
+
+/** Consecutive items of the same group, in order. */
+function runs(items: Item[]) {
+  const result: {group?: string; items: Item[]}[] = [];
+  for (const item of items) {
+    const last = result[result.length - 1];
+    if (last && last.group === item.group) last.items.push(item);
+    else result.push({group: item.group, items: [item]});
+  }
   return result;
 }
 
@@ -50,10 +64,14 @@ export function Dropdown({value, onValueChange, items, children, disabled, style
       <Select.Positioner zIndex={2000}>
         <Select.Content width="max-content" minW="var(--reference-width)" maxW="calc(100vw - 16px)"
           maxH="min(50vh, var(--available-height))" overflowY="auto" overscrollBehavior="contain">
-          {collection.items.map(item => <Select.Item key={item.value} item={item} minH="40px" gap={3}>
-            <Select.ItemText whiteSpace="normal" overflowWrap="anywhere">{item.label}</Select.ItemText>
-            <Select.ItemIndicator/>
-          </Select.Item>)}
+          {runs(collection.items).map((run, i) => {
+            const entries = run.items.map(item => <Select.Item key={item.value} item={item} minH="40px" gap={3}>
+              <Select.ItemText whiteSpace="normal" overflowWrap="anywhere">{item.label}</Select.ItemText>
+              <Select.ItemIndicator/>
+            </Select.Item>);
+            return run.group === undefined ? <Fragment key={i}>{entries}</Fragment>
+              : <Select.ItemGroup key={i}><Select.ItemGroupLabel color="fg.muted" fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider" pt={2}>{run.group}</Select.ItemGroupLabel>{entries}</Select.ItemGroup>;
+          })}
         </Select.Content>
       </Select.Positioner>
     </Portal>

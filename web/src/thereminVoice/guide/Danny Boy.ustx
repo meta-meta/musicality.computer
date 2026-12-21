@@ -8,7 +8,7 @@ output_dir: Vocal
 cache_dir: UCache
 ustx_version: '0.6'
 resolution: 480
-bpm: 96
+bpm: 60
 beat_per_bar: 4
 beat_unit: 4
 expressions:
@@ -42,7 +42,7 @@ time_signatures:
   beat_unit: 4
 tempos:
 - position: 0
-  bpm: 96
+  bpm: 60
 tracks:
 - phonemizer: OpenUtau.Core.DefaultPhonemizer
   renderer_settings: {}

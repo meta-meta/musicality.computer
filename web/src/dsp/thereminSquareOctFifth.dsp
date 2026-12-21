@@ -55,6 +55,64 @@ duty =
         0.0001
     );
 
+// Pitch tracking, as a pulse of fixed width in time would give (a guess at the RCA's tone, not a
+// measurement): below the knee the duty cycle falls in proportion to frequency, halving each octave
+// down, so the first spectral notch stays near knee / duty Hz; above the knee it is the duty cycle
+// set. Never below the floor, and never above the set duty cycle. At the lowest knee, 20 Hz, no
+// audible note is changed. The "tracking" group sorts after "tone" in the UI JSON, so these two take
+// the last parameter IDs and every earlier ID is unchanged.
+dutyFloor =
+    hslider(
+        "tracking/duty floor",
+        0.02,
+        0.01,
+        0.5,
+        0.0001
+    );
+
+dutyKnee =
+    hslider(
+        "tracking/duty knee [unit:Hz]",
+        20,
+        20,
+        4000,
+        1
+    );
+
+trackedDuty(f) =
+    min(
+        duty,
+        max(
+            dutyFloor,
+            duty * min(1.0, f / dutyKnee)
+        )
+    );
+
+// The pulse coefficients are relative to the fundamental's, so a narrower pulse would add its upper
+// partials at full strength and get louder (about +8 dB at 65 Hz with the knee at 400 Hz). This keeps
+// the power of the partial bank, after the pitch rolloff and Nyquist fade, what it would be at the
+// duty cycle set: exactly 1 wherever tracking leaves the duty cycle alone.
+partialWeight(f, n, d) =
+    pulseCoeffNormalized(n, d)
+    *
+    pitchRolloff(n, currentPitch)
+    *
+    hfFade(f * n);
+
+partialPower(f, d) =
+    sum(
+        i,
+        32,
+        partialWeight(f, i + 1, d) ^ 2
+    );
+
+dutyLevel(f) =
+    sqrt(
+        partialPower(f, duty)
+        /
+        max(1e-9, partialPower(f, trackedDuty(f)))
+    );
+
 allGain =
     hslider(
         "source/gain",
@@ -304,7 +362,9 @@ with {
     baseGain =
         allGain
         *
-        selectedPulseCoeff(n, duty);
+        selectedPulseCoeff(n, trackedDuty(f))
+        *
+        dutyLevel(f);
 
     rolledGain =
         baseGain

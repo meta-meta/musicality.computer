@@ -10,7 +10,7 @@ import {describeKey,readKeyboard,saveKeyboard} from './keyboard.ts';
 import {Performance} from './performance.ts';
 import {useDozenalLabels} from './useDozenalLabels.ts';
 import {draw} from './draw.ts';
-import {songs} from './songs.ts';
+import {browserLevels,songs} from './songs.ts';
 import {Tempo} from './Tempo.tsx';
 const detail = (pitch: number) => Number.isFinite(pitch)
   ? pitch.toFixed(2)+' MIDI / '+(440*2**((pitch-69)/12)).toFixed(1)+' Hz' : '—';
@@ -19,7 +19,7 @@ export function Guide({engine, children, standalone=false}: {standalone?:boolean
   const [enabled, enable] = useState(standalone);
   const [file, setFile] = useState<{name:string; text:string}>();
   const [prefs]=useState(readKeyboard);
-  const [name, select] = useState(Object.prototype.hasOwnProperty.call(songs,prefs.song)?prefs.song:'Night Signal');
+  const [name, select] = useState(Object.prototype.hasOwnProperty.call(songs,prefs.song)?prefs.song:'The Swan');
   const [phrase, setPhrase] = useState(false);
   const [track, setTrack] = useState<number>();
   const [shift, transpose] = useState(prefs.shift);
@@ -157,7 +157,7 @@ export function Guide({engine, children, standalone=false}: {standalone?:boolean
         onClick={() => enable(!enabled)}>Performance guide {enabled?'▴':'▾'}</Button>}
       {enabled && <>
         <Dropdown aria-label="Melody" value={name} onValueChange={choiceValue =>choose(choiceValue)}>
-          {Object.keys(songs).map(s=><option key={s}>{s}</option>)}
+          {browserLevels.map(([level,names])=><optgroup key={level} label={level}>{names.map(s=><option key={s} value={s}>{s}</option>)}</optgroup>)}
           {file && <option value="local">{file.name}</option>}
         </Dropdown>
         <Button as="label" size="xs" position="relative" variant="outline" cursor="pointer">Open .ustx

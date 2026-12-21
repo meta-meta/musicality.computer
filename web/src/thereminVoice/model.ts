@@ -26,6 +26,13 @@ const pulseCoeff = (n: number, d: number) => Math.sin(Math.PI * n * d) / (Math.P
 /** Pulse-wave coefficient of harmonic n for duty cycle d, relative to the fundamental's. */
 export const pulseCoefficient = (n: number, d: number) => pulseCoeff(n, d) / pulseCoeff(1, d);
 
+/**
+ * The duty cycle the voice uses at this frequency (trackedDuty in the DSP): below the knee it falls
+ * in proportion to frequency, held between the floor and the duty cycle set.
+ */
+export const trackedDuty = (frequency: number, v: Values) =>
+  Math.min(v[ID.duty], Math.max(v[ID.dutyFloor], v[ID.duty] * Math.min(1, frequency / v[ID.dutyKnee])));
+
 export function harmonicCutoff(pitch: number, v: Values) {
   const start = v[ID.rolloffStart], end = v[ID.rolloffEnd];
   const position = clamp01((pitch - start) / Math.max(0.001, end - start));
@@ -68,13 +75,27 @@ export type Partial = {
   phase: number;
 };
 
+/**
+ * dutyLevel in the DSP: the gain that keeps the bank's power, after rolloff and Nyquist fade, what it
+ * is at the duty cycle set, so a tracked narrower pulse does not get louder. 1 when nothing tracks.
+ */
+export function dutyLevel(frequency: number, sampleRate: number, v: Values) {
+  const pitch = hzToPitch(frequency);
+  const power = (duty: number) => Array.from({length: PARTIALS}, (_, i) =>
+    (pulseCoefficient(i + 1, duty) * pitchRolloff(i + 1, pitch, v) * nyquistFade(frequency * (i + 1), sampleRate, v)) ** 2)
+    .reduce((sum, x) => sum + x, 0);
+  return Math.sqrt(power(v[ID.duty]) / Math.max(1e-9, power(trackedDuty(frequency, v))));
+}
+
 export function partials({values: v, frequency, sampleRate}: Voice): Partial[] {
   const pitch = hzToPitch(frequency);
   const absolute = v[ID.absolute] >= 0.5;
+  const duty = trackedDuty(frequency, v);
+  const level = dutyLevel(frequency, sampleRate, v);
   return Array.from({length: PARTIALS}, (_, i) => {
     const n = i + 1;
     const hz = frequency * n;
-    const signed = pulseCoefficient(n, v[ID.duty]);
+    const signed = pulseCoefficient(n, duty) * level;
     const coefficient = absolute ? Math.abs(signed) : signed;
     const rolloff = pitchRolloff(n, pitch, v);
     const fade = nyquistFade(hz, sampleRate, v);

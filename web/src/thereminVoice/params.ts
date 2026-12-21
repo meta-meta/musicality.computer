@@ -32,6 +32,7 @@ export const ID = {
   bias: 6, drive: 7, mix: 8, rectification: 9, softness: 10, absolute: 11, duty: 12,
   frequency: 13, gain: 14, pitch: 15, usePitchSlider: 16, minHarmonics: 17, rolloffAmount: 18,
   rolloffEnd: 19, sharpness: 20, rolloffStart: 21, tilt: 22, tiltHigh: 23, tiltLow: 24,
+  dutyFloor: 25, dutyKnee: 26,
 } as const;
 
 const TAU = 2 * Math.PI;
@@ -62,6 +63,8 @@ export const PARAMS: VoiceParam[] = [
   p(ID.tilt, 'tone/tilt', 0, -1, 1),
   p(ID.tiltHigh, 'tone/tilt high', 16000, 1000, 20000, 'hertz', {note: 'Unity holds this below 0.4 × its output sample rate.'}),
   p(ID.tiltLow, 'tone/tilt low', 100, 20, 2000, 'hertz'),
+  p(ID.dutyFloor, 'tracking/duty floor', 0.02, 0.01, 0.5),
+  p(ID.dutyKnee, 'tracking/duty knee', 20, 20, 4000, 'hertz', {note: 'At 20 Hz no audible note is changed.'}),
 ];
 
 if (PARAMS.some((param, index) => param.id !== index)) throw new Error('thereminVoice PARAMS are out of ID order.');
@@ -69,7 +72,7 @@ if (PARAMS.some((param, index) => param.id !== index)) throw new Error('theremin
 /** Not a Faust parameter: FaustThereminVoice fades shape/mix out with pitch over the rolloff range. */
 export const SHAPE_MIX_FADE = p(SHAPE_MIX_FADE_ID, 'shape/mix fade with pitch', 0, 0, 1);
 
-export const GROUPS = ['source', 'shape', 'tone', 'filter', 'phase', 'antialias'] as const;
+export const GROUPS = ['source', 'tracking', 'shape', 'tone', 'filter', 'phase', 'antialias'] as const;
 export type Group = typeof GROUPS[number];
 
 export const groupOf = (param: VoiceParam) => param.path.slice(0, param.path.indexOf('/')) as Group;
