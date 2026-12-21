@@ -1,6 +1,6 @@
 // Local UI preview. No Unity requests, ADB calls, files or checkout.
 import type {AddOn,InstrumentPreset,ListKind,MenuReply,MenuRequest,PresetInfo,Toggles} from './headset.ts';
-import {DEFAULTS} from '../acoustics/model.ts';
+import {DEFAULTS,loadSettings} from '../acoustics/model.ts';
 import {defaultValues,ID,loadValues,toSettings} from '../thereminVoice/params.ts';
 import {loadMacros} from '../thereminVoice/macros.ts';
 import type {PresetStore} from '../thereminVoice/presets.ts';
@@ -160,8 +160,9 @@ function createMock(){
             tuning:saveTuning?{saved:true,a4}:undefined},!!overwrite);
         }else if(op==='saveSpace')save(kind,name,JSON.parse(settings!),!!overwrite);
         else if(op==='saveInstrument'){
-          const macros=loadMacros();
-          const instrument:InstrumentPreset={voice:voice??'',space:space??'',knobs:[0,1,2].map(i=>macros[i]?.value??-1),
+          // A knob is saved where the voice or the space has its macro, as Unity reads the knob itself.
+          const macros=loadMacros(),spaceMacros=loadSettings().macros;
+          const instrument:InstrumentPreset={voice:voice??'',space:space??'',knobs:[0,1,2].map(i=>macros[i]?.value??spaceMacros[i]?.value??-1),
             pitchRange:saveRange?{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance}:undefined,
             tuning:saveTuning?{saved:true,a4:a4!}:undefined};
           save(kind,name,instrument,!!overwrite);

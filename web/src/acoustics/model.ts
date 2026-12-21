@@ -2,6 +2,10 @@
 // (MusicalityVR, Assets/App/Scripts/Musicality/AcousticsController.cs), which polls this page's
 // localStorage the same way DevelopmentTheremin polls the theremin voice page.
 
+import {readMacros} from '../thereminVoice/macros.ts';
+import type {Macro} from '../thereminVoice/macros.ts';
+import {SPACE_PARAM_SET} from './spaceParams.ts';
+
 export const SETTINGS_KEY = 'acoustics.settings.v1';
 export const REQUEST_KEY = 'acoustics.request.v1';
 
@@ -59,6 +63,12 @@ export type AcousticsSettings = {
     /** Draw the mesh's triangles as a wireframe in the room. */
     show: boolean;
   };
+  /**
+   * The space's macro knobs (since 2026-12-21), mapping the settings in spaceParams.ts. The first three
+   * are on the theremin's timbre, reverb and third knobs, beside the voice's macros of the same number:
+   * one knob turns both. Each value is where its knob is.
+   */
+  macros: Macro[];
 };
 
 // The room as XR-Platform.unity sets it; the send is what the reverb knob's starting value gave
@@ -72,6 +82,7 @@ export const DEFAULTS: AcousticsSettings = {
     materials: {left: 'Marble', right: 'Marble', front: 'Marble', back: 'Marble', ceiling: 'WoodThick', floor: 'CarpetHeavy'},
   },
   geometry: {file: '', absorption: 0.1, transmission: 0, scattering: 0.5, x: 0, y: 0, z: 0, yaw: 0, scale: 1, show: true},
+  macros: [],
 };
 
 const finite = (value: unknown, fallback: number, min: number, max: number) =>
@@ -121,6 +132,7 @@ export function readSettings(stored: unknown): AcousticsSettings {
       scale: finite(geometry.scale, 1, 0.1, 10),
       show: typeof geometry.show === 'boolean' ? geometry.show : d.geometry.show,
     },
+    macros: readMacros((raw as {macros?: unknown}).macros, SPACE_PARAM_SET),
   };
 }
 

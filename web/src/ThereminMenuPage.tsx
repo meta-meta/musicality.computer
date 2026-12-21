@@ -27,6 +27,7 @@ import {checkName, nextName} from './thereminVoice/presets.ts';
 import {useDozenalLabels} from './thereminVoice/guide/useDozenalLabels.ts';
 import {StudentGuide} from './thereminVoice/guide/StudentGuide.tsx';
 import {SETTINGS_KEY, readSettings} from './acoustics/model.ts';
+import {SPACE_PARAM_SET, withSpaceValues} from './acoustics/spaceParams.ts';
 import {MenuClient, listenToMenu, readCurrent, writeCurrent} from './thereminMenu/headset.ts';
 import type {AddOn, Current, InstrumentPreset, ListKind, MenuLists, MenuReply, PitchRange, PresetInfo, ToggleId, Toggles} from './thereminMenu/headset.ts';
 import {readKeyboard, saveKeyboard} from './thereminVoice/guide/keyboard.ts';
@@ -361,7 +362,13 @@ export default function ThereminMenuPage() {
     saveValues(macros.reduce((settings, macro) => ({...settings, ...macroValues(macro)}), fromSettings(stored)));
     if (hasMacros || knobs) saveMacros(macros);
   };
-  const applySpace = (text: string) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(readSettings(JSON.parse(text || 'null'))));
+  /** Writes a space preset where the space editor keeps its settings, its macro knobs at knobs where given. */
+  const applySpace = (text: string, knobs?: number[]) => {
+    const space = readSettings(JSON.parse(text || 'null'));
+    const macros = space.macros.map((macro, i) => knobs && knobs[i] >= 0 && knobs[i] <= 1 ? {...macro, value: knobs[i]} : macro);
+    const turned = macros.reduce((settings, macro) => withSpaceValues(settings, macroValues(macro, SPACE_PARAM_SET)), {...space, macros});
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(knobs ? turned : space));
+  };
 
   const loadVoice = (name: string) => void run(`Voice: ${name}.`, async () => {
     applyVoice((await client.send({op: 'load', kind: 'voiceDefault', name})).text);
@@ -394,12 +401,12 @@ export default function ThereminMenuPage() {
     } else if (knobs) applyVoice(JSON.stringify({macros: loadMacros()}), knobs);
     if (stored.space) {
       try {
-        applySpace((await client.send({op: 'load', kind: 'spaceDefault', name: stored.space})).text);
+        applySpace((await client.send({op: 'load', kind: 'spaceDefault', name: stored.space})).text, knobs);
         next.space = {kind: 'spaceDefault', name: stored.space};
       } catch {
         missing.push(`the space “${stored.space}”`);
       }
-    }
+    } else if (knobs) applySpace(localStorage.getItem(SETTINGS_KEY) ?? 'null', knobs);
     setCurrent(next);
     if (missing.length) notify(`Playing ${name}, but ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} gone: the current one stays.`, 'info');
     else notify(mock ? `Loaded ${name}.` : `Playing ${name}.`);

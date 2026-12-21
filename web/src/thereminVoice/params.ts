@@ -13,6 +13,8 @@ export type VoiceParam = {
   min: number;
   max: number;
   kind: ParamKind;
+  /** How much one turn of its spiral dial changes it, where not a quarter of its range (valuePerTurn). */
+  perTurn?: number;
   /** Played by the theremin itself or meant for the Faust IDE: stored, but not shown. */
   hidden?: boolean;
   note?: string;
@@ -86,7 +88,7 @@ export const visibleParams = (group: Group) => [
 ];
 
 // DevelopmentTheremin gives each knob a quarter of its range per turn.
-export const valuePerTurn = (param: VoiceParam) => param.kind === 'switch' ? 1 : (param.max - param.min) / 4;
+export const valuePerTurn = (param: VoiceParam) => param.kind === 'switch' ? 1 : param.perTurn ?? (param.max - param.min) / 4;
 
 // Settings are stored in the same shape as DevelopmentTheremin's snapshot files (version 3), so
 // Unity can read the page's entry with the snapshot loader's checks and apply it the same way.

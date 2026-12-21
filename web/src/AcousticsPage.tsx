@@ -1,7 +1,8 @@
 import {Dropdown} from './components/Dropdown.tsx';
 import {useEffect, useRef, useState} from 'react';
 import {Box, Button, Flex, SimpleGrid, Stack, Text} from '@chakra-ui/react';
-import {LuBox, LuBuilding2, LuCuboid, LuLibrary, LuSlidersHorizontal} from 'react-icons/lu';
+import {LuBox, LuBuilding2, LuCuboid, LuGauge, LuLibrary, LuSlidersHorizontal} from 'react-icons/lu';
+import type {ReactNode} from 'react';
 import {Toaster} from './components/chakra-ui/toaster.tsx';
 import {SpacePresetsPanel} from './acoustics/SpacePresetsPanel.tsx';
 import {ModelPicker} from './acoustics/ModelPicker.tsx';
@@ -10,6 +11,12 @@ import {Switch} from './components/chakra-ui/switch.tsx';
 import {ColorModeButton} from './colorMode.tsx';
 import {useTitle} from './useTitle.tsx';
 import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
+import {MacroKnobs} from './thereminVoice/MacroKnobs.tsx';
+import {MacroContext, MappingCell} from './thereminVoice/MacroMapping.tsx';
+import type {MacroEditing} from './thereminVoice/MacroMapping.tsx';
+import {defaultMapping, macroValues} from './thereminVoice/macros.ts';
+import type {Macro} from './thereminVoice/macros.ts';
+import {SPACE_ID, SPACE_PARAMS, SPACE_PARAM_SET, spaceValue, withSpaceValues} from './acoustics/spaceParams.ts';
 import {CONTROLS_ONLY} from './spiral/remote.ts';
 import {mock} from './thereminMenu/mock.ts';
 import {MENU_PATH} from './thereminMenu/headset.ts';
@@ -35,7 +42,7 @@ const fixed = (digits: number, unit = '') => (value: number) => value.toFixed(di
 const PALETTE = 'cyan';
 // The wordmark in the colour of the menu's Space presets.
 const SPACE_ACCENT = sectionColors(SPACE_SHADE.palette, SPACE_SHADE.index, SPACE_SHADE.count).accent;
-const SECTIONS = ['presets', 'model', 'room', 'geometry'];
+const SECTIONS = ['presets', 'macros', 'model', 'room', 'geometry'];
 
 export default function AcousticsPage() {
   useTitle('Acoustics · musicality.computer');
@@ -47,6 +54,45 @@ export default function AcousticsPage() {
   const room = (change: Partial<AcousticsSettings['room']>) => setSettings(s => ({...s, room: {...s.room, ...change}}));
   const material = (wall: Wall, name: MaterialName) => room({materials: {...settings.room.materials, [wall]: name}});
   const geometry = (change: Partial<AcousticsSettings['geometry']>) => setSettings(s => ({...s, geometry: {...s.geometry, ...change}}));
+
+  // ---- Macro knobs: as the voice editor's, mapping the settings in spaceParams.ts ----
+  const [selectedMacroId, setSelectedMacroId] = useState<string | null>(null);
+  const setMacros = (macros: Macro[]) => setSettings(s => ({...s, macros}));
+  // A macro sets what it maps whenever it turns or one of its mappings changes.
+  const changeMacro = (id: string, change: (macro: Macro) => Macro) => setSettings(s => {
+    const macros = s.macros.map(macro => macro.id === id ? change(macro) : macro);
+    const changed = macros.find(macro => macro.id === id);
+    return {...(changed ? withSpaceValues(s, macroValues(changed, SPACE_PARAM_SET)) : s), macros};
+  });
+  // The theremin's timbre, reverb and third knobs turn the first three, as they turn the voice's.
+  useEffect(() => {
+    const onKnob = (event: Event) => {
+      const {index, value} = (event as CustomEvent<{index: number; value: number}>).detail ?? {};
+      if (!Number.isInteger(index) || !Number.isFinite(value)) return;
+      const turned = Math.min(1, Math.max(0, value));
+      setSettings(s => {
+        const macro = s.macros[index];
+        if (!macro || macro.value === turned) return s;
+        const next = {...macro, value: turned};
+        return {...withSpaceValues(s, macroValues(next, SPACE_PARAM_SET)), macros: s.macros.map(other => other === macro ? next : other)};
+      });
+    };
+    window.addEventListener('thereminKnob', onKnob);
+    return () => window.removeEventListener('thereminKnob', onKnob);
+  }, []);
+  const selectedMacro = settings.macros.find(macro => macro.id === selectedMacroId) ?? null;
+  const macroEditing: MacroEditing = {
+    macros: settings.macros,
+    selected: selectedMacro,
+    map: param => selectedMacro && changeMacro(selectedMacro.id, macro =>
+      ({...macro, mappings: [...macro.mappings, defaultMapping(param, spaceValue(settings, param.id), SPACE_PARAM_SET)]})),
+    setRange: (paramId, from, to) => selectedMacro && changeMacro(selectedMacro.id, macro =>
+      ({...macro, mappings: macro.mappings.map(mapping => mapping.paramId === paramId ? {paramId, from, to} : mapping)})),
+    unmap: paramId => selectedMacro && setMacros(settings.macros.map(macro => macro.id === selectedMacro.id
+      ? {...macro, mappings: macro.mappings.filter(mapping => mapping.paramId !== paramId)} : macro)),
+  };
+  /** A dial a macro can map: with "+ map" under it while a macro is being edited. */
+  const mappable = (id: number, dial: ReactNode) => <MappingCell key={id} param={SPACE_PARAMS[id]} className="theremin-cell">{dial}</MappingCell>;
 
   // Files and load results come from the headset; a desktop browser has neither.
   const [files, setFiles] = useState<GeometryFile[] | null>(null);
@@ -80,11 +126,12 @@ export default function AcousticsPage() {
   const loadedHere = loaded && loaded.file === g.file;
 
   return (
+    <MacroContext.Provider value={macroEditing}>
     <Box minH="100vh" textAlign="left" className="rate-picker-scope theremin-voice" p={3}>
       <Toaster/>
       <Stack gap={3} maxW="720px" mx="auto">
         <EditorHeader title="Space Editor" icon={LuBuilding2} palette={PALETTE} wordmark={SPACE_ACCENT}
-          detail="Where the theremin sounds: in a room (Meta XR Acoustics on the headset), or dry. The theremin's reverb knob is a macro knob now; the reverb send is set here."
+          detail="Where the theremin sounds: in a room (Meta XR Acoustics on the headset), or dry. Map the reverb send to the second macro knob to play it on the theremin's reverb knob."
           onMenu={CONTROLS_ONLY ? () => window.location.assign(MENU_PATH) : undefined}>
           {!CONTROLS_ONLY && <ColorModeButton/>}
         </EditorHeader>
@@ -93,15 +140,28 @@ export default function AcousticsPage() {
           <SpacePresetsPanel settings={settings} onLoad={setSettings} inHeadset={CONTROLS_ONLY}/>
         </MenuSection>
 
+        <MenuSection {...section('macros')} title="Macro knobs" icon={LuGauge}
+          summary={settings.macros.length ? `${settings.macros.length} ${settings.macros.length === 1 ? 'knob' : 'knobs'}` : undefined}>
+          <MacroKnobs macros={settings.macros} selectedId={selectedMacroId} onSelect={setSelectedMacroId} onChange={setMacros}
+            onTurn={(id, value) => changeMacro(id, macro => ({...macro, value}))}
+            about={<Text fontSize="xs" color="fg.muted">
+              The theremin's timbre knob turns the first macro, its reverb knob the second, and the third knob the third, together
+              with the voice editor's macros of the same number: one knob turns both. For a reverb dial, add two macros, choose Edit
+              mappings on the second, and map the reverb send, and the room's size if you like. A knob shows while the voice or the
+              space has its macro, and is labelled with the voice macro's name, else this one's. Each macro turns 0 to 1 and sets every
+              setting mapped to it, from its 0 handle to its 1 handle; the macros are kept with the space and its presets.
+            </Text>}/>
+        </MenuSection>
+
         <MenuSection {...section('model')} title="Model" icon={LuSlidersHorizontal}
           summary={MODELS.find(model => model.id === settings.model)?.label}>
           <ModelPicker value={settings.model} onChange={model => setSettings(s => ({...s, model}))}/>
           <Text fontSize="xs" color="fg.muted">{MODELS.find(model => model.id === settings.model)?.detail}</Text>
           {hasRoom(settings.model) && (
             <SimpleGrid columns={{base: 2, md: 4}} gap={3}>
-              <SpiralDial label="reverb send" value={settings.reverbSendDb} min={-60} max={20} perTurn={20}
+              {mappable(SPACE_ID.reverbSend, <SpiralDial label="reverb send" value={settings.reverbSendDb} min={-60} max={20} perTurn={20}
                 initial={DEFAULTS.reverbSendDb} format={fixed(1, ' dB')}
-                onChange={value => setSettings(s => ({...s, reverbSendDb: value}))}/>
+                onChange={value => setSettings(s => ({...s, reverbSendDb: value}))}/>)}
             </SimpleGrid>
           )}
         </MenuSection>
@@ -110,14 +170,14 @@ export default function AcousticsPage() {
           summary={`${r.width.toFixed(1)} × ${r.height.toFixed(1)} × ${r.depth.toFixed(1)} m`}
           detail="A box of six walls, each with a material.">
           <SimpleGrid columns={{base: 2, md: 4}} gap={3}>
-            <SpiralDial label="width (x)" value={r.width} min={1} max={50} perTurn={10} initial={DEFAULTS.room.width}
-              format={fixed(2, ' m')} onChange={width => room({width})}/>
-            <SpiralDial label="height (y)" value={r.height} min={1} max={50} perTurn={10} initial={DEFAULTS.room.height}
-              format={fixed(2, ' m')} onChange={height => room({height})}/>
-            <SpiralDial label="depth (z)" value={r.depth} min={1} max={50} perTurn={10} initial={DEFAULTS.room.depth}
-              format={fixed(2, ' m')} onChange={depth => room({depth})}/>
-            <SpiralDial label="clutter" value={r.clutter} min={0} max={1} perTurn={1} initial={DEFAULTS.room.clutter}
-              format={fixed(2)} onChange={clutter => room({clutter})}/>
+            {mappable(SPACE_ID.width, <SpiralDial label="width (x)" value={r.width} min={1} max={50} perTurn={10} initial={DEFAULTS.room.width}
+              format={fixed(2, ' m')} onChange={width => room({width})}/>)}
+            {mappable(SPACE_ID.height, <SpiralDial label="height (y)" value={r.height} min={1} max={50} perTurn={10} initial={DEFAULTS.room.height}
+              format={fixed(2, ' m')} onChange={height => room({height})}/>)}
+            {mappable(SPACE_ID.depth, <SpiralDial label="depth (z)" value={r.depth} min={1} max={50} perTurn={10} initial={DEFAULTS.room.depth}
+              format={fixed(2, ' m')} onChange={depth => room({depth})}/>)}
+            {mappable(SPACE_ID.clutter, <SpiralDial label="clutter" value={r.clutter} min={0} max={1} perTurn={1} initial={DEFAULTS.room.clutter}
+              format={fixed(2)} onChange={clutter => room({clutter})}/>)}
           </SimpleGrid>
           <Text fontSize="xs" color="fg.muted">Clutter 0 is an empty room; more diffuses the reflections.</Text>
           <Switch size="sm" checked={r.lockToListener} onCheckedChange={event => room({lockToListener: event.checked})}>
@@ -161,12 +221,12 @@ export default function AcousticsPage() {
             </Text>
           )}
           <SimpleGrid columns={{base: 2, md: 4}} gap={3}>
-            <SpiralDial label="absorption" value={g.absorption} min={0} max={1} perTurn={1} initial={DEFAULTS.geometry.absorption}
-              format={fixed(2)} onChange={absorption => geometry({absorption})}/>
-            <SpiralDial label="transmission" value={g.transmission} min={0} max={1} perTurn={1} initial={DEFAULTS.geometry.transmission}
-              format={fixed(2)} onChange={transmission => geometry({transmission})}/>
-            <SpiralDial label="scattering" value={g.scattering} min={0} max={1} perTurn={1} initial={DEFAULTS.geometry.scattering}
-              format={fixed(2)} onChange={scattering => geometry({scattering})}/>
+            {mappable(SPACE_ID.absorption, <SpiralDial label="absorption" value={g.absorption} min={0} max={1} perTurn={1} initial={DEFAULTS.geometry.absorption}
+              format={fixed(2)} onChange={absorption => geometry({absorption})}/>)}
+            {mappable(SPACE_ID.transmission, <SpiralDial label="transmission" value={g.transmission} min={0} max={1} perTurn={1} initial={DEFAULTS.geometry.transmission}
+              format={fixed(2)} onChange={transmission => geometry({transmission})}/>)}
+            {mappable(SPACE_ID.scattering, <SpiralDial label="scattering" value={g.scattering} min={0} max={1} perTurn={1} initial={DEFAULTS.geometry.scattering}
+              format={fixed(2)} onChange={scattering => geometry({scattering})}/>)}
             <SpiralDial label="scale" value={g.scale} min={0.1} max={10} perTurn={2} initial={1}
               format={fixed(2, '×')} onChange={scale => geometry({scale})}/>
             <SpiralDial label="x" value={g.x} min={-20} max={20} perTurn={5} initial={0} format={fixed(2, ' m')} onChange={x => geometry({x})}/>
@@ -179,5 +239,6 @@ export default function AcousticsPage() {
         </MenuSection>}
       </Stack>
     </Box>
+    </MacroContext.Provider>
   );
 }

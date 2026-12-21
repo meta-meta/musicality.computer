@@ -9,6 +9,10 @@
 import {clampValue, paramById, valuePerTurn} from './params.ts';
 import type {Values, VoiceParam} from './params.ts';
 
+/** The parameters a set of macros maps: the voice's (the default), or the space editor's. */
+export type ParamSet = {byId: (id: number) => VoiceParam | undefined; clamp: (id: number, value: number) => number};
+export const VOICE_PARAM_SET: ParamSet = {byId: paramById, clamp: clampValue};
+
 const STORAGE_KEY = 'thereminVoice.macros.v1';
 
 export type MacroMapping = {paramId: number; from: number; to: number};
@@ -27,9 +31,11 @@ export function lerpParam(param: VoiceParam, from: number, to: number, t: number
 }
 
 /** The parameter values a macro sets at its current value. */
-export function macroValues(macro: Macro): Values {
-  return Object.fromEntries(macro.mappings.map(mapping =>
-    [mapping.paramId, clampValue(mapping.paramId, lerpParam(paramById(mapping.paramId), mapping.from, mapping.to, macro.value))]));
+export function macroValues(macro: Macro, set: ParamSet = VOICE_PARAM_SET): Values {
+  return Object.fromEntries(macro.mappings.flatMap(mapping => {
+    const param = set.byId(mapping.paramId);
+    return param ? [[mapping.paramId, set.clamp(mapping.paramId, lerpParam(param, mapping.from, mapping.to, macro.value))]] : [];
+  }));
 }
 
 /**
@@ -38,14 +44,14 @@ export function macroValues(macro: Macro): Values {
  * (18 semitones for a MIDI note). Toward the parameter's maximum, unless that end is too near. A switch
  * starts off at 0 and on at 1.
  */
-export function defaultMapping(param: VoiceParam, current: number): MacroMapping {
+export function defaultMapping(param: VoiceParam, current: number, set: ParamSet = VOICE_PARAM_SET): MacroMapping {
   if (param.kind === 'switch') return {paramId: param.id, from: 0, to: 1};
   const shift = (direction: number) =>
     param.kind === 'hertz' ? current * 2 ** (1.5 * direction)
       : param.kind === 'midi' ? current + 18 * direction
         : current + direction * valuePerTurn(param) / 2;
   const up = shift(1);
-  return {paramId: param.id, from: current, to: clampValue(param.id, up <= param.max ? up : shift(-1))};
+  return {paramId: param.id, from: current, to: set.clamp(param.id, up <= param.max ? up : shift(-1))};
 }
 
 export function nextMacroName(macros: Macro[]) {
@@ -59,14 +65,14 @@ export const newMacro = (macros: Macro[]): Macro =>
   ({id: crypto.randomUUID(), name: nextMacroName(macros), value: 0, mappings: []});
 
 /** Macros from stored or loaded JSON; anything malformed is dropped, and mappings to unknown parameters. */
-export function readMacros(stored: unknown): Macro[] {
+export function readMacros(stored: unknown, set: ParamSet = VOICE_PARAM_SET): Macro[] {
   if (!Array.isArray(stored)) return [];
   return stored.flatMap((macro: Partial<Macro>) => {
     if (!macro || typeof macro.id !== 'string' || typeof macro.name !== 'string' || !Number.isFinite(macro.value) || !Array.isArray(macro.mappings)) return [];
     const mappings = macro.mappings.flatMap((mapping: Partial<MacroMapping>) => {
       if (!mapping || !Number.isFinite(mapping.from) || !Number.isFinite(mapping.to)) return [];
-      if (typeof mapping.paramId !== 'number' || !paramById(mapping.paramId)) return [];
-      return [{paramId: mapping.paramId!, from: clampValue(mapping.paramId!, mapping.from!), to: clampValue(mapping.paramId!, mapping.to!)}];
+      if (typeof mapping.paramId !== 'number' || !set.byId(mapping.paramId)) return [];
+      return [{paramId: mapping.paramId!, from: set.clamp(mapping.paramId!, mapping.from!), to: set.clamp(mapping.paramId!, mapping.to!)}];
     });
     return [{id: macro.id, name: macro.name, value: Math.min(1, Math.max(0, macro.value!)), mappings}];
   });

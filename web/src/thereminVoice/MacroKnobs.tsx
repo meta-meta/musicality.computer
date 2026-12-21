@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import type {ReactNode} from 'react';
 import {Box, Button, Flex, Input, Stack, Text} from '@chakra-ui/react';
 import {SpiralDial} from './SpiralDial.tsx';
 import {macroName, newMacro} from './macros.ts';
@@ -17,26 +18,29 @@ type Props = {
   onChange: (macros: Macro[]) => void;
   /** The macro was turned: the page sets the parameters it maps. */
   onTurn: (id: string, value: number) => void;
+  /** What these knobs do, in place of the voice editor's explanation. */
+  about?: ReactNode;
 };
 
 /**
  * The browser audition's macro knobs, each 0 to 1 on the same spiral dial as the voice's controls.
  * Choosing "Edit mappings" on one puts its mapping controls on every parameter in the panel.
  */
-export function MacroKnobs({macros, selectedId, onSelect, onChange, onTurn}: Props) {
+export function MacroKnobs({macros, selectedId, onSelect, onChange, onTurn, about}: Props) {
   const [deleting, setDeleting] = useState<string | null>(null);
   const update = (id: string, change: Partial<Macro>) => onChange(macros.map(macro => macro.id === id ? {...macro, ...change} : macro));
 
   return (
     <Stack gap={2}>
-      <Text fontSize="xs" color="fg.muted">
+      {about ?? <Text fontSize="xs" color="fg.muted">
         On the headset the theremin's timbre knob turns the first macro, its reverb knob the second, and a third knob beside
-        reverb the third. A knob shows only while its macro exists, and is labelled with the macro's name; with no name it
-        keeps its own. Each macro turns 0 to 1 and sets every parameter mapped
+        reverb the third, together with the space editor's macros of the same number. A knob shows while either has its
+        macro, and is labelled with the voice macro's name, else the space's; with no name it keeps its own. Each macro
+        turns 0 to 1 and sets every parameter mapped
         to it, from its 0 handle to its 1 handle; changing a parameter by hand does not move the macro. Edit mappings shows
         "+ map" under each control in the panel, and the 0 and 1 handles on the dials already mapped. Frequencies move in
         equal ratios; a switch flips halfway.
-      </Text>
+      </Text>}
       <Flex gap={3} wrap="wrap" alignItems="flex-start">
         {macros.map((macro, index) => {
           const selected = macro.id === selectedId;

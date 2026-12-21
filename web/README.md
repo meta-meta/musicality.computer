@@ -1290,7 +1290,7 @@ Open [/dials](http://127.0.0.1:5180/dials) or follow the Log Knob link on Home. 
 | --- | --- |
 | Octave ring | `components/ratePicker/RatePicker` powers the spectrogram reference, Lumatone practice tempo and the theremin’s compact `HertzDial` for Hz and MIDI. |
 | Home remakes | The original `NotePicker` (also referenced in Mandelbrot controls) and `PitchClassPicker` use mz-react-round-slider. `IntervalCirclePicker` uses its own SVG. The gallery uses RatePicker for the log knob and its extracted RateRing with ChoiceDial for both exercises. The exercises keep their original scoring, audio and interval data. |
-| Bounded spiral | `thereminVoice/SpiralDial` handles voice and macro values, acoustics and menu controls, and sitar model parameters. Sitar root and length pass logarithmic coordinates. `MacroMapping` layers RangeHandles on either a spiral or a rate ring. |
+| Bounded spiral | `thereminVoice/SpiralDial` handles voice and macro values, acoustics and menu controls (the space editor's macro knobs map the settings in `acoustics/spaceParams.ts` with the same `macros.ts` and `MacroMapping`), and sitar model parameters. Sitar root and length pass logarithmic coordinates. `MacroMapping` layers RangeHandles on either a spiral or a rate ring. |
 | Tuning | `sitarString/tuning` has its own IntervalDial for the compact string row and expanded ratio picker. |
 
 Add stories in `src/DialGallery.tsx` and wire local state in `src/DialDemos.tsx`. Group parameters that use the same interaction and scale.
