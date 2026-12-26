@@ -13,6 +13,7 @@ import type {IconType} from 'react-icons';
 import {
   LuGhost, LuPalette, LuLock, LuMic, LuPuzzle,
   LuScanFace, LuSettings, LuTag, LuWaves, LuWrench, LuBox, LuGamepad2, LuActivity, LuPiano,
+  LuGauge, LuHouse, LuMoveHorizontal,
 } from 'react-icons/lu';
 import {Badge, Box, Button, Flex, Heading, IconButton, Input, SimpleGrid, Stack, Tabs, Text} from '@chakra-ui/react';
 import {useTitle} from './useTitle.tsx';
@@ -29,15 +30,15 @@ import {StudentGuide} from './thereminVoice/guide/StudentGuide.tsx';
 import {SETTINGS_KEY, readSettings} from './acoustics/model.ts';
 import {SPACE_PARAM_SET, withSpaceValues} from './acoustics/spaceParams.ts';
 import {MenuClient, listenToMenu, readCurrent, writeCurrent} from './thereminMenu/headset.ts';
-import type {AddOn, Current, InstrumentPreset, ListKind, MenuLists, MenuReply, PitchRange, PresetInfo, ToggleId, Toggles} from './thereminMenu/headset.ts';
-import {readKeyboard, saveKeyboard} from './thereminVoice/guide/keyboard.ts';
+import type {AddOn, Current, InstrumentPreset, ListKind, MenuLists, MenuReply, PitchRange, PresetHolds, PresetInfo, ToggleId, Toggles} from './thereminMenu/headset.ts';
+import {home, readKeyboard, saveKeyboard} from './thereminVoice/guide/keyboard.ts';
 import './components/ratePicker/ratePicker.css';
 import './thereminVoice/thereminVoice.css';
 
 // The theremin's main menu, opened on the headset with the left controller's menu button
 // (MusicalityVR's ThereminMenuBrowser). Presets are files on the headset. The voice and space presets
 // are made with the editors (the Sound Lab add-on, a development flag for now); an instrument names
-// one of each, with the macro knobs' positions and, if chosen, the range and tuning. The player's
+// one of each, with the macro knobs' positions and, if chosen, the range, tuning and home note. The player's
 // instruments are their own; stock ones are made with Sound Lab. A load writes the voice and space
 // where their editors keep their settings, and the headset applies them from there.
 //
@@ -92,6 +93,14 @@ function store(key: string, value: unknown) {
     // Kept for this visit only.
   }
 }
+
+// The optional settings an instrument preset may hold: the same icon by its checkbox and on the presets.
+const HOLDS: {key: keyof PresetHolds; label: string; detail: string; icon: ReactNode}[] = [
+  {key: 'range', label: 'Range', detail: 'lowest frequency, octaves and low-note distance', icon: <LuMoveHorizontal/>},
+  {key: 'tuning', label: 'Tuning', detail: 'A4', icon: <LuGauge/>},
+  {key: 'homeNote', label: 'Home note', detail: 'the red note on the pitch line', icon: <LuHouse/>},
+];
+const heldBy = (preset: PresetHolds) => HOLDS.filter(({key}) => preset[key]);
 
 function notify(title: string, type: 'success' | 'error' | 'info' = 'success') {
   toaster.create({title, type, duration: type === 'error' ? 6000 : 2500});
@@ -280,9 +289,9 @@ function DevelopmentMenu({addons}: {addons: AddOn[]}) {
 
 export default function ThereminMenuPage() {
   useTitle('Theremin · musicality.computer');
-  // What a user voice preset keeps besides the voice: the pitch range, and the tuning (A4).
-  const [saveRange,setSaveRange]=useState(false);
-  const [saveTuning,setSaveTuning]=useState(false);
+  // What an instrument preset also keeps, where ticked: the pitch range, the tuning (A4) and the home note.
+  // The ticks follow the loaded preset, so saving over it keeps what it held; null until ticked by hand.
+  const [ticked,setTicked]=useState<PresetHolds|null>(null);
   const [range,setRange]=useState<PitchRange|null>(null);
   const rangeWanted = useRef<{lowestHz?: number; octaves?: number}>({});
   const rangeSending = useRef(false);
@@ -348,7 +357,7 @@ export default function ThereminMenuPage() {
 
   // ---- Instruments ----
   // An instrument is a voice preset and a space preset (the editors' own), the macro knobs where they
-  // were, and the pitch range and tuning if saved with it. Choosing a voice or a space here loads that
+  // were, and the pitch range, tuning and home note if saved with it. Choosing a voice or a space here loads that
   // preset; Save keeps the lot under a name.
 
   /** Writes a voice preset where the voice page keeps its settings, the knobs at knobs where given. */
@@ -384,9 +393,13 @@ export default function ThereminMenuPage() {
     const reply = await client.send({op: 'load', kind, name});
     const stored = JSON.parse(reply.text || 'null') as Partial<InstrumentPreset> | null;
     if (!stored) throw new Error(`“${name}” is empty.`);
-    // Its tuning sets A4 here, where the headset reads it; its range the headset has applied.
+    // Its tuning and home note are set here, where the headset reads them; its range the headset has applied.
     const a4 = stored.tuning?.saved ? stored.tuning.a4 : undefined;
     if (typeof a4 === 'number' && a4 >= 380 && a4 <= 500) saveKeyboard({...readKeyboard(), a4});
+    const homeNote = stored.homeNote?.saved ? stored.homeNote : undefined;
+    if (homeNote?.follows) saveKeyboard({...readKeyboard(), mode: 'song'});
+    else if (homeNote && Number.isInteger(homeNote.note) && homeNote.note >= 0 && homeNote.note < 12)
+      saveKeyboard({...readKeyboard(), mode: 'custom', custom: homeNote.note});
     const next: Current = {...readCurrent(), instrument: {kind, name}};
     // A voice or space that is gone leaves what plays, and says so.
     const missing: string[] = [];
@@ -408,17 +421,25 @@ export default function ThereminMenuPage() {
       }
     } else if (knobs) applySpace(localStorage.getItem(SETTINGS_KEY) ?? 'null', knobs);
     setCurrent(next);
+    setTicked(null);
     if (missing.length) notify(`Playing ${name}, but ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} gone: the current one stays.`, 'info');
     else notify(mock ? `Loaded ${name}.` : `Playing ${name}.`);
   });
 
+  const loaded = current.instrument && lists[current.instrument.kind].find(preset => preset.name === current.instrument!.name);
+  const keep: PresetHolds = ticked ?? {range: loaded?.range, tuning: loaded?.tuning, homeNote: loaded?.homeNote};
+
   const saveInstrument = (kind: ListKind, name: string, overwrite: boolean) => void run(`Saved ${name}.`, async () => {
     const now = readCurrent();
+    const keyboard = readKeyboard();
     await client.send({op: 'saveInstrument', kind, name, overwrite,
       voice: now.voice?.kind === 'voiceDefault' ? now.voice.name : now.voice?.basedOn ?? '',
       space: now.space?.kind === 'spaceDefault' ? now.space.name : '',
-      saveRange, saveTuning, a4: readKeyboard().a4});
+      saveRange: !!keep.range, saveTuning: !!keep.tuning, a4: keyboard.a4,
+      // Following a piece is kept as that, not as the note the piece now gives.
+      saveHome: !!keep.homeNote, homeFollows: keyboard.mode === 'song', homeNote: home(keyboard)});
     setCurrent({...readCurrent(), instrument: {kind, name}});
+    setTicked(null);
   });
 
   const remove = (kind: ListKind, name: string) => void run(`Deleted ${name}.`, async () => {
@@ -484,7 +505,7 @@ export default function ThereminMenuPage() {
   };
 
   const instrumentName = (kind: ListKind) => current.instrument?.kind === kind ? current.instrument.name : undefined;
-  const userInstrumentName = nextName(lists.instrumentUser, 'My instrument');
+  const userInstrumentName = nextName(lists.instrumentUser, 'My preset');
   // The voice and space playing, as the editors' presets name them ('' when it is none of them).
   const playingVoice = current.voice?.kind === 'voiceDefault' ? current.voice.name : current.voice?.basedOn ?? '';
   const playingSpace = current.space?.kind === 'spaceDefault' ? current.space.name : '';
@@ -523,64 +544,62 @@ export default function ThereminMenuPage() {
 
           <Tabs.Content value="sound">
             <Stack gap={3}>
-              <Section id="instrument" title="Instruments" icon={LuPiano} {...section('cyan', 0, 2)}
-                detail="A voice and a space, made in the editors, with the knobs where you left them. Save keeps them together under a name.">
+              <Section id="instrument" title="Instrument Presets" icon={LuPiano} {...section('cyan', 0, 2)}
+                detail="Pick a preset to play, or choose a voice and a space, set the knobs, and save your own.">
                 <SimpleGrid columns={{base: 1, sm: 2}} gap={3}>
                   <Stack gap={1}>
                     <Flex alignItems="center" gap={2} color={voiceAccent}><LuMic/><Text fontSize="sm" fontWeight="semibold">Voice</Text></Flex>
-                    <Dropdown aria-label="Voice" style={{width: '100%'}} value={playingVoice} disabled={busy || !connected}
+                    <Dropdown aria-label="Voice" placeholder="Choose a voice" style={{width: '100%'}} value={playingVoice} disabled={busy || !connected}
                       items={[...(playingVoice && !lists.voiceDefault.some(p => p.name === playingVoice) ? [{label: `${playingVoice} (gone)`, value: playingVoice}] : []),
-                        ...(playingVoice ? [] : [{label: '(choose a voice)', value: ''}]),
                         ...lists.voiceDefault.map(p => ({label: p.name, value: p.name}))]}
                       onValueChange={(name: string) => name && loadVoice(name)}/>
                   </Stack>
                   <Stack gap={1}>
                     <Flex alignItems="center" gap={2} color={spaceAccent}><LuBox/><Text fontSize="sm" fontWeight="semibold">Space</Text></Flex>
-                    <Dropdown aria-label="Space" style={{width: '100%'}} value={playingSpace} disabled={busy || !connected}
+                    <Dropdown aria-label="Space" placeholder="Choose a space" style={{width: '100%'}} value={playingSpace} disabled={busy || !connected}
                       items={[...(playingSpace && !lists.spaceDefault.some(p => p.name === playingSpace) ? [{label: `${playingSpace} (gone)`, value: playingSpace}] : []),
-                        ...(playingSpace ? [] : [{label: '(choose a space)', value: ''}]),
                         ...lists.spaceDefault.map(p => ({label: p.name, value: p.name}))]}
                       onValueChange={(name: string) => name && loadSpace(name)}/>
                   </Stack>
                 </SimpleGrid>
                 <Stack gap={1} fontSize="sm" css={{'& [data-part=control][data-state=unchecked]': {borderColor: 'border.emphasized'}}}>
-                  <Text fontSize="xs" color="fg.muted">Also keep with the instrument:</Text>
-                  <Checkbox checked={saveRange} onCheckedChange={e => setSaveRange(!!e.checked)}>
-                    Range <Text as="span" color="fg.muted">· lowest frequency, octaves and low-note distance</Text>
-                  </Checkbox>
-                  <Checkbox checked={saveTuning} onCheckedChange={e => setSaveTuning(!!e.checked)}>
-                    Tuning <Text as="span" color="fg.muted">· A4</Text>
-                  </Checkbox>
+                  <Text fontSize="xs" color="fg.muted">Also keep with the preset:</Text>
+                  {HOLDS.map(({key, label, detail, icon}) => (
+                    <Checkbox key={key} checked={!!keep[key]} onCheckedChange={e => setTicked({...keep, [key]: !!e.checked})}>
+                      <Flex as="span" gap={2} alignItems="center">
+                        <Box as="span" color="fg.muted" flexShrink={0}>{icon}</Box>
+                        <span>{label} <Text as="span" color="fg.muted">· {detail}</Text></span>
+                      </Flex>
+                    </Checkbox>
+                  ))}
                 </Stack>
                 <SaveControls mine={lists.instrumentUser} defaults={lists.instrumentDefault} current={instrumentName('instrumentUser')}
                   suggested={userInstrumentName} busy={busy || !connected} tinkerer={tinkerer} tinkererAddOn={addon('tinkerer')}
                   onGet={get} onSave={(name, asDefault, overwrite) => saveInstrument(asDefault ? 'instrumentDefault' : 'instrumentUser', name, overwrite)}/>
                 <SimpleGrid columns={{base: 1, md: 2}} gap={3}>
-                  <PresetList title="Stock" presets={lists.instrumentDefault} current={instrumentName('instrumentDefault')} busy={busy}
+                  <PresetList title="Stock" marks={heldBy} presets={lists.instrumentDefault} current={instrumentName('instrumentDefault')} busy={busy}
                     onLoad={name => loadInstrument('instrumentDefault', name)}
-                    onDelete={tinkerer ? name => remove('instrumentDefault', name) : undefined}
-                    empty="None yet: stock instruments are made with Sound Lab."/>
-                  <PresetList title="Mine" presets={lists.instrumentUser} current={instrumentName('instrumentUser')} busy={busy}
+                    empty="None yet."/>
+                  <PresetList title="Mine" marks={heldBy} presets={lists.instrumentUser} current={instrumentName('instrumentUser')} busy={busy}
                     onLoad={name => loadInstrument('instrumentUser', name)} onDelete={name => remove('instrumentUser', name)}
-                    empty="None yet: choose a voice and a space, set the knobs, and save."/>
+                    empty="None yet."/>
                 </SimpleGrid>
               </Section>
 
-              <Section id="advanced" title="Advanced" icon={LuWrench} {...section('cyan', 1, 2)}
+              {/* The editors are Sound Lab's; without it the section is not there at all (Add-ons sells it). */}
+              {tinkerer && <Section id="advanced" title="Advanced" icon={LuWrench} {...section('cyan', 1, 2)}
                 detail="Go beyond the presets and design your own sounds. Menu, at the top of each editor, brings you back here.">
-                {tinkerer
-                  ? <Stack gap={2}>
-                      <Flex gap={3} alignItems="center">
-                        <Button size="sm" variant="outline" minW="8.5rem" onClick={() => window.location.assign(previewPath(VOICE_EDITOR))}>Voice editor</Button>
-                        <Text fontSize="sm" color="fg.muted">Shape the theremin's tone, and choose what its knobs change.</Text>
-                      </Flex>
-                      <Flex gap={3} alignItems="center">
-                        <Button size="sm" variant="outline" minW="8.5rem" onClick={() => window.location.assign(previewPath(SPACE_EDITOR))}>Space editor</Button>
-                        <Text fontSize="sm" color="fg.muted">Build the room you hear it in, down to its walls and echoes.</Text>
-                      </Flex>
-                    </Stack>
-                  : <Locked addon={addon('tinkerer')} what="Design your own voices and rooms" onGet={get}/>}
-              </Section>
+                <Stack gap={2}>
+                  <Flex gap={3} alignItems="center">
+                    <Button size="sm" variant="outline" minW="8.5rem" onClick={() => window.location.assign(previewPath(VOICE_EDITOR))}>Voice editor</Button>
+                    <Text fontSize="sm" color="fg.muted">Shape the theremin's tone, and choose what its knobs change.</Text>
+                  </Flex>
+                  <Flex gap={3} alignItems="center">
+                    <Button size="sm" variant="outline" minW="8.5rem" onClick={() => window.location.assign(previewPath(SPACE_EDITOR))}>Space editor</Button>
+                    <Text fontSize="sm" color="fg.muted">Build the room you hear it in, down to its walls and echoes.</Text>
+                  </Flex>
+                </Stack>
+              </Section>}
             </Stack>
           </Tabs.Content>
 

@@ -18,14 +18,17 @@ export const MENU_CURRENT_KEY = mock?.currentKey ?? 'theremin.menu.current.v1';
  */
 export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser' | 'instrumentDefault' | 'instrumentUser';
 
+/** A preset's home note: the guide's piece's (follows), or note (0 = C to 11 = B). */
+export type SavedHomeNote = {saved: boolean; follows: boolean; note: number};
+
 /**
  * An instrument preset (ThereminMenuService.InstrumentPreset): a voice and a space preset by name ('' for
- * none: a load keeps what plays), each macro knob's position (-1 for none), and the pitch range and
- * tuning where saved with it.
+ * none: a load keeps what plays), each macro knob's position (-1 for none), and the pitch range,
+ * tuning and home note where saved with it.
  */
 export type InstrumentPreset = {
   voice: string; space: string; knobs: number[];
-  pitchRange?: PitchRange; tuning?: {saved: boolean; a4: number};
+  pitchRange?: PitchRange; tuning?: {saved: boolean; a4: number}; homeNote?: SavedHomeNote;
 };
 export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'delete' | 'buy' | 'toggle' | 'guide' | 'setRange';
 
@@ -41,7 +44,9 @@ export const highestHz = (lowestHz: number, octaves: number) => lowestHz * 2 ** 
 export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'ampViz' | 'mirror' | 'controllerModels' | 'controllerTooltips';
 export type Toggles = Record<ToggleId, boolean> & {ghostHandsOwned: boolean; mirrorAvailable: boolean};
 
-export type PresetInfo = {name: string; modifiedUtc: string};
+/** Which of the optional settings an instrument preset holds; none are sent for other presets. */
+export type PresetHolds = {range?: boolean; tuning?: boolean; homeNote?: boolean};
+export type PresetInfo = PresetHolds & {name: string; modifiedUtc: string};
 export type AddOn = {id: string; name: string; sku: string; known: boolean; owned: boolean; devOnly: boolean};
 
 export type MenuRequest = {
@@ -55,6 +60,11 @@ export type MenuRequest = {
   /** Save A4 (a4) with a user voice preset. */
   saveTuning?: boolean;
   a4?: number;
+  /** Save the home note (homeFollows, homeNote) with an instrument. */
+  saveHome?: boolean;
+  /** The home note follows the guide's piece, rather than being homeNote (0 = C to 11 = B). */
+  homeFollows?: boolean;
+  homeNote?: number;
   /** The lowest frequency and the octaves knob (op 'setRange'); either may be left out. */
   lowestHz?: number;
   octaves?: number;

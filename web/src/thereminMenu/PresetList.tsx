@@ -1,22 +1,27 @@
 import {useState} from 'react';
-import {Button, Flex, Stack, Text} from '@chakra-ui/react';
+import type {ReactNode} from 'react';
+import {Box, Button, Flex, Stack, Text} from '@chakra-ui/react';
 
 type Listed = {name: string; modifiedUtc?: string};
+/** Something a preset holds: a small icon at the end of its button, and its name in the button's title. */
+export type PresetMark = {label: string; icon: ReactNode};
 
 /**
  * A titled list of presets, as the theremin menu and the voice editor show them: one button per
  * preset (the loaded one solid) and, where presets can be deleted, a × beside each that asks once.
  * With confirmLoad (set while there are unsaved changes), a first press asks before discarding them.
  */
-export function PresetList({title, presets, current, busy, onLoad, onDelete, empty, confirmLoad = false}: {
+export function PresetList<T extends Listed>({title, presets, current, busy, onLoad, onDelete, empty, confirmLoad = false, marks}: {
   title: string;
-  presets: Listed[];
+  presets: T[];
   current?: string;
   busy: boolean;
   onLoad: (name: string) => void;
   onDelete?: (name: string) => void;
   empty: string;
   confirmLoad?: boolean;
+  /** What to mark each preset as holding. */
+  marks?: (preset: T) => PresetMark[];
 }) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
@@ -26,18 +31,28 @@ export function PresetList({title, presets, current, busy, onLoad, onDelete, emp
       {presets.length === 0 && <Text fontSize="sm" color="fg.muted">{empty}</Text>}
       {presets.map(preset => {
         const pending = loading === preset.name;
+        const held = marks?.(preset) ?? [];
+        const title = [preset.modifiedUtc ? `Saved ${new Date(preset.modifiedUtc).toLocaleString()}` : '',
+          held.length ? `Holds ${held.map(mark => mark.label.toLowerCase()).join(', ')}` : ''].filter(Boolean).join(' · ');
         return (
           <Flex key={preset.name} gap={2} alignItems="center">
             <Button flex="1" justifyContent="flex-start" size="sm" disabled={busy}
               variant={pending || preset.name === current ? 'solid' : 'outline'} aria-pressed={preset.name === current}
               colorPalette={pending ? 'orange' : undefined}
-              title={preset.modifiedUtc ? `Saved ${new Date(preset.modifiedUtc).toLocaleString()}` : undefined}
+              title={title || undefined}
               onBlur={() => setLoading(null)}
               onClick={() => {
                 if (confirmLoad && !pending) return setLoading(preset.name);
                 setLoading(null);
                 onLoad(preset.name);
-              }}>{pending ? `Discard changes and load ${preset.name}?` : preset.name}</Button>
+              }}>
+              {pending ? `Discard changes and load ${preset.name}?` : preset.name}
+              {!pending && held.length > 0 && (
+                <Flex as="span" ms="auto" gap={2} opacity={0.6} css={{'& svg': {width: '14px', height: '14px'}}}>
+                  {held.map(mark => <Box as="span" key={mark.label} role="img" aria-label={mark.label}>{mark.icon}</Box>)}
+                </Flex>
+              )}
+            </Button>
             {onDelete && (
               <Button size="sm" variant={confirming === preset.name ? 'solid' : 'ghost'} colorPalette="red" disabled={busy}
                 aria-label={`Delete ${preset.name}`}

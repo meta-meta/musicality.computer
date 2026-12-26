@@ -8,6 +8,8 @@ type Props = AriaAttributes & {
   onValueChange: (value: string) => void;
   items?: readonly (string | Item)[];
   children?: ReactNode;
+  /** Shown while value is none of the items. It is not in the list, so it cannot be chosen. */
+  placeholder?: string;
   disabled?: boolean;
   style?: CSSProperties;
   className?: string;
@@ -41,7 +43,7 @@ function runs(items: Item[]) {
   return result;
 }
 
-export function Dropdown({value, onValueChange, items, children, disabled, style, className, ...aria}: Props) {
+export function Dropdown({value, onValueChange, items, children, placeholder, disabled, style, className, ...aria}: Props) {
   // Prefix keys so an empty value (e.g. beginning of piece) is a selectable item.
   const collection = useMemo(() => createListCollection({
     items: items?.map(item => typeof item === 'string' ? {label: item, value: item} : item) ?? options(children),
@@ -49,14 +51,16 @@ export function Dropdown({value, onValueChange, items, children, disabled, style
     itemToString: item => item.label,
   }), [children, items]);
 
-  return <Select.Root collection={collection} value={[':' + value]} disabled={disabled}
+  const known = placeholder === undefined || collection.has(':' + value);
+
+  return <Select.Root collection={collection} value={known ? [':' + value] : []} disabled={disabled}
     onValueChange={({items}) => { if (items[0]) onValueChange(items[0].value); }}
     size="sm" lazyMount unmountOnExit display="inline-flex" verticalAlign="middle"
     width="auto" minW={0} maxW="100%" style={style} fontSize="inherit"
     positioning={{placement: 'bottom-start', strategy: 'fixed', gutter: 4, overflowPadding: 8}}>
     <Select.Control>
       <Select.Trigger {...aria} className={className} fontSize="inherit" color="inherit" gap={2} px={2}>
-        <Select.ValueText truncate/>
+        <Select.ValueText truncate placeholder={placeholder}/>
         <Select.Indicator flexShrink={0}/>
       </Select.Trigger>
     </Select.Control>

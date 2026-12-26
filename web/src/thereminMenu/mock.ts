@@ -58,7 +58,11 @@ function createMock(){
   const listeners=new Set<(r:MenuReply)=>void>();
   const owned=(id:string)=>addons.some(a=>a.id===id && a.owned);
   function list(kind:ListKind){
-    return lists[kind].map(({name,modifiedUtc})=>({name,modifiedUtc}));
+    return lists[kind].map(({name,modifiedUtc,text})=>{
+      if(!kind.startsWith('instrument'))return {name,modifiedUtc};
+      const held=JSON.parse(text) as Partial<InstrumentPreset>;
+      return {name,modifiedUtc,range:!!held.pitchRange?.saved,tuning:!!held.tuning?.saved,homeNote:!!held.homeNote?.saved};
+    });
   }
   function reply():MenuReply{
     return {seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:owned('tinkerer'),
@@ -128,7 +132,7 @@ function createMock(){
       localStorage.removeItem(currentKey+'.voice');
       location.reload();
     },
-    send({op,kind,name='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
+    send({op,kind,name='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,saveHome,homeFollows,homeNote,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
       let text='';
       if(op==='setRange'){
         if(lowestHz!==undefined && !(lowestHz>=0.125 && lowestHz<=20000))throw Error('Invalid local pitch range.');
@@ -164,7 +168,8 @@ function createMock(){
           const macros=loadMacros(),spaceMacros=loadSettings().macros;
           const instrument:InstrumentPreset={voice:voice??'',space:space??'',knobs:[0,1,2].map(i=>macros[i]?.value??spaceMacros[i]?.value??-1),
             pitchRange:saveRange?{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance}:undefined,
-            tuning:saveTuning?{saved:true,a4:a4!}:undefined};
+            tuning:saveTuning?{saved:true,a4:a4!}:undefined,
+            homeNote:saveHome?{saved:true,follows:!!homeFollows,note:homeNote!}:undefined};
           save(kind,name,instrument,!!overwrite);
         }
         else if(op==='delete')remove(kind,name);
