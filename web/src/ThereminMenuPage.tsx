@@ -125,7 +125,7 @@ function Locked({addon, what, onGet}: {addon?: AddOn; what: string; onGet: (addo
       <LuLock/>
       <Box color="green.fg"><Icon/></Box>
       <Text flex="1" fontSize="sm">{what} with {addon.name}</Text>
-      <Button size="xs" variant="outline" colorPalette="green" onClick={() => onGet(addon)}>Store</Button>
+      <Button size="xs" variant="outline" colorPalette="orange" onClick={() => onGet(addon)}>Store</Button>
     </Flex>
   );
 }
@@ -215,7 +215,7 @@ function AddOnRow({addon, busy, onGet, toggle, detail}: {
         {toggle}
         {addon.owned
           ? <Badge colorPalette="green">{addon.devOnly ? '✔ development build' : '✔ owned'}</Badge>
-          : <Button size="sm" colorPalette="green" disabled={busy} onClick={onGet}>Store</Button>}
+          : <Button size="sm" colorPalette="orange" disabled={busy} onClick={onGet}>Store</Button>}
       </Flex>
       {ADDON_FEATURES[addon.id] && (
         <Box as="ul" ps={6} fontSize="sm" color="fg.muted" listStyleType="disc">
@@ -634,7 +634,7 @@ export default function ThereminMenuPage() {
           </Tabs.Content>
 
           <Tabs.Content value="addons">
-            <Section id="addons" title="Add-ons" icon={LuPuzzle} {...section('green', 0, 1)}>
+            <Section id="addons" title="Add-ons" icon={LuPuzzle} {...section('orange', 0, 1)}>
               {addons.length === 0 && waiting}
               {addons.map(item => (
                 <AddOnRow key={item.id} addon={item} busy={busy} onGet={() => get(item)}

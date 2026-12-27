@@ -57,7 +57,8 @@ export function Guide({engine, children, standalone=false}: {standalone?:boolean
     try { return {song: project.compile(track,phrase)}; }
     catch (e) { return {error: String(e)}; }
   }, [project, track, phrase]);
-  const run = useMemo(() => result.song && new Performance(result.song, shift,keyboard), [result, shift,keyboard]);
+  const run = useMemo(() => result.song && new Performance(result.song,0,{...prefs,song:name}), [result,prefs,name]);
+  run?.transpose(shift); // The same run, so it plays on in the new key.
   const end=b??run?.song.duration??0;
   const needsVoice=mode!=='Solo practice';
   const waiting=needsVoice && engine!==ready;

@@ -35,6 +35,7 @@ type Song=keyof typeof songs;
 const MockAudio=mock && lazy(()=>import('./MockAudio.tsx'));
 const SHOW_3D_KEY='theremin.guide.show3d.v1';
 const SHOW_ROLL_KEY='theremin.guide.roll.v1';
+const SHOW_ROLL_3D_KEY='theremin.guide.roll3d.v1';
 const isSong=(name:string):name is Song=>(appSongs as readonly string[]).includes(name);
 
 /** Choosing a piece, with "No piece" first. */
@@ -130,12 +131,14 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
   const [backing,setBacking]=useState<NativeBacking>();
   const [show3D,setShow3D]=useState(()=>{try{return localStorage.getItem(SHOW_3D_KEY)!=='0';}catch{return true;}});
   const [showRoll,setShowRoll]=useState(()=>{try{return localStorage.getItem(SHOW_ROLL_KEY)==='1';}catch{return false;}});
+  const [roll3D,setRoll3D]=useState(()=>{try{return localStorage.getItem(SHOW_ROLL_3D_KEY)==='1';}catch{return false;}});
   const client=useMemo(()=>new MenuClient(),[]);
   // Compiled once a piece, so turning the transpose dial stays quick.
   const [ornaments,setOrnaments]=useOrnaments();
   const text=melody(name,ornaments);
   const song=useMemo(()=>loadUstx(text).compile(),[text]);
-  const run=useMemo(()=>new Performance(song,shift,keyboard),[song,shift,keyboard]);
+  const run=useMemo(()=>new Performance(song,0,{...prefs,song:name}),[song,prefs,name]);
+  run.transpose(shift); // The same run, so it plays on in the new key.
   const end=b??run.song.duration;
   // Everything played since Play started the piece, on the song's 10 ms grid (-1 where silent or not yet
   // played), so scrubbing can compare it with the guide. Only a new start clears it.
@@ -171,9 +174,12 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
   },[client]);
 
   useEffect(()=>{
-    try{localStorage.setItem(SHOW_3D_KEY,show3D?'1':'0');}catch{/* private browser */}
-    if (allowed) void send('Show3D',{visible:show3D}).catch(()=>{});
-  },[show3D,allowed,send]);
+    try{
+      localStorage.setItem(SHOW_3D_KEY,show3D?'1':'0');
+      localStorage.setItem(SHOW_ROLL_3D_KEY,roll3D?'1':'0');
+    }catch{/* private browser */}
+    if (allowed) void send('Show3D',{visible:show3D,roll:roll3D}).catch(()=>{});
+  },[show3D,roll3D,allowed,send]);
 
   // The headset keeps the speed, and ties it to the metronome's knob while Ghost Hands is showing. This page takes
   // it from the clock, except while a change of its own is on the way.
@@ -204,12 +210,35 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
     finally {link.sending=false;link.since=performance.now();}
   }
 
+  // A piece that is loaded moves to the new key where it is; the accompaniment's notes follow below, once the
+  // dial rests. What was played moves with the guide, here and in the headset, so the two still compare.
+  const key=useRef<{sent:number; wanted?:number; sending:boolean}>({sent:0,sending:false});
+  async function changeKey(value:number) {
+    const link=key.current;
+    transpose(value);
+    if (!loaded) return;
+    link.wanted=value;
+    if (link.sending) return;
+    link.sending=true;
+    report('');
+    try {
+      while (link.wanted!==undefined) {
+        const next=link.wanted;
+        link.wanted=undefined;
+        const by=100*(next-link.sent);
+        link.sent=next;
+        await send('Transpose',{shift:next}).catch(()=>{}); // send reports it
+        recording.trace.forEach((cents,i)=>{if (cents!==-1) recording.trace[i]=cents+by;});
+      }
+    } finally {link.sending=false;}
+  }
+
   useEffect(()=>{
     if (!loaded || !backing?.ready || !allowed) return;
     const timer=setTimeout(()=>{
       const notes=JSON.stringify(backing.notes);
       const changed=notes!==previousNotes.current;
-      void send('Piano',{patch:backing.patch,notes:changed?backing.notes:undefined})
+      void send('Piano',{patch:backing.patch,...(changed && {notes:backing.notes,ups:backing.ups})})
         .then(()=>{previousNotes.current=notes;}).catch(()=>{});
     },150);
     return ()=>clearTimeout(timer);
@@ -306,10 +335,10 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
       if (start && run.time>=run.song.duration) run.time=0;
       if (start) {recording.trace.fill(-1);recording.levels.fill(0);}
       if(start && loop && (run.time<a || run.time>=end))run.time=a;
-      await send(action,start?{...chart,loopStart:loop?a:0,loopEnd:loop?end:0,position:run.time,notes:backing?.notes,patch:backing?.patch}:chart);
+      await send(action,start?{...chart,shift,loopStart:loop?a:0,loopEnd:loop?end:0,position:run.time,notes:backing?.notes,ups:backing?.ups,patch:backing?.patch}:chart);
       lastCommand.current=performance.now();
       if (fit) setStatus(`Range fitted to ${name}.`);
-      if (start) {setLoaded(true);previousNotes.current=JSON.stringify(backing?.notes);}
+      if (start) {key.current.sent=shift;setLoaded(true);previousNotes.current=JSON.stringify(backing?.notes);}
       if (action==='Stop') {setLoaded(false);run.stop();}
       if (!fit) setPlaying(start || action==='Resume');
     } catch(e) {report(String(e));}
@@ -345,7 +374,7 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
     <GuideSection id="guide" summary={name} folding={folding}>
       <Flex wrap="wrap" align="center" gapX={5} gapY={2}>
         <PieceDropdown value={name} disabled={busy} onChange={v=>{reset();onChoose(v);transpose(0);}}/>
-        <Transpose shift={shift} disabled={busy} onChange={v=>{reset();transpose(v);}}/>
+        <Transpose shift={shift} disabled={busy} onChange={v=>void changeKey(v)}/>
         {/* Also in Theremin setup: a new piece or key usually needs a new range. */}
         <Button size="sm" variant="outline" minW="7rem" disabled={disabled} title="Set the theremin's lowest note and octaves to reach every note of this piece"
           onClick={()=>void command('Fit')}>{status?<><LuCheck/> Fitted</>:'Fit range'}</Button>
@@ -425,6 +454,8 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
       <Backing run={run} song={name} onNative={setBacking}>
         <ToggleRow label="Show its notes" detail="Draws the accompaniment behind the melody in the guide, as a piano roll. The guide zooms out to fit its range." checked={showRoll}
           onChange={on=>{setShowRoll(on);try{localStorage.setItem(SHOW_ROLL_KEY,on?'1':'0');}catch{/* this visit only */}}}/>
+        <ToggleRow label="Show its notes in 3D" detail={show3D?"Draws them in the air along with the falling melody. Notes outside the theremin's range are moved by octaves into it and drawn fainter.":'Turn on 3D guide, in Theremin setup, to use this.'}
+          checked={roll3D} disabled={!show3D} onChange={setRoll3D}/>
       </Backing>
     </GuideSection>
   </>;

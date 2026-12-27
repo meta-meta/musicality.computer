@@ -191,7 +191,7 @@ function createMock(){
   // follows the guide's notes a little sharp and flat, so the page's played line can be seen.
   function createGuide(){
     const host=window as Window & {__studentClock?:unknown; __mockMetronome?:(bpm:number)=>void};
-    let bpm=0,time=0,playing=false,last=performance.now(),speed=1,end=0,a=0,b=0,cents:number[]=[];
+    let bpm=0,time=0,playing=false,last=performance.now(),speed=1,end=0,a=0,b=0,shift=0,cents:number[]=[];
     function tick(){
       const stamp=performance.now();
       if(playing)time+=(stamp-last)*speed/1000;
@@ -210,7 +210,7 @@ function createMock(){
         host.__mockMetronome=value=>{tick();if(bpm)speed=Math.max(1/16,Math.min(4,value/bpm));};
         return ()=>{clearInterval(timer);delete host.__studentClock;};
       },
-      command(action:string,s:{bpm:number;position:number;speed:number;cents:number[];loopStart:number;loopEnd:number}){
+      command(action:string,s:{shift:number;bpm:number;position:number;speed:number;cents:number[];loopStart:number;loopEnd:number}){
         tick();
         if(action==='Fit'){
           const notes=s.cents.filter(c=>c>=0);
@@ -220,7 +220,11 @@ function createMock(){
           data.range.octaves=(Math.ceil(Math.max(...notes)/100)+12-low)/13.2;
           publish();
         }
-        if(action==='Start'){end=s.cents.length/100;playing=true;cents=s.cents;}
+        if(action==='Start'){end=s.cents.length/100;playing=true;cents=s.cents;shift=s.shift;}
+        if(action==='Transpose'){
+          cents=cents.map(c=>c<0?c:c+100*(s.shift-shift));
+          shift=s.shift;
+        }
         if(action==='Tempo')bpm=s.bpm;
         if(action==='Speed'||action==='Start')speed=s.speed;
         if(action==='Start'||action==='Seek')time=s.position;

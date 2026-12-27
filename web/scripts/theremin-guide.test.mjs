@@ -214,6 +214,21 @@ test('speed changes retain position, looping carries overshoot and restart clear
   p.stop();assert.equal(p.trace.length,1);
   p.restart(11);close(p.time,.5);assert.equal(p.trace.length,0);
 });
+test('transposing plays on where it is, and what was played moves with the guide',()=>{
+  const p=new Performance(song);
+  p.play(0);p.sample(.2,440,.25);
+  const {target,actual,error}=p.trace[0], started=p.audioStart;
+  p.transpose(5);p.transpose(5);
+  assert.equal(p.state,'Playing');
+  assert.equal(p.audioStart,started);
+  assert.equal(p.trace[0].target,target+5);
+  assert.equal(p.trace[0].actual,actual+5);
+  assert.equal(p.trace[0].error,error);
+  p.sample(.3,440,.25);close(p.time,.3);
+  const direct=new Performance(song,5);
+  assert.equal(p.home,direct.home);assert.deepEqual(p.names,direct.names);
+  assert.equal(p.trace[1].target,target+5);
+});
 test('auto-retry ignores silence and caps repeated failures at two replays',()=>{
   for(const amp of [0,.5]){
     const p=new Performance(song);p.autoRetry=true;p.play(0);

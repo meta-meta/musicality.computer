@@ -67,17 +67,31 @@ export class Performance {
   private window: Sample[] = [];
   song: Timeline;
   shift: number;
-  readonly names:string[];
-  readonly home:number;
+  names:string[];
+  home:number;
+  private keyboard:Keyboard;
   readonly tuning:number;
   readonly gainAt:ReturnType<typeof dynamics>;
   constructor(song: Timeline, shift = 0, keyboard:Keyboard=defaultKeyboard) {
     this.song=song;
     this.shift=shift;
+    this.keyboard=keyboard;
     this.home=home({...keyboard,shift});
     this.names=spelling({...keyboard,shift});
     this.tuning=tuningShift(keyboard.a4);
     this.gainAt=dynamics(song,keyboard.song);
+  }
+
+  /** Moves the piece to another key where it is, playing or not. What was played moves too, so it still compares with the guide. */
+  transpose(shift:number) {
+    const by=shift-this.shift;
+    if (!by) return;
+    this.shift=shift;
+    this.home=home({...this.keyboard,shift});
+    this.names=spelling({...this.keyboard,shift});
+    const moved=(samples:Sample[])=>samples.map(s=>({...s,target:s.target+by,actual:s.actual+by}));
+    this.history=moved(this.history);
+    this.trace=moved(this.trace);
   }
 
   seek(time: number, now: number) {

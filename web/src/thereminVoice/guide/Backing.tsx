@@ -21,6 +21,8 @@ const defaults={studio:initial(studio),electric:initial(electric),physical:initi
 export type NativeBacking={
   patch:{voice:number;level:number;parameters:number[]};
   notes:number[];
+  /** When each note's key is let go, before the end where the pedal holds it on: the headset's 3D piano roll. */
+  ups:number[];
   /** The same notes as written, on song time: neither transposed nor tuned. */
   score:PianoNote[];
   ready:boolean;
@@ -151,11 +153,11 @@ export function Backing({context,run,song,onNative,children}:Props) {
       if (pitch>=0 && pitch<=127 && start<end)
         {notes.push(+start.toFixed(5),+end.toFixed(5),pitch,note.velocity);score.push({...note,start,end,up:note.up===undefined?undefined:Math.min(end,note.up)});}
     }
-    onNative({ready:!enabled || !!part,notes,score,patch:{
+    onNative({ready:!enabled || !!part,notes,score,ups:score.map(n=>+(n.up??n.end).toFixed(3)),patch:{
       voice:Object.keys(voices).indexOf(voice),level:enabled && notes.length?level:0,
       parameters:controls.map(c=>model[c.address])
     }});
-  },[onNative,enabled,level,voice,controls,model,loaded,url,run]);
+  },[onNative,enabled,level,voice,controls,model,loaded,url,run,run.shift]);
 
   useEffect(()=>{report('');setStatus('');},[song]);
   useEffect(()=>{

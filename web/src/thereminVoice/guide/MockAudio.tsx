@@ -46,14 +46,10 @@ export default function MockAudio({run,speed,backing}:{run:Performance; speed:nu
     finally {if(mounted.current) setStarting(false);}
   }
 
-  // The backing's notes arrive transposed and tuned; the browser piano wants the written keys and the shift apart.
+  // The browser piano takes the written keys and the shift apart, so a new key does not start it again.
   const shift=run.shift+run.tuning;
-  const flat=JSON.stringify(backing?.notes??[]);
-  const notes=useMemo(()=>{
-    const data=JSON.parse(flat) as number[], result:PianoNote[]=[];
-    for(let i=0;i<data.length;i+=4) result.push({start:data[i],end:data[i+1],pitch:Math.round(data[i+2]-shift),velocity:data[i+3]});
-    return result;
-  },[flat,shift]);
+  const flat=JSON.stringify((backing?.score??[]).map(({start,end,pitch,velocity})=>({start,end,pitch,velocity})));
+  const notes=useMemo(()=>JSON.parse(flat) as PianoNote[],[flat]);
   const voice=backing?.patch.voice??0;
   useEffect(()=>{
     if(!engine || !notes.length) return;

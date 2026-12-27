@@ -8,8 +8,8 @@ export type TabId = 'sound' | 'display' | 'performance' | 'addons';
 export const TABS: {id: TabId; label: string; icon: IconType; palette: string}[] = [
   {id: 'sound', label: 'Sound', icon: LuMusic, palette: 'cyan'},
   {id: 'display', label: 'Display', icon: LuMonitor, palette: 'purple'},
-  {id: 'performance', label: 'Play along', icon: LuGraduationCap, palette: 'orange'},
-  {id: 'addons', label: 'Add-ons', icon: LuPuzzle, palette: 'green'},
+  {id: 'performance', label: 'Play along', icon: LuGraduationCap, palette: 'green'},
+  {id: 'addons', label: 'Add-ons', icon: LuPuzzle, palette: 'orange'},
 ];
 
 /** The Play along tab's look, for anything elsewhere in the menu that belongs to it. */
