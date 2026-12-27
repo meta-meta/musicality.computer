@@ -2,13 +2,13 @@
 ---
 name: Danny Boy
 comment: Theremin guide starter chart. Melody-only; no singer/voicebank required. Underlying song material represented
-  here is intended as public-domain starter material in the U.S. Pitch curves and phoneme timing are intentionally left
-  unauthored.
+  here is intended as public-domain starter material in the U.S. Slides and vibrato are written by
+  scripts/beginner-phrasing.mjs.
 output_dir: Vocal
 cache_dir: UCache
 ustx_version: '0.6'
 resolution: 480
-bpm: 60
+bpm: 42
 beat_per_bar: 4
 beat_unit: 4
 expressions:
@@ -42,7 +42,7 @@ time_signatures:
   beat_unit: 4
 tempos:
 - position: 0
-  bpm: 60
+  bpm: 42
 tracks:
 - phonemizer: OpenUtau.Core.DefaultPhonemizer
   renderer_settings: {}
@@ -70,9 +70,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -84,13 +84,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: -10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -102,13 +102,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -120,13 +120,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -138,13 +138,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -156,13 +156,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -174,13 +174,13 @@ voice_parts:
     tone: 69
     lyric: a
     pitch:
-      data: []
+      data: [{x: -355, y: -50, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -192,13 +192,13 @@ voice_parts:
     tone: 67
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -210,13 +210,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -228,13 +228,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -246,13 +246,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -264,13 +264,13 @@ voice_parts:
     tone: 57
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -286,9 +286,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -300,13 +300,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -178, y: -40, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -318,13 +318,13 @@ voice_parts:
     tone: 65
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: -10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -336,13 +336,13 @@ voice_parts:
     tone: 67
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -354,13 +354,13 @@ voice_parts:
     tone: 69
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -372,13 +372,13 @@ voice_parts:
     tone: 67
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -390,13 +390,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -408,13 +408,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -178, y: 40, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -426,13 +426,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -178, y: -40, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -444,13 +444,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -466,9 +466,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -480,13 +480,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: -10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -498,13 +498,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -516,13 +516,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -534,13 +534,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -552,13 +552,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -570,13 +570,13 @@ voice_parts:
     tone: 69
     lyric: a
     pitch:
-      data: []
+      data: [{x: -355, y: -50, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -588,13 +588,13 @@ voice_parts:
     tone: 67
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -606,13 +606,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -624,13 +624,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -642,13 +642,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -660,13 +660,13 @@ voice_parts:
     tone: 57
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -682,9 +682,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -696,13 +696,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: -10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -714,13 +714,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -732,13 +732,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -750,13 +750,13 @@ voice_parts:
     tone: 65
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: -10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -768,13 +768,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: 10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -786,13 +786,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -804,13 +804,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -822,13 +822,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -840,13 +840,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -862,9 +862,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -876,13 +876,13 @@ voice_parts:
     tone: 69
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -894,13 +894,13 @@ voice_parts:
     tone: 71
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -912,13 +912,13 @@ voice_parts:
     tone: 72
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: -10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -930,13 +930,13 @@ voice_parts:
     tone: 71
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: 10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -952,9 +952,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -966,13 +966,13 @@ voice_parts:
     tone: 69
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -984,13 +984,13 @@ voice_parts:
     tone: 67
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1002,13 +1002,13 @@ voice_parts:
     tone: 69
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1020,13 +1020,13 @@ voice_parts:
     tone: 67
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1038,13 +1038,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1056,13 +1056,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -178, y: 40, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1078,9 +1078,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1092,13 +1092,13 @@ voice_parts:
     tone: 69
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1110,13 +1110,13 @@ voice_parts:
     tone: 71
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1128,13 +1128,13 @@ voice_parts:
     tone: 72
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: -10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1146,13 +1146,13 @@ voice_parts:
     tone: 71
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: 10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1168,9 +1168,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1182,13 +1182,13 @@ voice_parts:
     tone: 69
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1200,13 +1200,13 @@ voice_parts:
     tone: 67
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1218,13 +1218,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1236,13 +1236,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1258,9 +1258,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1276,9 +1276,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1294,9 +1294,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1308,13 +1308,13 @@ voice_parts:
     tone: 76
     lyric: a
     pitch:
-      data: []
+      data: [{x: -464, y: -90, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1326,13 +1326,13 @@ voice_parts:
     tone: 74
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1348,9 +1348,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1362,13 +1362,13 @@ voice_parts:
     tone: 72
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1380,13 +1380,13 @@ voice_parts:
     tone: 69
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1398,13 +1398,13 @@ voice_parts:
     tone: 72
     lyric: a
     pitch:
-      data: []
+      data: [{x: -285, y: -30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1416,13 +1416,13 @@ voice_parts:
     tone: 67
     lyric: a
     pitch:
-      data: []
+      data: [{x: -200, y: 50, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1434,13 +1434,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1452,13 +1452,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -178, y: 40, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1474,9 +1474,9 @@ voice_parts:
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1488,13 +1488,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: -10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1506,13 +1506,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1524,13 +1524,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1542,13 +1542,13 @@ voice_parts:
     tone: 69
     lyric: a
     pitch:
-      data: []
+      data: [{x: -355, y: -50, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1560,13 +1560,13 @@ voice_parts:
     tone: 67
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1578,13 +1578,13 @@ voice_parts:
     tone: 64
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1596,13 +1596,13 @@ voice_parts:
     tone: 62
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1614,13 +1614,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: 20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1632,13 +1632,13 @@ voice_parts:
     tone: 57
     lyric: a
     pitch:
-      data: []
+      data: [{x: -156, y: 30, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1650,13 +1650,13 @@ voice_parts:
     tone: 59
     lyric: a
     pitch:
-      data: []
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
-      period: 180
-      depth: 35
-      in: 20
+      period: 190
+      depth: 24
+      in: 35
       out: 20
       shift: 0
       drift: 0
@@ -1668,13 +1668,13 @@ voice_parts:
     tone: 60
     lyric: a
     pitch:
-      data: []
+      data: [{x: -112, y: -10, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
-      length: 0
-      period: 180
-      depth: 35
-      in: 20
+      length: 60
+      period: 190
+      depth: 30
+      in: 35
       out: 20
       shift: 0
       drift: 0

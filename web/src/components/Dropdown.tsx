@@ -1,4 +1,4 @@
-import {createListCollection, Portal, Select} from '@chakra-ui/react';
+import {Box, createListCollection, Portal, Select} from '@chakra-ui/react';
 import {Children, Fragment, isValidElement, useMemo} from 'react';
 import type {AriaAttributes, CSSProperties, ReactNode} from 'react';
 
@@ -10,6 +10,8 @@ type Props = AriaAttributes & {
   children?: ReactNode;
   /** Shown while value is none of the items. It is not in the list, so it cannot be chosen. */
   placeholder?: string;
+  /** As wide as the longest choice, so any of them reads in full and the width never changes. */
+  fitChoices?: boolean;
   disabled?: boolean;
   style?: CSSProperties;
   className?: string;
@@ -43,7 +45,7 @@ function runs(items: Item[]) {
   return result;
 }
 
-export function Dropdown({value, onValueChange, items, children, placeholder, disabled, style, className, ...aria}: Props) {
+export function Dropdown({value, onValueChange, items, children, placeholder, fitChoices, disabled, style, className, ...aria}: Props) {
   // Prefix keys so an empty value (e.g. beginning of piece) is a selectable item.
   const collection = useMemo(() => createListCollection({
     items: items?.map(item => typeof item === 'string' ? {label: item, value: item} : item) ?? options(children),
@@ -60,7 +62,11 @@ export function Dropdown({value, onValueChange, items, children, placeholder, di
     positioning={{placement: 'bottom-start', strategy: 'fixed', gutter: 4, overflowPadding: 8}}>
     <Select.Control>
       <Select.Trigger {...aria} className={className} fontSize="inherit" color="inherit" gap={2} px={2}>
-        <Select.ValueText truncate placeholder={placeholder}/>
+        {/* The recipe caps the text at 80% of the trigger. Every choice is laid out, unseen, under the shown one to set the width. */}
+        <Box display="grid" flex="1" minW={0} textAlign="start">
+          <Select.ValueText truncate maxW="100%" gridArea="1 / 1" placeholder={placeholder}/>
+          {fitChoices && collection.items.map(item => <Box key={item.value} aria-hidden gridArea="1 / 1" height={0} overflow="hidden" visibility="hidden" whiteSpace="nowrap">{item.label}</Box>)}
+        </Box>
         <Select.Indicator flexShrink={0}/>
       </Select.Trigger>
     </Select.Control>

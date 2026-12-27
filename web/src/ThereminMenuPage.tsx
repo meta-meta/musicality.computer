@@ -5,6 +5,7 @@ import {SPACE_SHADE, TABS, VOICE_SHADE, sectionColors, type TabId} from './there
 import {WithButtons} from './thereminMenu/ControllerButton.tsx';
 import {MenuSection} from './thereminMenu/MenuChrome.tsx';
 import {PresetList} from './thereminMenu/PresetList.tsx';
+import {ToggleRow} from './thereminMenu/SettingRow.tsx';
 import {Dropdown} from './components/Dropdown.tsx';
 import {useFolded} from './thereminMenu/useFolded.ts';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -31,7 +32,7 @@ import {SETTINGS_KEY, readSettings} from './acoustics/model.ts';
 import {SPACE_PARAM_SET, withSpaceValues} from './acoustics/spaceParams.ts';
 import {MenuClient, listenToMenu, readCurrent, writeCurrent} from './thereminMenu/headset.ts';
 import type {AddOn, Current, InstrumentPreset, ListKind, MenuLists, MenuReply, PitchRange, PresetHolds, PresetInfo, ToggleId, Toggles} from './thereminMenu/headset.ts';
-import {home, readKeyboard, saveKeyboard} from './thereminVoice/guide/keyboard.ts';
+import {addKeyboardNames, home, readKeyboard, saveKeyboard} from './thereminVoice/guide/keyboard.ts';
 import './components/ratePicker/ratePicker.css';
 import './thereminVoice/thereminVoice.css';
 
@@ -125,22 +126,6 @@ function Locked({addon, what, onGet}: {addon?: AddOn; what: string; onGet: (addo
       <Box color="green.fg"><Icon/></Box>
       <Text flex="1" fontSize="sm">{what} with {addon.name}</Text>
       <Button size="xs" variant="outline" colorPalette="green" onClick={() => onGet(addon)}>Store</Button>
-    </Flex>
-  );
-}
-
-// A detail may name controller buttons as [A], [Y] and so on.
-function ToggleRow({label, detail, checked, disabled, onChange}: {
-  label: string; detail?: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void;
-}) {
-  return (
-    <Flex gap={2} alignItems="center" borderWidth="1px" borderRadius="md" px={3} py={2} bg="bg">
-      <Box flex="1">
-        <Text>{label}</Text>
-        {detail && <Text fontSize="xs" color="fg.muted"><WithButtons text={detail}/></Text>}
-      </Box>
-      <Switch size="md" checked={checked} disabled={disabled} aria-label={label}
-        onCheckedChange={event => onChange(event.checked)}/>
     </Flex>
   );
 }
@@ -322,7 +307,7 @@ export default function ThereminMenuPage() {
   useEffect(() => listenToMenu((reply: MenuReply) => {
     setConnected(true);
     setAddons(reply.addons ?? []);
-    // The performance guide's answers (op 'guide') skip the lists, switches and Sound Lab to stay
+    // The melody guide's answers (op 'guide') skip the lists, switches and Sound Lab to stay
     // cheap, but Unity's JsonUtility still writes them, as empty lists and all-false switches, so they
     // must not overwrite the real ones (they hid the pitch line, amplitude viz and mirror).
     if (reply.op !== 'guide') {
@@ -342,6 +327,8 @@ export default function ThereminMenuPage() {
     const timer = window.setTimeout(() => setWaited(true), 2000);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(addKeyboardNames, []);
 
   const run = async (done: string, action: () => Promise<void>) => {
     setBusy(true);
@@ -607,16 +594,19 @@ export default function ThereminMenuPage() {
             <Stack gap={3}>
               <Section id="controllers" title="Controllers" icon={LuGamepad2} {...section('purple', 0, 5)}>
                 {!toggles ? waiting : <>
-                  <ToggleRow label="Controller models" checked={toggles.controllerModels}
+                  <ToggleRow label="Controller models" detail="Shows a 3D model of each controller in its place." checked={toggles.controllerModels}
                     onChange={on => toggle('controllerModels', on)}/>
-                  <ToggleRow label="Controller tooltips" detail="Labels on the buttons that do something right now."
+                  <ToggleRow label="Controller tooltips" detail="Labels each button with its current assignment."
                     checked={toggles.controllerTooltips} onChange={on => toggle('controllerTooltips', on)}/>
                 </>}
               </Section>
-              <Section id="viz" title="Theremin viz" icon={LuActivity} {...section('purple', 1, 5)}>
+              <Section id="viz" title="Pitch and volume displays" icon={LuActivity} {...section('purple', 1, 5)}>
                 {!toggles ? waiting : <>
-                  <ToggleRow label="Pitch line" detail="Coloured note marks along the pitch antenna, over piano-key shading." checked={toggles.freqViz} onChange={on => toggle('freqViz', on)}/>
-                  <ToggleRow label="Amplitude viz" checked={toggles.ampViz} onChange={on => toggle('ampViz', on)}/>
+                  <ToggleRow label="Pitch line" detail="Shows where each note is in the air between the pitch antenna and your hand. The longest marks, in red, are the home note."
+                    checked={toggles.freqViz} onChange={on => toggle('freqViz', on)}/>
+                  <ToggleRow label="Pitch line labels" detail="Names the notes under the pitch line, as in the preview below."
+                    checked={!!toggles.freqLabels} disabled={!toggles.freqViz} onChange={on => toggle('freqLabels', on)}/>
+                  <ToggleRow label="Amplitude curve" detail="Shows how loud each height above the volume antenna is: the wider the line, the louder. The lines below your hand light up." checked={toggles.ampViz} onChange={on => toggle('ampViz', on)}/>
                 </>}
               </Section>
               <Section id="labels" title="Labels" icon={LuTag} {...section('purple', 2, 5)}>
@@ -628,9 +618,10 @@ export default function ThereminMenuPage() {
               </Section>
               <Section id="scene" title="Scene" icon={LuScanFace} {...section('purple', 4, 5)}>
                 {!toggles ? waiting : <>
-                  <ToggleRow label="Waveform" checked={toggles.waveform} onChange={on => toggle('waveform', on)}/>
+                  <ToggleRow label="Waveform" detail="A live picture of the sound wave you are making. Grab it to move it, or use two hands to resize it." checked={toggles.waveform} onChange={on => toggle('waveform', on)}/>
                   {toggles.mirrorAvailable && (
-                    <ToggleRow label="Mirror" detail="[Y] shows and hides it; pointing at it, [Y] shows its size handles." checked={toggles.mirror}
+                    <ToggleRow label="Mirror" detail="Shows the mixed reality visuals in a real mirror when you stand in front of one. You need to place it by hand over the actual mirror in your space. [Y] shows and hides it; point at it and press [Y] for its size handles."
+                      checked={toggles.mirror}
                       onChange={on => toggle('mirror', on)}/>
                   )}
                 </>}
@@ -639,7 +630,7 @@ export default function ThereminMenuPage() {
           </Tabs.Content>
 
           <Tabs.Content value="performance">
-            <Section id="guide" title="Performance guide" icon={LuWaves} {...section('orange', 0, 1)}>
+            <Section id="guide" title="Melody guide" icon={LuWaves} {...section('orange', 0, 1)}>
               <StudentGuide embedded/>
             </Section>
           </Tabs.Content>

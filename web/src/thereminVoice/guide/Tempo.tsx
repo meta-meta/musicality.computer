@@ -1,4 +1,5 @@
-import {Button, Flex} from '@chakra-ui/react';
+import {Flex, IconButton, Text} from '@chakra-ui/react';
+import {LuRotateCcw} from 'react-icons/lu';
 import {PracticeTempoInput} from '../../lumatone/practice/PracticeTempoInput.tsx';
 import {SPEED_MIN,SPEED_MAX} from './performance.ts';
 
@@ -8,12 +9,13 @@ import {SPEED_MIN,SPEED_MAX} from './performance.ts';
  */
 export function Tempo({base,speed,onChange,disabled=false}:{base:number; speed:number; onChange:(speed:number)=>void; disabled?:boolean}) {
   const original=Number(base.toFixed(1));
-  return <Flex as="span" align="center" gap={1} display="inline-flex">
+  return <Flex as="span" align="center" gap={2} display="inline-flex">
     Tempo
-    <PracticeTempoInput label="Guide tempo" bpm={Number((base*speed).toFixed(1))} disabled={disabled}
+    <PracticeTempoInput label="Guide tempo" bpm={Number((base*speed).toFixed(1))} disabled={disabled} unit="BPM"
       min={Math.ceil(base*SPEED_MIN)} max={Math.floor(base*SPEED_MAX)} plain={original}
       onChange={bpm=>onChange(bpm===original?1:Math.max(SPEED_MIN,Math.min(SPEED_MAX,bpm/base)))}/>
-    BPM · {speed===1?'1×':speed.toFixed(2)+'×'}
-    {speed!==1 && <Button size="xs" variant="ghost" disabled={disabled} onClick={()=>onChange(1)}>Piece tempo {original}</Button>}
+    <Text as="span" color="fg.muted">({Number(speed.toFixed(2))}× piece tempo)</Text>
+    {speed!==1 && <IconButton size="xs" variant="ghost" aria-label={`Back to the piece's tempo, ${original} BPM`}
+      title={`Back to the piece's tempo, ${original} BPM`} disabled={disabled} onClick={()=>onChange(1)}><LuRotateCcw/></IconButton>}
   </Flex>;
 }

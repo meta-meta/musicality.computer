@@ -478,7 +478,7 @@ export default function ThereminVoicePage() {
             <Heading as="h2" size="md">Browser audition</Heading>
             <Text fontSize="xs" color="fg.muted">Web only, not part of the headset panel on the right.</Text>
           </Box>
-          <Button asChild variant="outline" size="xs"><RouterLink to="/theremin/performance">Performance page</RouterLink></Button>
+          <Button asChild variant="outline" size="xs"><RouterLink to="/theremin/performance">Melody guide</RouterLink></Button>
           <ColorModeButton/>
         </Flex>
         <Stack gap={2}>

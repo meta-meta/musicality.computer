@@ -23,6 +23,10 @@ type Tracks=ReturnType<typeof readBacking>;
 const voices={studio:'Studio piano',electric:'DX7-style EP',physical:'Physical piano'};
 
 const storageKey='theremin.piano.v1';
+// The physical model was revised on 2026-12-26 with new defaults. In settings saved before that (without
+// this revision), a control still at its old default moves to the new one; anything the player set stays.
+const REVISION=2;
+const OLD_PHYSICAL:Record<string,number>={'/Guide_Piano/Detune':2.77,'/Guide_Piano/Second_string':48,'/Guide_Piano/Strike_position':13.5};
 function readPiano(){
   const settings={enabled:false,voice:'studio' as keyof typeof voices,level:.34,models:structuredClone(defaults)};
   try {
@@ -34,6 +38,7 @@ function readPiano(){
     for(const voice of Object.keys(voices) as (keyof typeof voices)[]){
       for(const {address,min,max} of panels[voice]){
         const value=data.models?.[voice]?.[address];
+        if(voice==='physical' && data.revision!==REVISION && value===OLD_PHYSICAL[address])continue;
         if(Number.isFinite(value) && value>=min && value<=max)settings.models[voice][address]=value;
       }
     }
@@ -56,7 +61,7 @@ export function Backing({context,run,song,localName,onNative}:Props) {
   const [status,setStatus]=useState('');
   const [models,setModels]=useState(saved.models);
   useEffect(()=>{
-    try {localStorage.setItem(storageKey,JSON.stringify({voice,level,models,enabled}));}
+    try {localStorage.setItem(storageKey,JSON.stringify({revision:REVISION,voice,level,models,enabled}));}
     catch { /* Session only. */ }
   },[voice,level,models,enabled]);
   const controls=panels[voice], model=models[voice];
@@ -150,7 +155,7 @@ export function Backing({context,run,song,localName,onNative}:Props) {
     <label><input type="checkbox" checked={enabled && available} disabled={!available}
       onChange={e=>{enable(e.target.checked);report('');}}/> Piano backing</label>
     {enabled && <>
-      <Dropdown aria-label="Piano sound" value={voice} onValueChange={choiceValue =>select(choiceValue as keyof typeof voices)}>
+      <Dropdown aria-label="Piano sound" fitChoices value={voice} onValueChange={choiceValue =>select(choiceValue as keyof typeof voices)}>
         {Object.entries(voices).map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </Dropdown>
       <label>Level <input aria-label="Piano level" type="range" min={0} max={.6} step={.01}

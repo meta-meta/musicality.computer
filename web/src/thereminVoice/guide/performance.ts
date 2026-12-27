@@ -4,6 +4,8 @@ import {evaluate, type Timeline} from './timeline.ts';
 
 /** The guide plays from 1/16 to 4 times a piece's own timing; Unity's guide accepts the same range. */
 export const SPEED_MIN=1/16, SPEED_MAX=4;
+/** The furthest the guide transposes a piece, in semitones either way: two octaves. */
+export const TRANSPOSE_MAX=24;
 
 export const midi = (hz: number) => 69 + 12 * Math.log2(hz / 440);
 export const grade = (cents: number) => cents <= 25 ? 'Perfect' : cents <= 50 ? 'Good' : cents <= 100 ? 'Okay' : 'Miss';

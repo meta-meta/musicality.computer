@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import {useEffect, useState} from 'react';
+import type {CSSProperties} from 'react';
 import {PopoverBody, PopoverContent, PopoverRoot, PopoverTrigger} from '../../components/chakra-ui/popover.tsx';
 import RatePicker from '../../components/ratePicker/RatePicker.tsx';
 import {defaultPickerSettings, validatePickerSettings} from '../../components/ratePicker/landmarks.ts';
@@ -51,20 +52,23 @@ function TempoDial({bpm, onChange, label, min, max}: {bpm: number; onChange: (va
     onChange={hertz => onChange(Number((hertz * 60).toFixed(6)))}/>;
 }
 
+/** The look of a button that opens a dial. */
+export const dialButtonStyle = (disabled: boolean): CSSProperties => ({minWidth: 65, padding: '2px 8px', border: '1px solid var(--chakra-colors-border)', borderRadius: 4, fontVariantNumeric: 'tabular-nums', textAlign: 'left', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.5 : 1});
+
 /**
  * min and max are in BPM; they default to the practice range, 10–420. With `plain` (the BPM at 12 o'clock),
- * the dial is the plain user-facing one for that range.
+ * the dial is the plain user-facing one for that range. `unit` names the unit inside the button, for controls with no label after it.
  */
-export function PracticeTempoInput({bpm, onChange, disabled, label = 'Tempo', min = MIN_BPM, max = MAX_BPM, plain}: {
-  bpm: number; onChange: (value: number) => void; disabled: boolean; label?: string; min?: number; max?: number; plain?: number;
+export function PracticeTempoInput({bpm, onChange, disabled, label = 'Tempo', min = MIN_BPM, max = MAX_BPM, plain, unit}: {
+  bpm: number; onChange: (value: number) => void; disabled: boolean; label?: string; min?: number; max?: number; plain?: number; unit?: string;
 }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {if (disabled) setOpen(false);}, [disabled]);
   return <PopoverRoot open={open} onOpenChange={event => setOpen(event.open)} lazyMount unmountOnExit positioning={{placement: 'bottom-start'}}>
     <PopoverTrigger asChild>
       <button type="button" aria-label={`${label}: ${Number(bpm.toFixed(3))} BPM. Open tempo dial`} data-tempo-trigger="true" disabled={disabled}
-        style={{minWidth: 65, padding: '2px 8px', border: '1px solid var(--chakra-colors-border)', borderRadius: 4, fontVariantNumeric: 'tabular-nums', textAlign: 'left', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.5 : 1}}>
-        {Number(bpm.toFixed(2))}
+        style={dialButtonStyle(disabled)}>
+        {Number(bpm.toFixed(2))}{unit && <span style={{marginLeft: 8, color: 'var(--chakra-colors-fg-muted)'}}>{unit}</span>}
       </button>
     </PopoverTrigger>
     <PopoverContent width="300px" maxWidth="calc(100vw - 16px)">

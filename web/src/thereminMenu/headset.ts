@@ -41,7 +41,7 @@ export type PitchRange = {saved: boolean; lowestHz: number; octaves: number; dis
 export const highestHz = (lowestHz: number, octaves: number) => lowestHz * 2 ** (octaves * 1.1);
 
 /** The headset's scene switches (ThereminSceneToggles). */
-export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'ampViz' | 'mirror' | 'controllerModels' | 'controllerTooltips';
+export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'freqLabels' | 'ampViz' | 'mirror' | 'controllerModels' | 'controllerTooltips';
 export type Toggles = Record<ToggleId, boolean> & {ghostHandsOwned: boolean; mirrorAvailable: boolean};
 
 /** Which of the optional settings an instrument preset holds; none are sent for other presets. */
@@ -102,7 +102,7 @@ export type MenuReply = MenuLists & {
 type MenuWindow = Window & {__thereminMenuInbox?: MenuReply[]; __thereminPageId?: string};
 const menuWindow = () => window as MenuWindow;
 
-// Every listener on the page gets every answer (the menu and the performance guide each listen), and
+// Every listener on the page gets every answer (the menu and the melody guide each listen), and
 // one that starts late gets the last answer, which carries the lists, add-ons and switches.
 const listeners = new Set<(reply: MenuReply) => void>();
 let lastReply: MenuReply | null = null;

@@ -40,6 +40,8 @@ interface Props {
   maxPrecision?: number
   /** For a user-facing control: hide the scale chip, the 12 o'clock reference, the RATE label and the help text. Off by default. */
   bare?: boolean
+  /** The handle's colour, to tie the dial to something drawn in that colour. */
+  handleColor?: string
   /** Called by a click on the 12 o'clock arrow or a double-click on the dial; with it the arrow is a button. */
   onReset?: () => void
   onChange: (frequency: number, historyGroup?: string) => void
@@ -48,7 +50,7 @@ interface Props {
 interface PointerPreview { x: number; y: number; centerX: number; centerY: number; trackRadius: number }
 
 // The sounding rate, clock orientation, and snapping grid are independent quantities.
-export default function RatePicker({ value, min, max, label, kind, settings: configuredSettings, onSettingsChange, unit, onUnitChange, disabled = false, rateContext, valueDescription, landmarkRootHz, showPrecision = true, showOctaveButtons = true, showConfiguration = true, ticksInRange = false, showDragCaption = true, maxPrecision = MAX_PRECISION, bare = false, onReset, compact, onChange }: Props) {
+export default function RatePicker({ value, min, max, label, kind, settings: configuredSettings, onSettingsChange, unit, onUnitChange, disabled = false, rateContext, valueDescription, landmarkRootHz, showPrecision = true, showOctaveButtons = true, showConfiguration = true, ticksInRange = false, showDragCaption = true, maxPrecision = MAX_PRECISION, bare = false, handleColor, onReset, compact, onChange }: Props) {
   const settings = landmarkRootHz === undefined ? configuredSettings : { ...configuredSettings, tuningRoot: 'custom' as const, customTuningHz: landmarkRootHz }
   const id = useId()
   const valueRef = useRef(value)
@@ -236,7 +238,7 @@ export default function RatePicker({ value, min, max, label, kind, settings: con
         onPointerMove={move} onPointerUp={finishDrag}
         onPointerCancel={() => { drag.current = null; setPointer(null) }}
         onLostPointerCapture={() => { drag.current = null; setPointer(null) }}>
-        <RateRing handle={handle} ticks={ticks}/>
+        <RateRing handle={handle} ticks={ticks} handleColor={handleColor}/>
       </svg>
       <div className="frequency-center">
         {!bare && <span className="frequency-center-label">RATE</span>}

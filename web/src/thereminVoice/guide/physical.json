@@ -5,7 +5,7 @@
     "min": 0,
     "max": 12,
     "step": 0.01,
-    "init": 2.77
+    "init": 0.8
   },
   {
     "label": "Felt noise",
@@ -29,7 +29,7 @@
     "min": 0,
     "max": 100,
     "step": 1,
-    "init": 48
+    "init": 45
   },
   {
     "label": "Stiffness",
@@ -45,12 +45,20 @@
     "min": 4,
     "max": 38,
     "step": 0.5,
-    "init": 13.5
+    "init": 12.5
   },
   {
     "label": "String decay",
     "address": "/Guide_Piano/String_decay",
     "min": 25,
+    "max": 200,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Soundboard",
+    "address": "/Piano_Soundboard/Soundboard",
+    "min": 0,
     "max": 200,
     "step": 1,
     "init": 100

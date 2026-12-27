@@ -18,6 +18,8 @@ type Props = {
   max: number;
   perTurn: number;
   initial: number;
+  /** Whole steps only, such as semitones: values snap to it, the arrow keys move by it, and a tick marks each one around the dial. */
+  step?: number;
   /** Shown under the readout, such as a note name or the value in other terms. */
   detail?: string;
   /** Shown beside the readout and the range, never part of the typed value. */
@@ -38,7 +40,7 @@ const formatNumber = (value: number) => {
   return String(Number(text));
 };
 
-export function SpiralDial({label, value, min, max, perTurn, initial, detail, unit, format = formatNumber, parse, onChange}: Props) {
+export function SpiralDial({label, value, min, max, perTurn, initial, step, detail, unit, format = formatNumber, parse, onChange}: Props) {
   const dialRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{turns: ReturnType<typeof trackTurns>; start: number; x: number; y: number; radius: number; moved: boolean} | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -54,7 +56,7 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, un
 
   const clamp = (next: number) => Math.min(max, Math.max(min, next));
   const emit = (next: number) => {
-    const clamped = clamp(next);
+    const clamped = clamp(step ? Math.round(next / step) * step : next);
     if (Number.isFinite(clamped) && clamped !== value) onChange(clamped);
   };
 
@@ -91,10 +93,10 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, un
   };
 
   const keyDown = (event: KeyboardEvent<SVGSVGElement>) => {
-    const step = event.shiftKey ? perTurn / 96 : perTurn / 24;
+    const by = step ?? (event.shiftKey ? perTurn / 96 : perTurn / 24);
     const moves: Record<string, () => number> = {
-      ArrowRight: () => value + step, ArrowUp: () => value + step,
-      ArrowLeft: () => value - step, ArrowDown: () => value - step,
+      ArrowRight: () => value + by, ArrowUp: () => value + by,
+      ArrowLeft: () => value - by, ArrowDown: () => value - by,
       PageUp: () => value + perTurn / 4, PageDown: () => value - perTurn / 4,
       Home: () => min, End: () => max,
     };
@@ -149,6 +151,9 @@ export function SpiralDial({label, value, min, max, perTurn, initial, detail, un
           <path d={pathBetween(min, max)} className="spiral-dial-track-back"/>
           <path d={pathBetween(min, max)} className="frequency-ring"/>
           <path d={pathBetween(min, value)} className="spiral-dial-fill"/>
+          {step && Array.from({length: Math.round(perTurn / step) - 1}, (_, i) => (
+            <line key={i} x1="120" y1="8" x2="120" y2="13" className="frequency-tick-major" transform={`rotate(${(i + 1) * step / perTurn * 360} 120 120)`}/>
+          ))}
           <path d="M 116 13 L 120 7 L 124 13 Z" className="rate-clock-notch"/>
           <circle cx={handle.x} cy={handle.y} r="10" className="frequency-handle"/>
           <circle cx={handle.x} cy={handle.y} r="3" className="frequency-handle-center"/>

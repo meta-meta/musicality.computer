@@ -5,7 +5,7 @@ import {loadUstx, evaluate} from '../src/thereminVoice/guide/timeline.ts';
 import {midi, grade, Performance, repeatGain} from '../src/thereminVoice/guide/performance.ts';
 
 for (const [name,count,ticks,bpm,pickup,firstPitch] of [
-  ['Happy Birthday',25,14400,100,960,69], ['Amazing Grace',35,24480,100,960,62], ['Danny Boy',90,32640,60,1200,59]
+  ['Happy Birthday',25,14400,100,960,69], ['Amazing Grace',35,24480,60,960,62], ['Danny Boy',90,32640,42,1200,59]
 ]) test(name,()=>{
   const song=loadUstx(readFileSync(new URL('../src/thereminVoice/guide/'+name+'.ustx',import.meta.url),'utf8')).compile();
   assert.equal(song.notes.length,count);
@@ -224,7 +224,7 @@ test('auto-retry ignores silence and caps repeated failures at two replays',()=>
 });
 
 import midiFile from 'midi-file';
-import {readBacking,PianoCursor,PianoSchedule} from '../src/thereminVoice/guide/midi.ts';
+import {PIANO_VOICES,readBacking,PianoCursor,PianoSchedule} from '../src/thereminVoice/guide/midi.ts';
 
 test('all sixteen piano accompaniments use the melody clock, pickup and duration',()=>{
   for(const file of readdirSync(guideDir).filter(f=>f.endsWith('.ustx'))){
@@ -237,6 +237,10 @@ test('all sixteen piano accompaniments use the melody clock, pickup and duration
     else assert.ok(Math.abs(song.notes[0].start-track.notes[0].start)<.0001,file);
     assert.ok(track.notes.every(n=>n.start<n.end && n.end<=song.duration+.001),file);
     assert.ok(track.notes.some((n,i)=>i>0 && n.start<track.notes[i-1].end),file);
+    // The pedalled notes, with their 0.24 s releases, never outnumber the voices, so none is cut off.
+    let sounding=0;
+    for(const [,step] of track.notes.flatMap(n=>[[n.start,1],[n.end+.24,-1]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]))
+      assert.ok((sounding+=step)<=PIANO_VOICES,file);
     const cursor=new PianoCursor(track.notes);
     assert.equal(cursor.at(song.duration).size,0);
     assert.ok(cursor.at(track.notes[0].start+.05).size>0);
@@ -383,6 +387,13 @@ test('key signatures distinguish enharmonic tonics and follow the displayed keyb
   assert.match(describeKey(vocalise),/C♯ minor · Home note C ·/);
   assert.equal(scale({...vocalise,mode:'song'},[0,2,3,5,7,8,10]),'C D E♭ F G A♭ B♭');
   assert.equal(scale({...vocalise,mode:'song',relative:true},[9,11,0,2,4,5,7]),'A B C D E F G');
+  const all=k=>spelling(k).join(' ');
+  // C and any home note read as the key of C: flats, but F♯. With no piece, concert names follow the home note's key.
+  assert.equal(all(defaultKeyboard),'C D♭ D E♭ E F F♯ G A♭ A B♭ B');
+  assert.equal(all({...defaultKeyboard,mode:'custom',custom:2}),'C D♭ D E♭ E F F♯ G A♭ A B♭ B');
+  assert.equal(spelling({...defaultKeyboard,mode:'custom',custom:2},0).join(' '),'C C♯ D E♭ E F F♯ G G♯ A B♭ B');
+  assert.equal(all({...clair}),'C D♭ D E♭ E F G♭ G A♭ A B♭ B');
+  assert.equal(all({...clair,song:'Arabesque No. 1'}),'C C♯ D D♯ E F F♯ G G♯ A A♯ B');
   assert.equal(scale({...clair,shift:5},[6,8,10,11,1,3,5]),'F♯ G♯ A♯ B C♯ D♯ E♯');
 });
 
@@ -394,5 +405,19 @@ test('reference tempo is the marked BPM for steady songs and the average pace un
     const song=loadUstx(text).compile();
     const bpms=JSON.parse(text).tempos.map(t=>t.bpm);
     assert.ok(song.bpm>Math.min(...bpms) && song.bpm<Math.max(...bpms),name);
+  }
+});
+
+test('beginner slides land on the beat and leave repeated notes and entrances clean',()=>{
+  for(const name of ['Happy Birthday','Amazing Grace','Danny Boy']){
+    const song=loadUstx(readFileSync(new URL(name+'.ustx',guideDir),'utf8')).compile();
+    song.notes.forEach((n,i)=>{
+      close(song.pitchAt(n.start),n.pitch);
+      const prev=song.notes[i-1];
+      if(!prev || prev.end!==n.start) return;
+      const middle=song.pitchAt(n.start-.05,i-1);
+      if(prev.pitch===n.pitch) assert.equal(n.expression.bend.points.length,0,name);
+      else assert.ok(Math.abs(middle-prev.pitch)>.1 && n.joined,name+' '+i);
+    });
   }
 });

@@ -257,7 +257,7 @@ export function Home() {
             <Card.Header>Theremin</Card.Header>
             <Card.Body>
               <Link asChild textDecoration="underline">
-                <RouterLink to="/theremin/performance">Theremin performance guide</RouterLink>
+                <RouterLink to="/theremin/performance">Theremin melody guide</RouterLink>
               </Link>
             </Card.Body>
           </Card.Root>

@@ -50,7 +50,7 @@ function App() {
           <Route path="/spiral" element={<Suspense fallback={<div>Loading spiral spectrogram…</div>}><SpiralSpectrogramPage/></Suspense>}/>
           <Route path="/spiral/stereo" element={<Suspense fallback={<div>Loading spiral spectrogram…</div>}><SpiralStereoPage/></Suspense>}/>
           <Route path="/theremin/menu" element={<Suspense fallback={<div>Loading menu…</div>}><ThereminMenuPage/></Suspense>}/>
-          <Route path="/theremin/performance" element={<Suspense fallback={<div>Loading performance guide…</div>}><ThereminPerformancePage/></Suspense>}/>
+          <Route path="/theremin/performance" element={<Suspense fallback={<div>Loading melody guide…</div>}><ThereminPerformancePage/></Suspense>}/>
           <Route path="/theremin/voice" element={<Suspense fallback={<div>Loading theremin voice…</div>}><ThereminVoicePage/></Suspense>}/>
           <Route path="/sitar/string" element={<Suspense fallback={<div>Loading sitar string…</div>}><SitarStringPage/></Suspense>}/>
           <Route path="/acoustics" element={<Suspense fallback={<div>Loading acoustics…</div>}><AcousticsPage/></Suspense>}/>

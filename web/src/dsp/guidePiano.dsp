@@ -39,23 +39,34 @@ electric = .21*v*damp*(pair(1,1,2.4,.55)*decay(1.65*epTime)
   +chorusLevel*pair(pow(2,epTune/1200),3,2.1,.42)*decay(1.1*epTime)
   +tine*pair(2,14,3.7,.075)*decay(.28*tineTime));
 
-// Hammer impulse excites inharmonic, lossy string modes. Strike position
-// determines coupling. A second string creates beats as the sound decays.
+// Hammer impulse excites inharmonic, lossy string modes. Strike position determines coupling. A harder
+// strike opens the hammer's filter, so it is brighter as well as louder. High modes die sooner, and a
+// second, quieter string rings on after the first: the piano's two-stage decay.
 hardness = hslider("Hammer hardness",100,30,180,1)/100;
-strike = hslider("Strike position",13.5,4,38,.5)/100;
+strike = hslider("Strike position",12.5,4,38,.5)/100;
 ring = hslider("String decay",100,25,200,1)/100;
 stiffness = hslider("Stiffness",100,0,300,1)/100;
-unison = hslider("Second string",48,0,100,1)/100;
-spread = hslider("Detune",2.77,0,12,.01);
+unison = hslider("Second string",45,0,100,1)/100;
+spread = hslider("Detune",.8,0,12,.01);
 noiseLevel = hslider("Felt noise",8,0,40,1)/100;
-hammer = hit : fi.lowpass(2,min(.38*ma.SR,hardness*(1400+6500*v*v)));
-mode(n,ratio) = pm.modeFilter(min(.44*ma.SR,hz),life,coupling,hammer)
-with {
-    hz = f*ratio*n*sqrt(1+.00024*stiffness*(n*n-1));
-    life = .08+g*8*ring/(1+.26*n+f/480);
-    coupling = safe(hz)*sin(ma.PI*strike*n)/pow(n,1.25);
-};
-physical = .135*v*damp*(sum(i,12,mode(i+1,1))+unison*sum(i,5,mode(i+1,pow(2,spread/1200)))+noiseLevel*felt(1));
+octave = log(f/261.63)/log(2); // from middle C
+hammer = hit : fi.lowpass(2,min(.38*ma.SR,hardness*(200+5200*pow(v,1.5))*pow(2,.5*octave)));
+B = .00022*stiffness*pow(2,1.1*max(-1.2,octave)); // stiffer in the treble
+T0 = 14*ring*pow(2,-.7*octave); // seconds, fundamental
+// The soundboard takes some frequencies more readily than others: those start louder and die sooner, so
+// neighbouring keys differ. rnd is a fixed number from -1 to 1 for each key, the same at every strike.
+ripple(hz) = (sin(hz*.0231)+sin(hz*.0097+1.3)+sin(hz*.0413+.7))/3;
+rnd(k) = ma.frac(abs(sin(f*12.9898+k*78.233)*4375.85))*2-1;
+life(hz,k) = .08+g*k*pow(1.7,0-ripple(hz))/(1/T0+pow(hz/5200,2)*1.6+hz/16000);
+stringMode(n,ratio,k) = pm.modeFilter(min(.44*ma.SR,hz),life(hz,k),safe(hz)*pow(2,ripple(hz)*.95)*sin(ma.PI*strike*n)/pow(n,.6),hammer)
+with { hz = f*ratio*n*sqrt((1+B*n*n)/(1+B)); };
+strings = sum(i,32,stringMode(i+1,1,.55*(1+.12*rnd(1))))
+  +unison*sum(i,10,stringMode(i+1,pow(2,spread*(1+.6*rnd(2))/1200),1.5*(1+.15*rnd(3))));
+// The case and soundboard knock under each strike.
+board = par(i,5,pm.modeFilter(ba.take(i+1,(98,147,214,318,463)),ba.take(i+1,(.32,.28,.22,.18,.14)),ba.take(i+1,(.5,.45,.4,.3,.2)),hammer)) :> *(noiseLevel*3);
+release = en.asr(.001,1,.2,g);
+physical = .062*v*release*(strings+board+noiseLevel*felt(1));
 
+// The physical piano's notes then share one soundboard (pianoSoundboard.dsp).
 // build-guide-piano.mjs selects one network at compile time.
 process = studio;

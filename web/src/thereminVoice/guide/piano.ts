@@ -1,5 +1,5 @@
 import {FaustPolyDspGenerator, type FaustPolyAudioWorkletNode} from '@grame/faustwasm';
-import {PianoSchedule, type PianoNote} from './midi.ts';
+import {PIANO_VOICES, PianoSchedule, type PianoNote} from './midi.ts';
 
 const base=import.meta.env.BASE_URL+'dsp/piano-';
 let serial=0;
@@ -7,6 +7,14 @@ async function resource(path:string) {
   const response=await fetch(base+path);
   if (!response.ok) throw Error('Piano DSP unavailable. Reload the guide.');
   return response;
+}
+
+async function factory(name:string) {
+  const [module,json]=await Promise.all([
+    resource(name+'.wasm').then(async r=>WebAssembly.compile(await r.arrayBuffer())),
+    resource(name+'.json').then(r=>r.text())
+  ]);
+  return {module,json};
 }
 
 export class Piano {
@@ -17,13 +25,14 @@ export class Piano {
   private volume=-1;
 
   static async create(context:AudioContext,voice:string,notes:PianoNote[]) {
-    const [module,json,mixer]=await Promise.all([
-      resource(voice+'.wasm').then(async r=>WebAssembly.compile(await r.arrayBuffer())),
-      resource(voice+'.json').then(r=>r.text()),
-      resource('mixer.wasm').then(async r=>WebAssembly.compile(await r.arrayBuffer()))
+    const [strings,mixer,soundboard]=await Promise.all([
+      factory(voice),
+      resource('mixer.wasm').then(async r=>WebAssembly.compile(await r.arrayBuffer())),
+      // Only the physical piano has a soundboard.
+      voice==='physical' ? factory('soundboard') : null
     ]);
-    const node=await new FaustPolyDspGenerator().createNode(context,12,'piano-'+voice,
-      {module,json},mixer,null,false,128,'guide_piano_'+(++serial));
+    const node=await new FaustPolyDspGenerator().createNode(context,PIANO_VOICES,'piano-'+voice,
+      strings,mixer,soundboard,false,128,'guide_piano_'+(++serial));
     if (!node) throw Error('Cannot start piano audio.');
     return new Piano(context,node,notes);
   }

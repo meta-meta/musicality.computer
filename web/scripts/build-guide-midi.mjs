@@ -23,6 +23,57 @@ function voicing(symbol){
   return [bass,...chord];
 }
 
+// The sustain pedal, as a pianist changes it with the harmony: lifted just after each new bass note (or the
+// next note, once it has been down four seconds) and pressed again at once, so the new notes are caught and
+// the old ones let go. It also changes when a new note would clash with one that only the pedal still holds: a
+// semitone away, or a whole tone when either is below middle C or two such pairs meet higher up. In a rest it
+// comes up three quarters of a second after the last key. No edition we use marks the pedal, so this is a rule
+// of thumb, not a source; the Air, arranged from flute and guitar, has none.
+const UNPEDALLED=new Set(['Air on the G String']);
+const LIFT=.06, CATCH=.01, LONGEST=4, REST=.75;
+function pedalling(events,end,chords) {
+  const tempos=events.filter(e=>e.type==='setTempo').sort((a,b)=>a.tick-b.tick);
+  const map=[];
+  for (const {tick,microsecondsPerBeat} of tempos) {
+    const last=map.at(-1);
+    map.push({tick,rate:microsecondsPerBeat/480e6,seconds:last?last.seconds+(tick-last.tick)*last.rate:0});
+  }
+  const seconds=tick=>{const t=map.findLast(m=>m.tick<=tick);return t.seconds+(tick-t.tick)*t.rate;};
+  const ticks=time=>{const t=map.findLast(m=>m.seconds<=time);return Math.min(end,Math.round(t.tick+(time-t.seconds)/t.rate));};
+  const held=new Map(), notes=[];
+  for (const e of [...events].sort((a,b)=>a.tick-b.tick)) {
+    if (e.type==='noteOn') {
+      const note={start:seconds(e.tick),pitch:e.noteNumber};
+      notes.push(note);
+      held.set(e.noteNumber,note);
+    } else if (e.type==='noteOff') held.get(e.noteNumber).end=seconds(e.tick);
+  }
+  // Nothing lower is struck close by or, in the chord arrangements with their long basses, still held by its key.
+  const isBass=n=>n.pitch<=55 && !notes.some(m=>m.pitch<n.pitch && (Math.abs(m.start-n.start)<.6
+    || (chords && m.start<n.start && m.end>n.start+LIFT)));
+  const bass=new Set(notes.filter(isBass).map(n=>n.start));
+  const result=[], move=(time,value)=>result.push({tick:ticks(time),type:'controller',channel:0,controllerType:64,value});
+  const clashes=start=>{
+    const ringing=notes.filter(n=>n.start>=down && n.start<start && n.end<=start+LIFT);
+    let weight=0;
+    for (const n of notes) if (n.start===start) for (const r of ringing) {
+      const gap=Math.abs(n.pitch-r.pitch);
+      if (gap===1 || (gap===2 && Math.min(n.pitch,r.pitch)<60)) return true;
+      if (gap===2) weight++;
+    }
+    return weight>1;
+  };
+  let down, released=0;
+  for (const start of [...new Set(notes.map(n=>n.start))].sort((a,b)=>a-b)) {
+    if (down===undefined) {move(start,127);down=start;}
+    else if (start-released>REST) {move(released+REST,0);move(start,127);down=start;}
+    else if (bass.has(start) || start-down>=LONGEST || clashes(start)) {move(start+LIFT,0);move(start+LIFT+CATCH,127);down=start;}
+    for (const n of notes) if (n.start===start) released=Math.max(released,n.end);
+  }
+  move(released+REST,0);
+  return result;
+}
+
 await mkdir('public/guide-midi',{recursive:true});
 for (const [name,[style,changes]] of Object.entries(arrangements)) {
   const score=studies[name]?await arrange(name):null;
@@ -69,6 +120,7 @@ for (const [name,[style,changes]] of Object.entries(arrangements)) {
       }
     });
   }
+  if (!UNPEDALLED.has(name)) events.push(...pedalling(events,Math.round((end-.025)*480),!score)); // Up before the end, as the keys are.
   add(end,'endOfTrack',{});
   let last=0;
   const track=events.sort((a,b)=>a.tick-b.tick).map(({tick,...event})=>{

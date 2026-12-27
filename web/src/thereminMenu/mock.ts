@@ -15,7 +15,7 @@ function entry(name:string,value:unknown):Entry{
 function defaults(){
   const voice=defaultValues();
   const toggles:Toggles={ghostHands:true,ghostHandsOwned:true,mirrorAvailable:true,mirror:false,
-    waveform:true,freqViz:true,ampViz:true,controllerModels:true,controllerTooltips:true};
+    waveform:true,freqViz:true,freqLabels:false,ampViz:true,controllerModels:true,controllerTooltips:true};
   const addons:AddOn[]=[
     {id:'ghostHands',name:'Ghost Hands',sku:'mock-ghost',known:true,owned:true,devOnly:false},
     {id:'tinkerer',name:'Sound Lab',sku:'',known:true,owned:true,devOnly:true},
@@ -49,11 +49,13 @@ function createMock(){
       return entry(item.name,{voice:saved.basedOn??'',space:'',knobs:[0,1,2].map(i=>saved.macros?.[i]?.value??-1),tuning:saved.tuning});
     });
   }
-  // Student was dropped on 2026-12-19: the performance guide is open to everyone.
+  // Student was dropped on 2026-12-19: the melody guide is open to everyone.
   data.addons=data.addons.filter(a=>a.id!=='student');
   // Names follow the headset's, as renamed (Tinkerer became Sound Lab on 2026-12-19).
   const names=Object.fromEntries(defaults().addons.map(a=>[a.id,a.name]));
   for(const a of data.addons)a.name=names[a.id]??a.name;
+  // A switch added since the mock was stored starts as the headset's does.
+  data.toggles={...defaults().toggles,...data.toggles};
   const {toggles,addons,lists}=data;
   const listeners=new Set<(r:MenuReply)=>void>();
   const owned=(id:string)=>addons.some(a=>a.id===id && a.owned);

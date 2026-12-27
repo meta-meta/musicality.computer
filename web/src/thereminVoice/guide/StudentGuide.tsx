@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import {Box,Button,Flex,Heading,Stack,Text} from '@chakra-ui/react';
 import {Dropdown} from '../../components/Dropdown.tsx';
 import {mock} from '../../thereminMenu/mock.ts';
@@ -7,10 +7,12 @@ import {Backing,type NativeBacking} from './Backing.tsx';
 import {ScrubCanvas} from './ScrubCanvas.tsx';
 import {appSongs,levels,songs} from './songs.ts';
 import {Tempo} from './Tempo.tsx';
+import {Transpose} from './Transpose.tsx';
 import {loadUstx} from './timeline.ts';
-import {midi,Performance} from './performance.ts';
+import {midi,Performance,TRANSPOSE_MAX} from './performance.ts';
 import {spatialGuide} from './spatial.ts';
 import {useDozenalLabels} from './useDozenalLabels.ts';
+import {SettingRow,ToggleRow} from '../../thereminMenu/SettingRow.tsx';
 import {ControllerButton} from '../../thereminMenu/ControllerButton.tsx';
 import {draw,guideName} from './draw.ts';
 
@@ -20,19 +22,21 @@ type Clock={stick?:number;time:number;playing:boolean;lowest:number;hz:number;st
 const clock=()=>(window as Window & {__studentClock?:Clock}).__studentClock;
 type Song=keyof typeof songs;
 
+// The mock has no headset to play the sound, so the browser does.
+const MockAudio=mock && lazy(()=>import('./MockAudio.tsx'));
 const SHOW_3D_KEY='theremin.guide.show3d.v1';
 const isSong=(name:string):name is Song=>(appSongs as readonly string[]).includes(name);
 
 /** Choosing a piece, with "No piece" first. */
 function PieceDropdown({value,disabled,onChange}:{value:Song|'';disabled?:boolean;onChange:(name:Song|'')=>void}) {
-  return <Dropdown aria-label="Melody" disabled={disabled} value={value} onValueChange={v=>onChange(isSong(v)?v:'')}>
+  return <Dropdown aria-label="Melody" fitChoices disabled={disabled} value={value} onValueChange={v=>onChange(isSong(v)?v:'')}>
     <option value="">No piece</option>
     {levels.map(([level,names])=><optgroup key={level} label={level}>{names.map(name=><option key={name} value={name}>{name}</option>)}</optgroup>)}
   </Dropdown>;
 }
 
 /**
- * The headset's performance guide. Embedded (the menu's Performance tab), it leaves out its heading and
+ * The headset's melody guide. Embedded (the menu's Play along tab), it leaves out its heading and
  * Menu button. No piece is chosen at first; the guide runs, and the headset shows it, only with one.
  */
 export function StudentGuide({embedded=false}:{embedded?:boolean}={}) {
@@ -45,7 +49,7 @@ export function StudentGuide({embedded=false}:{embedded?:boolean}={}) {
   };
   return <Stack className="rate-picker-scope theremin-voice" gap={3} p={embedded?0:3} textAlign="left" fontSize="sm">
     {!embedded && <Flex align="center" gap={2}>
-      <Heading size="lg" flex="1">Performance guide</Heading>
+      <Heading size="lg" flex="1">Melody guide</Heading>
       <Button asChild variant="outline" size="sm"><a href={MENU_PATH}>Menu</a></Button>
     </Flex>}
     {name
@@ -61,7 +65,7 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
   const readout=useRef<HTMLDivElement>(null);
   const meter=useRef<HTMLDivElement>(null);
   const zone=useRef<HTMLDivElement>(null);
-  const [shift,transpose]=useState(prefs.shift);
+  const [shift,transpose]=useState(()=>Math.max(-TRANSPOSE_MAX,Math.min(TRANSPOSE_MAX,prefs.shift)));
   const keyboard=useMemo(()=>({...prefs,song:name,shift}),[prefs,name,shift]);
   useEffect(()=>saveKeyboard(keyboard),[keyboard]);
   useEffect(()=>{
@@ -83,7 +87,9 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
   const [backing,setBacking]=useState<NativeBacking>();
   const [show3D,setShow3D]=useState(()=>{try{return localStorage.getItem(SHOW_3D_KEY)!=='0';}catch{return true;}});
   const client=useMemo(()=>new MenuClient(),[]);
-  const run=useMemo(()=>new Performance(loadUstx(songs[name]).compile(),shift,keyboard),[name,shift,keyboard]);
+  // Compiled once a piece, so turning the transpose dial stays quick.
+  const song=useMemo(()=>loadUstx(songs[name]).compile(),[name]);
+  const run=useMemo(()=>new Performance(song,shift,keyboard),[song,shift,keyboard]);
   const end=b??run.song.duration;
   // Everything played since Play started the piece, on the song's 10 ms grid (-1 where silent or not yet
   // played), so scrubbing can compare it with the guide. Only a new start clears it.
@@ -216,7 +222,7 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
       if(start && loop && (run.time<a || run.time>=end))run.time=a;
       await send(action,start?{...chart,loopStart:loop?a:0,loopEnd:loop?end:0,position:run.time,notes:backing?.notes,patch:backing?.patch}:chart);
       lastCommand.current=performance.now();
-      if (fit) setStatus('Range fitted with half an octave below and a full octave above.');
+      if (fit) setStatus(`Range fitted to ${name}.`);
       if (start) {setLoaded(true);previousNotes.current=JSON.stringify(backing?.notes);}
       if (action==='Stop') {setLoaded(false);run.stop();}
       if (!fit) setPlaying(start || action==='Resume');
@@ -250,24 +256,25 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
   return <>
     <Flex wrap="wrap" align="center" gap={2}>
       <PieceDropdown value={name} disabled={busy} onChange={v=>{reset();onChoose(v);transpose(0);}}/>
+      <Transpose shift={shift} disabled={busy} onChange={v=>{reset();transpose(v);}}/>
+    </Flex>
+    <Flex>
       <Tempo base={run.song.bpm} speed={speed} disabled={busy}
         onChange={v=>{setSpeed(v);if(loaded) void send('Speed',{speed:v});}}/>
-      <label>Transpose <Dropdown aria-label="Transpose" disabled={busy} value={shift}
-        onValueChange={v=>{reset();transpose(+v);}}>
-        {Array.from({length:97},(_,i)=>i-48).map(n=><option key={n} value={n}>{n>0?'+':''}{n} st</option>)}
-      </Dropdown></label>
     </Flex>
+    <Text fontSize="sm">{describeKey(keyboard)}</Text>
+    <SettingRow label="Fit range" detail="Sets the theremin's lowest note and octaves so you can reach every note of this piece, with half an octave to spare below and a full octave above.">
+      <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Fit')}>Fit range</Button>
+    </SettingRow>
+    <ToggleRow label="3D guide" detail="Also shows the falling melody in the air at the pitch antenna." checked={show3D} onChange={setShow3D}/>
     <Flex wrap="wrap" gap={2}>
       <Button size="sm" colorPalette="cyan" disabled={disabled || !backing?.ready}
         onClick={()=>void command(playing?'Pause':loaded && run.time<run.song.duration?'Resume':'Start')}>
         {playing?'Pause':loaded && run.time<run.song.duration?'Resume':'Play'}
       </Button>
       <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Stop')}>Stop</Button>
-      <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Fit')}>Fit range</Button>
-      <label><input type="checkbox" checked={show3D} onChange={e=>setShow3D(e.target.checked)}/> 3D guide at the antenna</label>
     </Flex>
-    <Text fontSize="sm">{describeKey(keyboard)}</Text>
-    {mock && <Text fontSize="xs" color="fg.muted">Unity mock · Silent transport preview without hand tracking.</Text>}
+    {MockAudio && <Suspense fallback={null}><MockAudio run={run} speed={speed} backing={backing}/></Suspense>}
     {!allowed && <Text>Waiting for the headset…</Text>}
     {error && <Text role="alert" color="fg.error">{error}</Text>}
     {status && <Text role="status">{status}</Text>}

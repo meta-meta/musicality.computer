@@ -10,6 +10,7 @@ import {useDozenalLabels} from '../thereminVoice/guide/useDozenalLabels.ts';
 import {pitchLabel} from '../lumatone/leadSheet/labels.ts';
 import {PERFORMANCE,sectionColors} from './menuStyle.ts';
 import {PitchLinePreview} from './PitchLinePreview.tsx';
+import {TUNING_COLOR,homeColor} from './pitchLineColors.ts';
 import {ChoiceDial} from '../ChoiceDial.tsx';
 import {Switch} from '../components/chakra-ui/switch.tsx';
 
@@ -51,7 +52,7 @@ export function PitchLineSettings({pitchLine,onShowPitchLine,range,onLowest,onOc
   // The home note under the dial's handle while dragging, shown in the preview before it is chosen.
   const [previewNote,setPreviewNote]=useState<number|null>(null);
   const [dozenal]=useDozenalLabels();
-  // The piece is chosen in Performance (re-read when this tab mounts) or in another window.
+  // The piece is chosen in Play along (re-read when this tab mounts) or in another window.
   useEffect(()=>{
     const reread=(e:StorageEvent)=>{ if(e.key===keyboardKey) set(readKeyboard()); };
     window.addEventListener('storage',reread);
@@ -68,56 +69,53 @@ export function PitchLineSettings({pitchLine,onShowPitchLine,range,onLowest,onOc
     change({a4});
   }
   const following=k.mode==='song';
-  // The dial shows the piece's own home note.
-  const linked=following && hasPiece(k);
-  // The home note's own (sounding) name, for the explanation's example; D when it is C or not yet known.
-  const homeName=k.mode==='custom' ? pitchNames[k.custom].split(' / ')[0]
-    : following && hasPiece(k) ? spelling(k,0)[home(k)] : 'C';
-  const example=homeName==='C' ? 'D' : homeName;
+  // The home note's own (sounding) name.
+  const homeName=dozenal ? pitchLabel(home(k),'dozenal') : spelling(k,0)[home(k)];
+  const called=dozenal ? '0' : 'C';
+  // The keyboard as the dial shows it, which while dragging is not yet chosen.
+  const shown:Keyboard=previewNote===null || (following && previewNote===home(k)) ? k : {...k,mode:'custom',custom:previewNote};
   return <Stack gap={2}>
     {/* Off, the pitch line hides these marks, but the guide still uses the home note and A4: a warning, not a lock. */}
     {pitchLine===false && <Flex gap={2} align="center" borderWidth="1px" borderColor="border.warning" bg="bg.warning" rounded="md" px={3} py={2}>
-      <Text flex="1" fontSize="sm">The pitch line is off, so these change only the performance guide.</Text>
+      <Text flex="1" fontSize="sm">The pitch line is off, so these change only the melody guide.</Text>
       <Button size="xs" colorPalette="purple" onClick={onShowPitchLine}>Show it</Button>
     </Flex>}
     {/* Stays in view while the settings below scroll, on the section's background so they pass under it. */}
     <Box position="sticky" top={0} zIndex={2} bg="bg.subtle" py={1}>
       <Box opacity={pitchLine===false?0.4:1} transition="opacity 0.2s">
         <PitchLinePreview dozenal={dozenal} range={range}
-          keyboard={previewNote===null || (following && previewNote===home(k)) ? k : {...k,mode:'custom',custom:previewNote}}/>
+          keyboard={shown}/>
       </Box>
     </Box>
 
     {/* A4 on the site's frequency picker, as the voice page's frequencies are; a double-click resets it to 440. */}
     <Setting title="Tuning" control={
-      <Box width="100%" css={fill}><HertzDial label="A4" value={k.a4} min={380} max={500} initial={440} narrow onChange={tune}/></Box>
+      <Box width="100%" css={fill}><HertzDial label="A4" value={k.a4} min={380} max={500} initial={440} narrow handleColor={TUNING_COLOR} onChange={tune}/></Box>
     }>
       Every note is tuned from A4, the A above middle C. 440 Hz is the usual standard; some orchestras tune a
       little higher, near 442, and baroque groups lower, near 415. Double-click the dial for 440.
     </Setting>
 
     <Setting title="Home note" control={<>
-      {/* On, the home note follows the piece (mode 'song'); the dial shows it, its handle in the Performance
-          accent while it rests there. Choosing another note turns it off; turning it off keeps the note. */}
+      {/* On, the home note follows the piece (mode 'song') and the dial shows it. Choosing another note turns
+          it off; turning it off keeps the note. The handle is the home note's red on the pitch line. */}
       <Switch size="sm" css={{'& [data-part=control][data-state=checked]':{bg:piece.accent}}} checked={following} onCheckedChange={e=>change(e.checked ? {mode:'song'} : {mode:'custom',custom:home(k)})}>
         The piece's key
       </Switch>
       {/* The gallery's pitch-class dial. Dozenal labels number a pitch class from C here, where the note is
           chosen, not from the home note. */}
       <Box width="100%" css={{...fill,'& svg':{userSelect:'none'}}}>
-        <ChoiceDial label="Home note" value={home(k)} highlight={linked ? home(k) : undefined} highlightColor={piece.accent}
+        <ChoiceDial label="Home note" value={home(k)} highlight={home(shown)} highlightColor={homeColor(shown)}
           onPreview={setPreviewNote}
           choose={note=>{ if(!(following && note===home(k))) change({mode:'custom',custom:note}); }}
           choices={pitchNames.map((name,i)=>({phase:i/12, name, caption:dozenal ? pitchLabel(i,'dozenal') : name.split(' / ')[0]}))}/>
       </Box>
     </>}>
-      The pitch line treats this note as C: it is shown in red with the longest mark, named C (0 with dozenal
-      labels), and the piano-key shading starts from it. {homeName===example
-        ? `The ${example} you hear is named C, `
-        : `For a piece in ${example}, the ${example} you hear is named C, `}
-      as a written C sounds {example} on a transposing instrument in {example}. Every tune then reads as if it were in C, much as
-      in movable-do solfège, where the home note is always do{following ? ', and it moves with each piece' : ''}.
-      {following && !hasPiece(k) && ' With no piece chosen in Performance, it is C itself.'}
+      The note your playing centres on. The pitch line shows it in red with the longest mark, and names it {called}.
+      {home(k)!==0 && ` The ${homeName} you hear is named ${called}, so everything reads as if it were in C, like movable-do solfège.`}
+      {following && (hasPiece(k)
+        ? ` It follows the key of each piece you choose: for ${k.song}, that is ${homeName}.`
+        : ' It will follow the key of the piece you choose in Play along. None is chosen, so it is C for now.')}
     </Setting>
 
     {following && hasPiece(k) && <Setting title="Minor pieces" control={
@@ -130,11 +128,11 @@ export function PitchLineSettings({pitchLine,onShowPitchLine,range,onLowest,onOc
       semitones up (F), which shares its key signature.
     </Setting>}
 
-    {/* The piece chosen in the performance guide, in the Performance tab's colour and icon. */}
+    {/* The piece chosen in the melody guide, in the Play along tab's colour and icon. */}
     {hasPiece(k) && <Flex direction="column" bg={piece.tint} borderInlineStartWidth="3px" borderColor={piece.accent} rounded="sm" px={3} py={2}>
       <Flex align="center" gap={2} color={piece.accent}><PerformanceIcon/><Text fontSize="sm" fontWeight="semibold">Current piece</Text></Flex>
       <Text fontSize="sm">{describeKey(k)}</Text>
-      <Text fontSize="xs" color="fg.muted">Use Fit range in the guide after changing A4 to realign the antenna limits.</Text>
+      <Text fontSize="xs" color="fg.muted">After changing A4, use Fit range in the guide to fit the range to the piece again.</Text>
     </Flex>}
 
     {/* The headset's own range, unlike the settings around it, which are kept in this browser. */}
@@ -142,9 +140,9 @@ export function PitchLineSettings({pitchLine,onShowPitchLine,range,onLowest,onOc
       ? <Text fontSize="xs" color="fg.muted" textAlign="right">Shown once the headset answers.</Text>
       : <Box width="100%" css={fill}><HertzDial label="lowest" value={lowestHz} min={0.125} max={5000} initial={20} onChange={onLowest}/></Box>
     }>
-      The note at the far end of the pitch antenna, with your hand furthest away; it rises from there as your hand
-      comes closer. The theremin's lowest-note knob sets the same thing, and Fit range in the guide sets it for a piece.
-      Double-click the dial for 20 Hz.
+      The lowest note you can play, with your hand furthest from the pitch antenna. Moving closer raises the pitch.
+      The theremin's lowest-note knob sets this too, and so does Fit range in the melody guide. Double-click
+      the dial for 20 Hz.
     </Setting>
 
     {/* The headset's octaves knob, a spiral there too. */}
@@ -153,9 +151,9 @@ export function PitchLineSettings({pitchLine,onShowPitchLine,range,onLowest,onOc
       : <Box width="100%" css={fill}><SpiralDial label="octaves" value={range.octaves} min={0.25} max={10} initial={4.5}
           perTurn={2} unit="octaves" format={n=>String(Number(n.toFixed(2)))} onChange={onOctaves}/></Box>
     }>
-      How far the pitch rises from the far end of the antenna to the near end. The near end reaches a tenth further
-      than the knob says, so the highest note is {Number((range ? range.octaves*1.1 : 4.95).toFixed(2))} octaves above the lowest
-      {range && `, ${Math.round(highestHz(range.lowestHz,range.octaves)).toLocaleString()} Hz`}.
+      How many octaves you can play above the lowest note. More octaves set the notes closer together; fewer spread
+      them out. Right by the antenna the pitch goes a little past this
+      {range ? `, up to ${Math.round(highestHz(range.lowestHz,range.octaves)).toLocaleString()} Hz` : ''}.
     </Setting>
   </Stack>;
 }

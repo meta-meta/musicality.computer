@@ -6,12 +6,18 @@ const module=await instantiateFaustModuleFromFile(resolve('node_modules/@grame/f
 const compiler=new FaustCompiler(new LibFaust(module));
 const source=await readFile('src/dsp/guidePiano.dsp','utf8');
 await mkdir('public/dsp',{recursive:true});
+// A poly factory, though it is one shared effect: it must work in the voices' memory, and a mono one brings its own.
+const soundboard=await compiler.createPolyDSPFactory('piano-soundboard',await readFile('src/dsp/pianoSoundboard.dsp','utf8'),'-ftz 2');
+if (!soundboard) throw Error(compiler.getErrorMessage());
+await writeFile('public/dsp/piano-soundboard.wasm',soundboard.code);
+await writeFile('public/dsp/piano-soundboard.json',soundboard.json);
 for (const voice of ['studio','electric','physical']) {
   const name='piano-'+voice;
   const gen=new FaustPolyDspGenerator();
   Object.assign(gen,await compiler.getAsyncInternalMixerModule(false));
   gen.voiceFactory=await compiler.createPolyDSPFactory(name,source.replace('process = studio;', 'process = '+voice+';'),'-ftz 2');
   if (!gen?.voiceFactory) throw Error(compiler.getErrorMessage());
+  if (voice==='physical') gen.effectFactory=soundboard;
   for (const rate of [44100,48000]) {
     const player=await gen.createOfflineProcessor(rate,128,12);
     for (const key of [40,52,59,64,67,74]) player.keyOn(0,key,80);
@@ -28,10 +34,12 @@ for (const voice of ['studio','electric','physical']) {
     if (!(rms>.001 && peak<2 && held>.001 && end<.001 && resumed>.001)) throw Error('Invalid piano rendering');
   }
   {
-    const controls=JSON.parse(gen.voiceFactory.json).ui[0].items
+    // The soundboard's own slider follows the strings', as the headset numbers them (Native/GuidePiano/Piano.cpp).
+    const items=factory=>JSON.parse(factory.json).ui[0].items;
+    const controls=[...items(gen.voiceFactory),...(gen.effectFactory?items(gen.effectFactory):[])]
       .filter(item=>!['freq','gain','gate'].includes(item.label))
       .map(({label,address,min,max,step,init})=>({label,address,min,max,step,init}));
-    if (controls.length!==7) throw Error('Missing controls for '+voice);
+    if (controls.length!==(gen.effectFactory?8:7)) throw Error('Missing controls for '+voice);
     // Compare identical strikes so a disconnected slider cannot pass on metadata alone.
     async function strike(control) {
       const player=await gen.createOfflineProcessor(48000,128,12);
@@ -40,6 +48,13 @@ for (const voice of ['studio','electric','physical']) {
       return player.render([],24000)[0];
     }
     const baseline=await strike();
+    if (gen.effectFactory) {
+      // Without the soundboard the same strike must differ, or the effect is not reaching the output.
+      gen.effectFactory=null;
+      const dry=await strike();
+      gen.effectFactory=soundboard;
+      if (!dry.some((x,i)=>Math.abs(x-baseline[i])>1e-3)) throw Error('Soundboard not heard');
+    }
     for (const control of controls) {
       const audio=await strike(control);
       const delta=audio.reduce((sum,x,i)=>sum+Math.abs(x-baseline[i]),0)/audio.length;

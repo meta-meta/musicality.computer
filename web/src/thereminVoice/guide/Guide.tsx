@@ -154,7 +154,7 @@ export function Guide({engine, children, standalone=false}: {standalone?:boolean
   return <>
     <Flex gap={2} align="center" wrap="wrap">
       {standalone ? <strong>Melody</strong> : <Button size="xs" variant={enabled?'solid':'outline'} colorPalette="cyan" aria-expanded={enabled}
-        onClick={() => enable(!enabled)}>Performance guide {enabled?'▴':'▾'}</Button>}
+        onClick={() => enable(!enabled)}>Melody guide {enabled?'▴':'▾'}</Button>}
       {enabled && <>
         <Dropdown aria-label="Melody" value={name} onValueChange={choiceValue =>choose(choiceValue)}>
           {browserLevels.map(([level,names])=><optgroup key={level} label={level}>{names.map(s=><option key={s} value={s}>{s}</option>)}</optgroup>)}

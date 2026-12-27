@@ -23,10 +23,12 @@ type Props = {
    * as the pointer pulls outward. No caption follows the pointer while dragging; the readout shows the value.
    */
   narrow?: boolean;
+  /** The handle's colour, to tie the dial to something drawn in that colour. */
+  handleColor?: string;
   onChange: (hertz: number) => void;
 };
 
-export function HertzDial({label, value, min, max, valueDescription, initial, narrow = false, onChange}: Props) {
+export function HertzDial({label, value, min, max, valueDescription, initial, narrow = false, handleColor, onChange}: Props) {
   const [shared, setSettings] = usePickerSettings();
   const settings = narrow
     ? {...shared, reference: 'custom' as const, customReferenceHz: initial ?? Math.sqrt(min * max), landmarks: 'bpm' as const, bpmStep: 60,
@@ -37,6 +39,7 @@ export function HertzDial({label, value, min, max, valueDescription, initial, na
   const picker = (
     <RatePicker
       label={label}
+      handleColor={handleColor}
       kind="frequency"
       showPrecision={false}
       showOctaveButtons={!narrow}

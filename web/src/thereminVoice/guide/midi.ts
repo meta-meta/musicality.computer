@@ -66,6 +66,9 @@ export function readBacking(bytes:Uint8Array):Sequence[] {
   return choices;
 }
 
+/** Notes a piano can sound at once, in the browser and the headset (Native/GuidePiano/Piano.cpp): room for the pedal. */
+export const PIANO_VOICES=24;
+
 // Reconstruct keys after transport jumps. A newer strike takes over the same piano key.
 export class PianoCursor {
   private next=0;
