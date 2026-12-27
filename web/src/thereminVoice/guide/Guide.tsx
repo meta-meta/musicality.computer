@@ -10,7 +10,8 @@ import {describeKey,readKeyboard,saveKeyboard} from './keyboard.ts';
 import {Performance} from './performance.ts';
 import {useDozenalLabels} from './useDozenalLabels.ts';
 import {draw} from './draw.ts';
-import {browserLevels,songs} from './songs.ts';
+import {browserLevels,hasOrnaments,melody,songs} from './songs.ts';
+import {useOrnaments} from './useOrnaments.ts';
 import {Tempo} from './Tempo.tsx';
 const detail = (pitch: number) => Number.isFinite(pitch)
   ? pitch.toFixed(2)+' MIDI / '+(440*2**((pitch-69)/12)).toFixed(1)+' Hz' : '—';
@@ -21,6 +22,7 @@ export function Guide({engine, children, standalone=false}: {standalone?:boolean
   const [prefs]=useState(readKeyboard);
   const [name, select] = useState(Object.prototype.hasOwnProperty.call(songs,prefs.song)?prefs.song:'The Swan');
   const [phrase, setPhrase] = useState(false);
+  const [ornaments, setOrnaments] = useOrnaments();
   const [track, setTrack] = useState<number>();
   const [shift, transpose] = useState(prefs.shift);
   const keyboard=useMemo(()=>({...prefs,song:name,shift}),[prefs,name,shift]);
@@ -49,7 +51,7 @@ export function Guide({engine, children, standalone=false}: {standalone?:boolean
   const readout = useRef<HTMLDivElement>(null);
   const seek = useRef<HTMLInputElement>(null);
   const clock = useRef<HTMLSpanElement>(null);
-  const text = name === 'local' ? file!.text : songs[name as keyof typeof songs];
+  const text = name === 'local' ? file!.text : melody(name as keyof typeof songs,ornaments);
   const project = useMemo(() => loadUstx(text), [text]);
   const result = useMemo(() => {
     try { return {song: project.compile(track,phrase)}; }
@@ -196,6 +198,7 @@ export function Guide({engine, children, standalone=false}: {standalone?:boolean
         </Dropdown></label>
         {run.song.authored ? <strong>USTX expression</strong> :
           <label><input type="checkbox" checked={phrase} onChange={e=>setPhrase(e.target.checked)}/> Add slides &amp; vibrato</label>}
+        {hasOrnaments(name) && <label><input type="checkbox" checked={ornaments} disabled={playing} onChange={e=>setOrnaments(e.target.checked)}/> Ornaments</label>}
         <label><input type="checkbox" checked={dozenal} onChange={e=>setDozenal(e.target.checked)}/> Dozenal labels</label>
         <label><input type="checkbox" checked={debug} onChange={e=>show(e.target.checked)}/> Diagnostics</label>
       </Flex>

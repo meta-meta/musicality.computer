@@ -262,7 +262,7 @@ test('import MIDI tempo changes, track selection, pedal, velocity and restarts',
   ];
   const parts=readBacking(Uint8Array.from(midiFile.writeMidi({header:{format:1,numTracks:4,ticksPerBeat:480},tracks})));
   assert.equal(parts.length,2);
-  assert.deepEqual(parts[0].notes,[{pitch:60,velocity:85,start:0,end:1.5}]);
+  assert.deepEqual(parts[0].notes,[{pitch:60,velocity:85,start:0,end:1.5,up:.25}]);
   assert.equal(parts[1].notes[0].end,.5);
   const cursor=new PianoCursor(parts[0].notes);
   assert.ok(cursor.at(1.49).has(60));
@@ -274,7 +274,7 @@ test('import MIDI tempo changes, track selection, pedal, velocity and restarts',
 // [name, beats, first pitch, last pitch, melody notes, fewest piano notes, melody's share of the duration]
 for (const [name,beats,first,last,count,keys=1000,tail=.95] of [
   ['The Swan',166.5,67,67,113],['Vocalise',264.5,76,73,364],['Clair de lune',319.5,68,92,284],
-  ['Air on the G String',154,78,74,298,600],['Ave Maria (Schubert)',173,70,70,282,1000,.9],
+  ['Air on the G String',154,78,74,294,600],['Ave Maria (Schubert)',173,70,70,282,1000,.9],
   ['Ave Maria (Bach–Gounod)',294,76,55,211],['Arabesque No. 1',425,73,64,514,1400],['Gymnopédie No. 1',235,78,74,120,300],
   ['Gymnopédie No. 2',196,79,81,75,250,.9],['Gymnopédie No. 3',181,81,72,84,200]
 ]) test(name+' complete form and shared piano/theremin rubato',()=>{
@@ -422,4 +422,20 @@ test('beginner slides land on the beat and leave repeated notes and entrances cl
       else assert.ok(Math.abs(middle-prev.pitch)>.1 && n.joined,name+' '+i);
     });
   }
+});
+
+test('ornamented lines keep the simplified ones\' timing and landing notes',()=>{
+  const files=readdirSync(new URL('ornamented/',guideDir)).sort();
+  assert.deepEqual(files,['Air on the G String.ustx','Ave Maria (Schubert).ustx','Clair de lune.ustx']);
+  const counts=files.map(file=>{
+    const [plain,full]=['','ornamented/'].map(dir=>readFileSync(new URL(dir+file,guideDir),'utf8'));
+    assert.deepEqual(JSON.parse(full).tempos,JSON.parse(plain).tempos);
+    const a=loadUstx(plain).compile(), b=loadUstx(full).compile();
+    close(a.duration,b.duration);
+    // Every note is long enough to hear as a pitch, and ornaments stay near the line's range.
+    assert.ok(Math.min(...b.notes.map(n=>n.end-n.start))>.09,file);
+    assert.ok(b.low>=a.low-1 && b.high<=a.high+3,file);
+    return b.notes.length-a.notes.length;
+  });
+  assert.deepEqual(counts,[8,18,1]);
 });

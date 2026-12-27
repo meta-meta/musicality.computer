@@ -28,8 +28,8 @@ export class Piano {
     const [strings,mixer,soundboard]=await Promise.all([
       factory(voice),
       resource('mixer.wasm').then(async r=>WebAssembly.compile(await r.arrayBuffer())),
-      // Only the physical piano has a soundboard.
-      voice==='physical' ? factory('soundboard') : null
+      // The two physical models, the piano and the harp, share a soundboard.
+      voice==='physical' || voice==='harp' ? factory('soundboard') : null
     ]);
     const node=await new FaustPolyDspGenerator().createNode(context,PIANO_VOICES,'piano-'+voice,
       strings,mixer,soundboard,false,128,'guide_piano_'+(++serial));

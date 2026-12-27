@@ -67,6 +67,29 @@ board = par(i,5,pm.modeFilter(ba.take(i+1,(98,147,214,318,463)),ba.take(i+1,(.32
 release = en.asr(.001,1,.2,g);
 physical = .062*v*release*(strings+board+noiseLevel*felt(1));
 
-// The physical piano's notes then share one soundboard (pianoSoundboard.dsp).
+// A harp: a finger pulls the string aside and lets go. Where it plucks sets which modes sound, and a softer
+// fingertip rounds the corner off, so it is duller as well as quieter. Gut and nylon lose their high modes
+// quickly. The string swings in two directions that decay a little apart. Nothing damps a harp until a hand
+// does, so notes ring on after they end.
+harpBody = hslider("Body",100,0,200,1)/100;
+finger = hslider("Finger hardness",100,30,200,1)/100;
+fingerNoise = hslider("Finger noise",20,0,100,1)/100;
+letRing = hslider("Let ring",100,0,200,1)/100;
+pluck = hslider("Pluck position",38,5,50,.5)/100;
+harpStiff = hslider("Stiffness",100,0,300,1)/100;
+harpRing = hslider("String decay",100,25,200,1)/100;
+flesh = hit : fi.lowpass(2,min(.38*ma.SR,finger*(700+4200*v)*pow(2,.45*octave)));
+harpB = .00005*harpStiff*pow(2,.8*max(-1.2,octave));
+harpT0 = 6*harpRing*pow(2,-.75*octave); // seconds, fundamental
+harpLife(hz) = .04+g*1/(1/harpT0+hz/2600/harpRing);
+harpMode(n,ratio,k) = pm.modeFilter(min(.44*ma.SR,hz),k*harpLife(hz),safe(hz)*pow(2,ripple(hz)*.5)*sin(ma.PI*pluck*n)/n,flesh)
+with { hz = f*ratio*n*sqrt((1+harpB*n*n)/(1+harpB)); };
+harpStrings = sum(i,26,harpMode(i+1,1,1))+.35*sum(i,6,harpMode(i+1,1.0006,1.5));
+harpWood = par(i,5,pm.modeFilter(ba.take(i+1,(148,196,262,349,470)),ba.take(i+1,(.24,.2,.16,.12,.09)),ba.take(i+1,(.4,.5,.4,.25,.15)),flesh)) :> *(harpBody*.35);
+touch = no.noise : fi.bandpass(1,900,min(.38*ma.SR,3500+3000*v)) : *(decay(.007)*fingerNoise*.5);
+harpRelease = en.asr(.0005,1,.1+.8*letRing,g); // Piano.cpp keeps a harp voice for as long
+harp = .075*v*harpRelease*(harpStrings+harpWood+touch);
+
+// The physical piano's and the harp's notes then share one soundboard (pianoSoundboard.dsp).
 // build-guide-piano.mjs selects one network at compile time.
 process = studio;

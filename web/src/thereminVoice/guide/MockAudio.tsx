@@ -9,12 +9,13 @@ import type {PianoNote} from './midi.ts';
 import type {Performance} from './performance.ts';
 import {Piano} from './piano.ts';
 import {evaluate} from './timeline.ts';
+import harp from './harp.json';
 import physical from './physical.json';
 import electric from './electric.json';
 import studio from './studio.json';
 
 // In the backing's voice order, as the headset numbers them.
-const models=[['studio',studio],['electric',electric],['physical',physical]] as const;
+const models=[['studio',studio],['electric',electric],['physical',physical],['harp',harp]] as const;
 /** The piano starts again from the transport's time when the two differ by this many seconds, as after a seek or a loop. */
 const DRIFT=.06;
 

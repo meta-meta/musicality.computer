@@ -11,13 +11,13 @@ const soundboard=await compiler.createPolyDSPFactory('piano-soundboard',await re
 if (!soundboard) throw Error(compiler.getErrorMessage());
 await writeFile('public/dsp/piano-soundboard.wasm',soundboard.code);
 await writeFile('public/dsp/piano-soundboard.json',soundboard.json);
-for (const voice of ['studio','electric','physical']) {
+for (const voice of ['studio','electric','physical','harp']) {
   const name='piano-'+voice;
   const gen=new FaustPolyDspGenerator();
   Object.assign(gen,await compiler.getAsyncInternalMixerModule(false));
   gen.voiceFactory=await compiler.createPolyDSPFactory(name,source.replace('process = studio;', 'process = '+voice+';'),'-ftz 2');
   if (!gen?.voiceFactory) throw Error(compiler.getErrorMessage());
-  if (voice==='physical') gen.effectFactory=soundboard;
+  if (voice==='physical' || voice==='harp') gen.effectFactory=soundboard;
   for (const rate of [44100,48000]) {
     const player=await gen.createOfflineProcessor(rate,128,12);
     for (const key of [40,52,59,64,67,74]) player.keyOn(0,key,80);
@@ -41,12 +41,14 @@ for (const voice of ['studio','electric','physical']) {
       .map(({label,address,min,max,step,init})=>({label,address,min,max,step,init}));
     if (controls.length!==(gen.effectFactory?8:7)) throw Error('Missing controls for '+voice);
     // Compare identical strikes so a disconnected slider cannot pass on metadata alone.
-    async function strike(control) {
+    const strike=async control=>{
       const player=await gen.createOfflineProcessor(48000,128,12);
       if (control) player.setParamValue(control.address,control.max);
       player.keyOn(0,60,90);
-      return player.render([],24000)[0];
-    }
+      const held=player.render([],16000)[0];
+      player.keyOff(0,60,0); // The harp's Let ring is heard only after a note ends.
+      return Float32Array.from([...held,...player.render([],8000)[0]]);
+    };
     const baseline=await strike();
     if (gen.effectFactory) {
       // Without the soundboard the same strike must differ, or the effect is not reaching the output.

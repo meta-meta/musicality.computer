@@ -1,7 +1,7 @@
 // Guide reductions: [start tick, MIDI pitch, duration ticks] at 480 PPQ.
 // Shape phrases with quarter-note position / BPM / piano dynamic anchors.
 // The timing is our interpretation, independent of the reference MIDI performances.
-import {readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 
 export const studies={
   'The Swan': {file:'swan', intro:2, pulse:3, points:[
@@ -115,8 +115,8 @@ export async function arrange(name) {
     const t=tempos[Math.min(tempos.length-1,Math.max(0,Math.floor(tick/120)))];
     return t.elapsed+(tick+offset-t.position)*t.us/480000;
   }
-  const notes=data.melody.map(([tick,tone,length],i)=>{
-    const prev=data.melody[i-1];
+  const phrase=melody=>melody.map(([tick,tone,length],i)=>{
+    const prev=melody[i-1];
     const span=milliseconds(tick+length)-milliseconds(tick);
     const linked=prev && prev[0]+prev[2]===tick;
     const delta=linked?prev[1]-tone:0;
@@ -136,10 +136,17 @@ export async function arrange(name) {
     }
     return {bar_position:bar,beat_per_bar:n,beat_unit:d};
   });
-  const project={ustx_version:'0.6',name,resolution:480,time_signatures,
+  const project=melody=>({ustx_version:'0.6',name,resolution:480,time_signatures,
     tempos:tempos.map(({position,us})=>({position,bpm:60000000/us})),
-    tracks:[{track_name:'Theremin'}],voice_parts:[{track_no:0,position:offset,duration:data.end,notes}]};
-  await writeFile('src/thereminVoice/guide/'+name+'.ustx',JSON.stringify(project).replaceAll('},{','},\n{')+'\n');
+    tracks:[{track_name:'Theremin'}],voice_parts:[{track_no:0,position:offset,duration:data.end,notes:phrase(melody)}]});
+  const save=(path,melody)=>writeFile('src/thereminVoice/guide/'+path+name+'.ustx',JSON.stringify(project(melody)).replaceAll('},{','},\n{')+'\n');
+  await save('',data.melody);
+  // The same line with the edition's grace notes, turns and trills: each entry replaces the notes from..to.
+  if (data.ornaments) {
+    const plain=data.melody.filter(([tick])=>!data.ornaments.some(o=>tick>=o.from && tick<o.to));
+    await mkdir('src/thereminVoice/guide/ornamented',{recursive:true});
+    await save('ornamented/',[...plain,...data.ornaments.flatMap(o=>o.notes)].sort((a,b)=>a[0]-b[0]));
+  }
   const piano=data.piano.map(([tick,pitch,length])=>{
     const beat=tick/480;
     const accent=tick%(480*pulse)===0?4:tick%240===0?0:-3;

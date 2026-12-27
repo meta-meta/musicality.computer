@@ -1,6 +1,6 @@
 import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
-import {LuPause,LuPiano,LuPlay,LuRadioTower,LuSquare,LuWaves,LuX} from 'react-icons/lu';
+import {LuCheck,LuPause,LuPiano,LuPlay,LuRadioTower,LuSquare,LuWaves,LuX} from 'react-icons/lu';
 import {Box,Button,Flex,Grid,Heading,IconButton,Stack,Text} from '@chakra-ui/react';
 import {MenuSection} from '../../thereminMenu/MenuChrome.tsx';
 import {PERFORMANCE} from '../../thereminMenu/menuStyle.ts';
@@ -11,7 +11,8 @@ import {mock} from '../../thereminMenu/mock.ts';
 import {MENU_PATH,MenuClient,listenToMenu} from '../../thereminMenu/headset.ts';
 import {Backing,type NativeBacking} from './Backing.tsx';
 import {ScrubCanvas} from './ScrubCanvas.tsx';
-import {appSongs,levels,songs} from './songs.ts';
+import {appSongs,hasOrnaments,levels,melody,type songs} from './songs.ts';
+import {useOrnaments} from './useOrnaments.ts';
 import {Tempo} from './Tempo.tsx';
 import {Transpose} from './Transpose.tsx';
 import {loadUstx} from './timeline.ts';
@@ -20,7 +21,7 @@ import {spatialGuide} from './spatial.ts';
 import {useDozenalLabels} from './useDozenalLabels.ts';
 import {SettingRow,ToggleRow} from '../../thereminMenu/SettingRow.tsx';
 import {ControllerButton} from '../../thereminMenu/ControllerButton.tsx';
-import {draw,guideName} from './draw.ts';
+import {draw,guideName,type Roll} from './draw.ts';
 import './guide.css';
 
 import {describeKey,readKeyboard,saveKeyboard,type Keyboard} from './keyboard.ts';
@@ -32,6 +33,7 @@ type Song=keyof typeof songs;
 // The mock has no headset to play the sound, so the browser does.
 const MockAudio=mock && lazy(()=>import('./MockAudio.tsx'));
 const SHOW_3D_KEY='theremin.guide.show3d.v1';
+const SHOW_ROLL_KEY='theremin.guide.roll.v1';
 const isSong=(name:string):name is Song=>(appSongs as readonly string[]).includes(name);
 
 /** Choosing a piece, with "No piece" first. */
@@ -47,8 +49,8 @@ type Folding={folded:Record<string,boolean>; onFold:(id:string,open:boolean)=>vo
 // In the page's order, which sets each one's shade of the tab's colour. The first keeps its id from when it was the only one.
 const SECTIONS=[
   {id:'guide',title:'Melody guide',icon:LuWaves},
-  {id:'backing',title:'Piano backing',icon:LuPiano},
   {id:'guideSetup',title:'Theremin setup',icon:LuRadioTower},
+  {id:'backing',title:'Accompaniment',icon:LuPiano},
 ] as const;
 function GuideSection({id,summary,folding,children}:{id:typeof SECTIONS[number]['id']; summary?:string; folding:Folding; children:ReactNode}) {
   const index=SECTIONS.findIndex(s=>s.id===id), {title,icon}=SECTIONS[index];
@@ -114,9 +116,12 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
   const [status,setStatus]=useState('');
   const [backing,setBacking]=useState<NativeBacking>();
   const [show3D,setShow3D]=useState(()=>{try{return localStorage.getItem(SHOW_3D_KEY)!=='0';}catch{return true;}});
+  const [showRoll,setShowRoll]=useState(()=>{try{return localStorage.getItem(SHOW_ROLL_KEY)==='1';}catch{return false;}});
   const client=useMemo(()=>new MenuClient(),[]);
   // Compiled once a piece, so turning the transpose dial stays quick.
-  const song=useMemo(()=>loadUstx(songs[name]).compile(),[name]);
+  const [ornaments,setOrnaments]=useOrnaments();
+  const text=melody(name,ornaments);
+  const song=useMemo(()=>loadUstx(text).compile(),[text]);
   const run=useMemo(()=>new Performance(song,shift,keyboard),[song,shift,keyboard]);
   const end=b??run.song.duration;
   // Everything played since Play started the piece, on the song's 10 ms grid (-1 where silent or not yet
@@ -168,6 +173,12 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
     return ()=>clearTimeout(timer);
   },[loaded,backing,allowed,send]);
 
+  const score=backing?.score;
+  const roll=useMemo<Roll|undefined>(()=>{
+    if (!showRoll || !score?.length) return;
+    const notes=score.map(n=>({...n,pitch:n.pitch+shift}));
+    return {notes,low:notes.reduce((p,n)=>Math.min(p,n.pitch),127),high:notes.reduce((p,n)=>Math.max(p,n.pitch),0)};
+  },[showRoll,score,shift]);
   const seekTimer=useRef<number|undefined>(undefined);
   useEffect(()=>()=>clearTimeout(seekTimer.current),[]);
   const seek=useMemo(()=>(position:number,finished:boolean)=>{
@@ -231,7 +242,7 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
           zone.current.style.width=(band?(band[1]-band[0])*100:0)+'%';
         }
       }
-      if (canvas.current) draw(canvas.current,run,c?.hz||NaN,dozenal?'dozenal':'jazz',undefined,c?.gain,recording);
+      if (canvas.current) draw(canvas.current,run,c?.hz||NaN,dozenal?'dozenal':'jazz',undefined,c?.gain,recording,roll);
       if (time.current) {
         time.current.value=String(run.time);
         time.current.style.setProperty('--fill',100*run.time/run.song.duration+'%');
@@ -242,13 +253,13 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
     }
     render();
     return ()=>cancelAnimationFrame(frame);
-  },[run,loaded,speed,dozenal,shift,seek,recording]);
+  },[run,loaded,speed,dozenal,shift,seek,recording,roll]);
 
   async function command(action:string) {
     setBusy(true);report('');setStatus('');
     try {
       const start=action==='Start', fit=action==='Fit';
-      const chart=start || fit ? JSON.parse(spatialGuide(songs[name],speed,shift,name)):undefined;
+      const chart=start || fit ? JSON.parse(spatialGuide(text,speed,shift,name)):undefined;
       if (start && run.time>=run.song.duration) run.time=0;
       if (start) {recording.trace.fill(-1);recording.levels.fill(0);}
       if(start && loop && (run.time<a || run.time>=end))run.time=a;
@@ -292,9 +303,16 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
       <Flex wrap="wrap" align="center" gapX={5} gapY={2}>
         <PieceDropdown value={name} disabled={busy} onChange={v=>{reset();onChoose(v);transpose(0);}}/>
         <Transpose shift={shift} disabled={busy} onChange={v=>{reset();transpose(v);}}/>
+        {/* Also in Theremin setup: a new piece or key usually needs a new range. */}
+        <Button size="sm" variant="outline" minW="7rem" disabled={disabled} title="Set the theremin's lowest note and octaves to reach every note of this piece"
+          onClick={()=>void command('Fit')}>{status?<><LuCheck/> Fitted</>:'Fit range'}</Button>
       </Flex>
-      <Tempo base={run.song.bpm} speed={speed} disabled={busy}
-        onChange={v=>{setSpeed(v);if(loaded) void send('Speed',{speed:v});}}/>
+      <Flex wrap="wrap" align="center" gapX={5} gapY={2}>
+        <Tempo base={run.song.bpm} speed={speed} disabled={busy}
+          onChange={v=>{setSpeed(v);if(loaded) void send('Speed',{speed:v});}}/>
+        {hasOrnaments(name) && <Switch size="sm" checked={ornaments} disabled={busy} title="Play the score's grace notes, turns and trills, or a simpler line without them"
+          onCheckedChange={e=>{reset();setOrnaments(e.checked);}}>Ornaments</Switch>}
+      </Flex>
       <Text fontSize="xs" color="fg.muted">{describeKey(keyboard,false)}</Text>
 
       <Box rounded="md" overflow="hidden" borderWidth="1px" borderColor="border.subtle" bg="#091522">
@@ -341,14 +359,11 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
       <Grid gapX={5} gapY={1} px={1} fontSize="xs" color="fg.muted" templateColumns="repeat(auto-fit,minmax(min(100%,17rem),1fr))">
         <Key mark={<Box width="22px" height="6px" rounded="sm" bgImage="linear-gradient(to right,#0ea5b7,#6d5ef0,#d43fa0)"/>}>The melody. Match it on the pitch ruler at the left; wider means louder.</Key>
         <Key mark={<Box width="22px" height="4px" rounded="sm" bg="#ffcc78"/>}>What you played. It stays until you start the piece again, so you can go back and compare.</Key>
+        {roll && <Key mark={<Box width="22px" height="6px" rounded="sm" bg="#dbe7f5" opacity={.45}/>}>The accompaniment's notes.</Key>}
         <Key mark={<Box width="9px" height="9px" rounded="full" borderWidth="2px" borderColor="#ffcc78"/>}>Where your pitch is while you are silent.</Key>
         <Key mark={<Box width="22px" height="6px" rounded="sm" bg="#58e7ff"/>}>A comfortable volume for this moment.</Key>
         <Key mark={<ControllerButton id="stick"/>}>Tilt either stick left or right, or drag the score, to move through the piece.</Key>
       </Grid>
-    </GuideSection>
-
-    <GuideSection id="backing" summary={backing && backing.patch.level>0?'On':'Off'} folding={folding}>
-      <Backing run={run} song={name} onNative={setBacking}/>
     </GuideSection>
 
     <GuideSection id="guideSetup" folding={folding}>
@@ -360,6 +375,13 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
       </SettingRow>
       {status && <Text role="status" fontSize="xs" color="fg.muted" px={3}>{status}</Text>}
       <ToggleRow label="3D guide" detail="Also shows the falling melody in the air at the pitch antenna. Notes you have played turn green within 25¢ and blue within 50¢." checked={show3D} onChange={setShow3D}/>
+    </GuideSection>
+
+    <GuideSection id="backing" summary={backing && backing.patch.level>0?'On':'Off'} folding={folding}>
+      <Backing run={run} song={name} onNative={setBacking}>
+        <ToggleRow label="Show its notes" detail="Draws the accompaniment behind the melody in the guide, as a piano roll. The guide zooms out to fit its range." checked={showRoll}
+          onChange={on=>{setShowRoll(on);try{localStorage.setItem(SHOW_ROLL_KEY,on?'1':'0');}catch{/* this visit only */}}}/>
+      </Backing>
     </GuideSection>
   </>;
 }

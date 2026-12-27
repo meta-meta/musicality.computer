@@ -1,6 +1,7 @@
 import {antennaRgb,css} from '../../visualizer/color.ts';
 import {noteName,type LabelMode} from '../../lumatone/leadSheet/labels.ts';
 import {evaluate} from './timeline.ts';
+import type {PianoNote} from './midi.ts';
 import {midi, type Performance} from './performance.ts';
 
 const colors: Record<string,string> = {Perfect:'#65f8bd', Good:'#83d7ff', Okay:'#ffd27b', Miss:'#ff897b'};
@@ -19,6 +20,8 @@ function antennaColor(pitch:number,lowestHz:number) {
   }
   return color;
 }
+/** The accompaniment's notes at the pitches the guide shows (transposed, before tuning), and their range. */
+export type Roll={notes:PianoNote[]; low:number; high:number};
 const gradients=new WeakMap<HTMLCanvasElement,{key:string;paint:CanvasGradient}>();
 
 export function guideName(pitch:number,run:Performance,mode:LabelMode) {
@@ -28,7 +31,7 @@ export function guideName(pitch:number,run:Performance,mode:LabelMode) {
   return name+(Math.floor(n/12)-1-(name==='B♯'?1:0));
 }
 
-export function draw(canvas: HTMLCanvasElement, run: Performance, hz: number, mode:LabelMode, review?:number, gain=0, live?:{start:number;trace:number[];levels:number[]}) {
+export function draw(canvas: HTMLCanvasElement, run: Performance, hz: number, mode:LabelMode, review?:number, gain=0, live?:{start:number;trace:number[];levels:number[]}, roll?:Roll) {
   const lowestHz=440*2**((60+run.home+run.tuning-69)/12);
   const colorAt=(pitch:number)=>antennaColor(pitch+run.tuning,lowestHz);
   const ctx = canvas.getContext('2d')!;
@@ -43,9 +46,10 @@ export function draw(canvas: HTMLCanvasElement, run: Performance, hz: number, mo
   const history=review===undefined?run.history:run.trace;
   const now = 38+(w-38)/4, speed = (w-38)/8;
   const x = (t:number) => now+(t-time)*speed;
-  const step = (h-40)/Math.max(8,song.high-song.low+2);
-  const y = (p:number) => (h+8)/2+((song.high+song.low)/2+shift-p)*step;
-  const lo=song.low+shift,hi=song.high+shift;
+  // Room for the melody, and for the accompaniment's notes when they are shown.
+  const lo=Math.min(song.low+shift,roll?.low??Infinity), hi=Math.max(song.high+shift,roll?.high??-Infinity);
+  const step = (h-40)/Math.max(8,hi-lo+2);
+  const y = (p:number) => (h+8)/2+((hi+lo)/2-p)*step;
   const key=[h,ratio,lo,hi,lowestHz,run.home].join('/');
   let gradient=gradients.get(canvas);
   if (gradient?.key!==key) {
@@ -64,15 +68,15 @@ export function draw(canvas: HTMLCanvasElement, run: Performance, hz: number, mo
   ctx.fillStyle = '#112436';
   ctx.fillRect(38,0,now-38,h);
   ctx.font = '11px monospace';
-  for (let p=song.low+shift; p<=song.high+shift; p++) {
+  const size=Math.max(8,Math.min(11,step-1));
+  for (let p=lo; p<=hi; p++) {
     const key=((p-run.home)%12+12)%12;
     ctx.fillStyle=[1,3,6,8,10].includes(key)?'#050b1477':'#ffffff08';
     ctx.fillRect(38,y(p)-step/2,w,step);
     ctx.fillStyle = key ? '#30475c' : colorAt(p);
     ctx.fillRect(38,y(p),w,1);
-    // Every pitch is named once its row is 9 px or more, the text shrinking to fit (the home note always at
-    // 11 px); in shorter rows, as before, only the home note and a spaced few.
-    const size=key ? Math.max(8,Math.min(11,step-1)) : 11;
+    // Every pitch is named once its row is 9 px or more, the text shrinking to fit; in shorter rows, only
+    // the home note and a spaced few. The home note is the same size as the rest.
     if (key===0 || (step>=9 ? true : key%Math.ceil(14/step)===0 && (12-key)*step>=14)) {
       ctx.fillStyle = colorAt(p);
       ctx.font = `${size}px monospace`;
@@ -91,6 +95,21 @@ export function draw(canvas: HTMLCanvasElement, run: Performance, hz: number, mo
       ctx.fillStyle = '#849bb1';
       ctx.fillText(t+'s',x(t)+3,13);
     }
+  }
+  if (roll) {
+    // Behind the melody and colourless, so the line to follow stands out. As long as the key is down, not the pedal.
+    const tall=Math.max(2,Math.min(9,step-1));
+    for (const note of roll.notes) {
+      if (note.start>time+6) break;
+      const end=note.up??note.end;
+      if (end<=time-2) continue;
+      ctx.fillStyle='#dbe7f5';
+      ctx.globalAlpha=(note.start<=time && end>time ? .5 : .2)+.12*note.velocity/127;
+      ctx.beginPath();
+      ctx.roundRect(x(note.start),y(note.pitch)-tall/2,Math.max(2,(end-note.start)*speed-1),tall,2);
+      ctx.fill();
+    }
+    ctx.globalAlpha=1;
   }
   const width=(level:number)=>1.5+Math.min(10,Math.max(5,step*.72))*level;
   for (let i=0;i<song.notes.length;i++) {

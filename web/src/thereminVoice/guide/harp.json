@@ -1,0 +1,66 @@
+[
+  {
+    "label": "Body",
+    "address": "/Guide_Piano/Body",
+    "min": 0,
+    "max": 200,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Finger hardness",
+    "address": "/Guide_Piano/Finger_hardness",
+    "min": 30,
+    "max": 200,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Finger noise",
+    "address": "/Guide_Piano/Finger_noise",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "init": 20
+  },
+  {
+    "label": "Let ring",
+    "address": "/Guide_Piano/Let_ring",
+    "min": 0,
+    "max": 200,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Pluck position",
+    "address": "/Guide_Piano/Pluck_position",
+    "min": 5,
+    "max": 50,
+    "step": 0.5,
+    "init": 38
+  },
+  {
+    "label": "Stiffness",
+    "address": "/Guide_Piano/Stiffness",
+    "min": 0,
+    "max": 300,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "String decay",
+    "address": "/Guide_Piano/String_decay",
+    "min": 25,
+    "max": 200,
+    "step": 1,
+    "init": 100
+  },
+  {
+    "label": "Soundboard",
+    "address": "/Piano_Soundboard/Soundboard",
+    "min": 0,
+    "max": 200,
+    "step": 1,
+    "init": 100
+  }
+]

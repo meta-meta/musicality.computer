@@ -17,6 +17,10 @@ import gymnopedie3 from './Gymnopédie No. 3.ustx?raw';
 import orbit from './Orbital Drift.ustx?raw';
 import transmission from './Last Transmission.ustx?raw';
 
+import airOrnamented from './ornamented/Air on the G String.ustx?raw';
+import schubertOrnamented from './ornamented/Ave Maria (Schubert).ustx?raw';
+import clairOrnamented from './ornamented/Clair de lune.ustx?raw';
+
 export const songs = {
   'The Swan': swan,
   'Vocalise': vocalise,
@@ -33,6 +37,14 @@ export const songs = {
   'Orbital Drift': orbit,
   'Last Transmission': transmission,
 };
+
+/** Pieces whose edition has grace notes, turns or trills: the line with them. `songs` has the simplified one. */
+const ornamented: Partial<Record<string, string>> = {
+  'Air on the G String': airOrnamented, 'Ave Maria (Schubert)': schubertOrnamented, 'Clair de lune': clairOrnamented,
+};
+export const hasOrnaments = (name: string) => name in ornamented;
+/** A piece's melody, with its ornaments where it has them and they are wanted. */
+export const melody = (name: keyof typeof songs, ornaments: boolean) => (ornaments && ornamented[name]) || songs[name];
 
 /**
  * Original test pieces written with the guide, not repertoire: Night Signal exercises every expressive

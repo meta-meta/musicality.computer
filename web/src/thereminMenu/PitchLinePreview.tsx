@@ -157,8 +157,8 @@ export function PitchLinePreview({keyboard, dozenal, range = null}: {keyboard: K
       {notes.map(offset => {
         const black = BLACK.includes(pc(offset));
         return <text key={offset} x={x(offset)} y={LABEL_Y} textAnchor="middle"
-          fontWeight={pc(offset) ? 400 : 700} fill={!pc(offset) ? color(60 + homeNote + offset) : black ? FAINT : MUTED}
-          style={{fontFamily: 'inherit', fontSize: !pc(offset) ? NAME + 1 : NAME}}>
+          fill={!pc(offset) ? color(60 + homeNote + offset) : black ? FAINT : MUTED}
+          style={{fontFamily: 'inherit', fontSize: NAME}}>
           {dozenal ? pitchLabel(offset, 'dozenal') : name(offset)}
         </text>;
       })}

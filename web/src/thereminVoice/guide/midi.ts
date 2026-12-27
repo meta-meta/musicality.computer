@@ -1,6 +1,7 @@
 import midi from 'midi-file';
 
-export type PianoNote={start:number; end:number; pitch:number; velocity:number};
+/** up: when the key is let go, where the pedal holds the note on to a later end. */
+export type PianoNote={start:number; end:number; pitch:number; velocity:number; up?:number};
 type Sequence={name:string; notes:PianoNote[]};
 
 export function readBacking(bytes:Uint8Array):Sequence[] {
@@ -57,7 +58,11 @@ export function readBacking(bytes:Uint8Array):Sequence[] {
       const note={start:seconds,end:seconds,pitch:e.noteNumber,velocity:e.velocity};
       parts[index].notes.push(note);
       held.set(key,note);
-    } else if (sustain.has(channel)) pending.add(key);
+    } else if (sustain.has(channel)) {
+      const note=held.get(key);
+      if (note && !pending.has(key)) note.up=seconds;
+      pending.add(key);
+    }
     else release(key);
   }
   for(const key of held.keys()) release(key);
