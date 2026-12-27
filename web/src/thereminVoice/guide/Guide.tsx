@@ -10,7 +10,7 @@ import {describeKey,readKeyboard,saveKeyboard} from './keyboard.ts';
 import {Performance} from './performance.ts';
 import {useDozenalLabels} from './useDozenalLabels.ts';
 import {draw} from './draw.ts';
-import {browserLevels,hasOrnaments,melody,songs} from './songs.ts';
+import {credits,browserLevels,hasOrnaments,melody,songs} from './songs.ts';
 import {useOrnaments} from './useOrnaments.ts';
 import {Tempo} from './Tempo.tsx';
 const detail = (pitch: number) => Number.isFinite(pitch)
@@ -184,7 +184,8 @@ export function Guide({engine, children, standalone=false}: {standalone?:boolean
         <Tempo base={run.song.bpm} speed={speed} onChange={setSpeed}/>
       </Flex>
       <div>{describeKey(keyboard)} · Wider means louder</div>
-      <Box colorPalette="cyan"><Backing context={engine?.context} run={run} song={name} localName={file?.name}/></Box>
+      {credits[name] && <div>{credits[name]}</div>}
+      <Box colorPalette="cyan"><Backing context={engine?.context} run={run} song={name}/></Box>
       <Flex gap={2} wrap="wrap" align="center">
         <Button size="xs" colorPalette="cyan" disabled={!engine || outside || waiting} onClick={()=>{
           setReview(undefined);

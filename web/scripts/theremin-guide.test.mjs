@@ -5,7 +5,9 @@ import {loadUstx, evaluate} from '../src/thereminVoice/guide/timeline.ts';
 import {midi, grade, Performance, repeatGain} from '../src/thereminVoice/guide/performance.ts';
 
 for (const [name,count,ticks,bpm,pickup,firstPitch] of [
-  ['Happy Birthday',25,14400,84,960,69], ['Amazing Grace',35,24480,60,960,62], ['Danny Boy',90,32640,42,1200,59]
+  ['Happy Birthday',25,14400,84,960,69], ['Amazing Grace',35,24480,60,960,62], ['Danny Boy',90,32640,42,1200,59],
+  ['Ode to Joy',62,34080,84,1920,66], ["Brahms' Lullaby",51,24960,72,960,67], ['Greensleeves',70,48000,96,960,64],
+  ['Largo (New World)',66,26400,50,1920,65],
 ]) test(name,()=>{
   const song=loadUstx(readFileSync(new URL('../src/thereminVoice/guide/'+name+'.ustx',import.meta.url),'utf8')).compile();
   assert.equal(song.notes.length,count);
@@ -182,9 +184,9 @@ test('spatial repeat gaps leave the pitch samples and playback intact',()=>{
   assert.equal(cents[step],7100);
 });
 
-test('all sixteen bundled guides preserve pitch, silences and transpose on the headset grid',()=>{
+test('all twenty-two bundled guides preserve pitch, silences and transpose on the headset grid',()=>{
   const songs=readdirSync(guideDir).filter(f=>f.endsWith('.ustx'));
-  assert.equal(songs.length,16);
+  assert.equal(songs.length,22);
   for(const file of songs){
     const source=readFileSync(new URL(file,guideDir),'utf8');
     const timeline=loadUstx(source).compile();
@@ -228,14 +230,16 @@ test('auto-retry ignores silence and caps repeated failures at two replays',()=>
 import midiFile from 'midi-file';
 import {PIANO_VOICES,readBacking,PianoCursor,PianoSchedule} from '../src/thereminVoice/guide/midi.ts';
 
-test('all sixteen piano accompaniments use the melody clock, pickup and duration',()=>{
+test('all twenty-two piano accompaniments use the melody clock, pickup and duration',()=>{
   for(const file of readdirSync(guideDir).filter(f=>f.endsWith('.ustx'))){
     const song=loadUstx(readFileSync(new URL(file,guideDir),'utf8')).compile();
     const path=new URL('../public/guide-midi/'+file.replace('.ustx','.mid'),import.meta.url);
     const [track]=readBacking(readFileSync(path));
     // These open with a piano introduction.
-    if (['Vocalise.ustx','The Swan.ustx','Ave Maria (Schubert).ustx','Ave Maria (Bach–Gounod).ustx','Gymnopédie No. 1.ustx','Gymnopédie No. 2.ustx','Gymnopédie No. 3.ustx','Arabesque No. 1.ustx'].includes(file))
+    if (['Vocalise.ustx','The Swan.ustx','Ave Maria (Schubert).ustx','Ave Maria (Bach–Gounod).ustx','Gymnopédie No. 1.ustx','Gymnopédie No. 2.ustx','Gymnopédie No. 3.ustx','Arabesque No. 1.ustx',
+      'Ode to Joy.ustx',"Brahms' Lullaby.ustx",'Greensleeves.ustx','Largo (New World).ustx','Moonlight Sonata.ustx'].includes(file))
       assert.ok(song.notes[0].start>track.notes[0].start);
+    else if (file==='Nocturne Op. 9 No. 2.ustx') assert.ok(song.notes[0].start<track.notes[0].start); // An unaccompanied pickup.
     else assert.ok(Math.abs(song.notes[0].start-track.notes[0].start)<.0001,file);
     assert.ok(track.notes.every(n=>n.start<n.end && n.end<=song.duration+.001),file);
     assert.ok(track.notes.some((n,i)=>i>0 && n.start<track.notes[i-1].end),file);
@@ -246,7 +250,8 @@ test('all sixteen piano accompaniments use the melody clock, pickup and duration
     const cursor=new PianoCursor(track.notes);
     assert.equal(cursor.at(song.duration).size,0);
     assert.ok(cursor.at(track.notes[0].start+.05).size>0);
-    assert.equal(cursor.at(0).size,0);
+    // Some introductions start with the song itself; nothing else sounds at its first instant.
+    assert.equal(cursor.at(0).size,track.notes.filter(n=>n.start===0).length,file);
   }
 });
 
@@ -411,7 +416,7 @@ test('reference tempo is the marked BPM for steady songs and the average pace un
 });
 
 test('beginner slides land on the beat and leave repeated notes and entrances clean',()=>{
-  for(const name of ['Happy Birthday','Amazing Grace','Danny Boy']){
+  for(const name of ['Happy Birthday','Amazing Grace','Danny Boy','Ode to Joy',"Brahms' Lullaby",'Greensleeves','Largo (New World)']){
     const song=loadUstx(readFileSync(new URL(name+'.ustx',guideDir),'utf8')).compile();
     song.notes.forEach((n,i)=>{
       close(song.pitchAt(n.start),n.pitch);
@@ -426,7 +431,7 @@ test('beginner slides land on the beat and leave repeated notes and entrances cl
 
 test('ornamented lines keep the simplified ones\' timing and landing notes',()=>{
   const files=readdirSync(new URL('ornamented/',guideDir)).sort();
-  assert.deepEqual(files,['Air on the G String.ustx','Ave Maria (Schubert).ustx','Clair de lune.ustx']);
+  assert.deepEqual(files,['Air on the G String.ustx','Ave Maria (Schubert).ustx','Clair de lune.ustx','Nocturne Op. 9 No. 2.ustx']);
   const counts=files.map(file=>{
     const [plain,full]=['','ornamented/'].map(dir=>readFileSync(new URL(dir+file,guideDir),'utf8'));
     assert.deepEqual(JSON.parse(full).tempos,JSON.parse(plain).tempos);
@@ -437,5 +442,21 @@ test('ornamented lines keep the simplified ones\' timing and landing notes',()=>
     assert.ok(b.low>=a.low-1 && b.high<=a.high+3,file);
     return b.notes.length-a.notes.length;
   });
-  assert.deepEqual(counts,[8,18,1]);
+  assert.deepEqual(counts,[8,18,1,48]);
+});
+
+test('beats follow each piece\'s meter and tempo map, for the headset\'s metronome',()=>{
+  for(const file of readdirSync(guideDir).filter(f=>f.endsWith('.ustx'))){
+    const text=readFileSync(new URL(file,guideDir),'utf8'), song=loadUstx(text).compile(), beats=song.beats();
+    assert.deepEqual(JSON.parse(spatialGuide(text,1,0)).beats,beats.map(t=>+t.toFixed(5)),file);
+    assert.ok(beats.every((t,i)=>!i || t>beats[i-1]),file);
+    assert.ok(beats.at(-1)>song.duration && beats.at(-2)<=song.duration,file);
+    // The tempo shown, and set on the metronome, is these beats' average.
+    const average=60*(beats.length-1)/(beats.at(-1)-beats[0]);
+    assert.ok(Math.abs(average/song.bpm-1)<.03,`${file}: ${average} and ${song.bpm}`);
+  }
+  // Nine eighths are three beats. An odd first bar is an upbeat, counted back from the next.
+  const beats=name=>loadUstx(readFileSync(new URL(name+'.ustx',guideDir),'utf8')).compile().beats();
+  assert.equal(beats('Clair de lune').length,72*3-1);
+  assert.ok(beats('Vocalise')[0]>0);
 });

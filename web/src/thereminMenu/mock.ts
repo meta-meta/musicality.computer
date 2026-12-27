@@ -190,8 +190,8 @@ function createMock(){
   // Advance the guide in browser time. No hand input or spatial audio: while playing, a pretend player
   // follows the guide's notes a little sharp and flat, so the page's played line can be seen.
   function createGuide(){
-    const host=window as Window & {__studentClock?:unknown};
-    let time=0,playing=false,last=performance.now(),speed=1,end=0,a=0,b=0,cents:number[]=[];
+    const host=window as Window & {__studentClock?:unknown; __mockMetronome?:(bpm:number)=>void};
+    let bpm=0,time=0,playing=false,last=performance.now(),speed=1,end=0,a=0,b=0,cents:number[]=[];
     function tick(){
       const stamp=performance.now();
       if(playing)time+=(stamp-last)*speed/1000;
@@ -200,15 +200,17 @@ function createMock(){
       if(time>=end){playing=false;time=end;}
       const now=Math.floor(time*100), start=playing?Math.max(0,now-20):0;
       const trace=playing?cents.slice(start,now+1).map((c,i)=>c<0?-1:Math.round(c+35*Math.sin((start+i)/23))):[];
-      host.__studentClock={stamp,time,playing,lowest:data.range.lowest,hz:0,gain:0,band:[0,1],start,trace,levels:trace.map(()=>60)};
+      host.__studentClock={stamp,time,playing,speed,lowest:data.range.lowest,hz:0,gain:0,band:[0,1],start,trace,levels:trace.map(()=>60)};
     }
     return {
       start(){
         tick();
         const timer=setInterval(tick,40);
+        // From the console: what turning the headset's metronome knob does to the guide.
+        host.__mockMetronome=value=>{tick();if(bpm)speed=Math.max(1/16,Math.min(4,value/bpm));};
         return ()=>{clearInterval(timer);delete host.__studentClock;};
       },
-      command(action:string,s:{position:number;speed:number;cents:number[];loopStart:number;loopEnd:number}){
+      command(action:string,s:{bpm:number;position:number;speed:number;cents:number[];loopStart:number;loopEnd:number}){
         tick();
         if(action==='Fit'){
           const notes=s.cents.filter(c=>c>=0);
@@ -219,6 +221,7 @@ function createMock(){
           publish();
         }
         if(action==='Start'){end=s.cents.length/100;playing=true;cents=s.cents;}
+        if(action==='Tempo')bpm=s.bpm;
         if(action==='Speed'||action==='Start')speed=s.speed;
         if(action==='Start'||action==='Seek')time=s.position;
         if(action==='Start'||action==='Loop'){a=s.loopStart;b=s.loopEnd;}

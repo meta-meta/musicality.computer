@@ -4,7 +4,7 @@ import {PracticeTempoInput} from '../../lumatone/practice/PracticeTempoInput.tsx
 import {SPEED_MIN,SPEED_MAX} from './performance.ts';
 
 /**
- * Tempo in quarter notes per minute, on the shared tempo dial in its plain form (the piece's tempo at 12 o'clock). A piece keeps its own rubato; the choice
+ * Tempo in beats per minute, on the shared tempo dial in its plain form (the piece's tempo at 12 o'clock). A piece keeps its own rubato; the choice
  * scales its whole tempo map, so `base` (the piece's average tempo) is speed 1.
  */
 export function Tempo({base,speed,onChange,disabled=false}:{base:number; speed:number; onChange:(speed:number)=>void; disabled?:boolean}) {

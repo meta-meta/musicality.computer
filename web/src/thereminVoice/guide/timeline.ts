@@ -17,8 +17,9 @@ function number(value: unknown, field: string, min = 0, integer = true) {
 }
 
 export type Note = {start: number; end: number; pitch: number; lyric: unknown; expression: ReturnType<typeof expression>; joined:boolean};
-/** bpm: the piece's reference tempo in quarter notes per minute, averaged across its tempo map. */
-export type Timeline = {duration: number; low: number; high: number; notes: Note[]; authored:boolean; bpm:number; pitchAt:(time:number,index?:number)=>number};
+/** bpm: the piece's reference tempo in beats per minute, averaged across its tempo map. A beat is a quarter note, or a
+ * dotted quarter in 6/8, 9/8 and 12/8. beats: the time of each beat, as a metronome would click them, to just past the end. */
+export type Timeline = {duration: number; low: number; high: number; notes: Note[]; authored:boolean; bpm:number; beats:()=>number[]; pitchAt:(time:number,index?:number)=>number};
 
 function parseProject(text:string):unknown {
   // Long bundled scores are JSON, a subset of YAML. Flow YAML still uses the full parser.
@@ -94,8 +95,10 @@ export function loadUstx(text: string) {
     const authored=notes.some(expressive);
     prepare(notes,phrase && !authored,ticks);
     // Average over the whole project, so a rubato piece's reference tempo is its overall pace.
-    const bpm=60*lastTick/resolution/seconds(lastTick);
+    const grid=beatGrid(root.time_signatures,resolution);
+    const bpm=60*lastTick/grid.beat/seconds(lastTick);
     const song:Timeline={duration,low,high,notes,authored,bpm,
+      beats:()=>grid.until(Math.ceil(ticks(duration))).map(seconds),
       pitchAt(time,index=evaluate(song,time)) {
         return index<0 ? NaN : contour(notes,index,time,ticks);
       }};
@@ -115,6 +118,29 @@ export function loadUstx(text: string) {
     return song;
   }
   return {choices, compile, version: root.ustx_version, meter: root.time_signatures};
+}
+
+// Beats restart at each bar where the meter changes. An opening bar that is not a whole number of beats is an upbeat,
+// so its beats are counted back from the bar line after it.
+function beatGrid(value:unknown,resolution:number) {
+  const meters=(Array.isArray(value)?value as Row[]:[]).map(m=>({bar:Number(m?.bar_position),count:Number(m?.beat_per_bar),unit:Number(m?.beat_unit)}))
+    .filter(m=>m.bar>=0 && m.count>0 && m.unit>0).sort((a,b)=>a.bar-b.bar);
+  if (meters[0]?.bar!==0) meters.unshift({bar:0,count:4,unit:4});
+  const compound=meters[0].unit===8 && meters[0].count>3 && meters[0].count%3===0;
+  const beat=Math.round(resolution*(compound?1.5:1));
+  return {beat,until(end:number) {
+    const result:number[]=[];
+    let start=0;
+    for (let i=0;i<meters.length && start<=end;i++) {
+      const {bar,count,unit}=meters[i], length=Math.round(count*4/unit*resolution), next=meters[i+1];
+      const stop=next?start+(next.bar-bar)*length:Infinity;
+      const first=start+(i===0 && next?.bar===1 ? length%beat : 0);
+      // One beat past the end, so the last one has a length.
+      for (let t=first;t<stop && (t<=end || result[result.length-1]<=end) && result.length<5000;t+=beat) result.push(t);
+      start=stop;
+    }
+    return result;
+  }};
 }
 
 function indexAt<T>(items: T[], time: number, start: (item: T) => number) {

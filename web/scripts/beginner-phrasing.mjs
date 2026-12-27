@@ -10,6 +10,10 @@ const leaps={
   'Happy Birthday':[2400,5280,7200],
   'Amazing Grace':[1440,7200,10080,12960,18720],
   'Danny Boy':[3120,10800,24960,26640,29040],
+  'Ode to Joy':[24000],
+  "Brahms' Lullaby":[4320,12960,18720],
+  'Greensleeves':[],
+  'Largo (New World)':[22080],
 };
 const HELD=850;
 

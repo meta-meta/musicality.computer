@@ -81,6 +81,23 @@ export const studies={
     [0,62,36],[12,64,40],[30,65,44],[36,63,42],[48,64,44],[54,60,40],[60,64,42],[75,62,40],
     [81,58,36],[84,63,38],[90,64,42],[108,65,46],[117,63,42],[126,64,44],[138,60,40],
     [144,64,42],[159,62,40],[165,57,36],[171,54,32],[177,47,28]
+  ]},
+  // Adagio sostenuto, 69 bars. Broadens before the reprise (bar 42) and through the coda (bar 60).
+  'Moonlight Sonata': {file:'moonlight',intro:2,pulse:4,points:[
+    [0,53,42],[8,54,41],[14,51,38],[16,53,41],[32,55,44],[48,54,46],[58,56,51],[72,56,52],[84,53,46],
+    [90,51,41],[92,54,44],[100,57,52],[108,53,44],[124,56,48],[136,58,55],[144,56,50],[156,52,41],
+    [163,48,36],[164,53,41],[180,55,45],[192,57,54],[200,56,52],[216,56,50],[228,55,52],[234,52,44],
+    [236,53,42],[252,53,41],[264,49,35],[270,43,30],[276,36,26]
+  ]},
+  // Two eighth-note beats of lead-in, the pickup, then 12/8. It gives way at bars 16 and 24, whose runs need the
+  // time, and moves freely through the closing cadenza (beats 189-213).
+  'Nocturne Op. 9 No. 2': {file:'nocturne',intro:0,pulse:1.5,points:[
+    [0,62,44],[3,63,48],[15,65,51],[21,66,57],[25,61,49],[27,63,49],[36,65,55],[45,65,58],[49,61,47],
+    [51,60,42],[57,61,42],[62,56,40],[63,64,58],[69,63,54],[73,55,48],[75,61,48],[84,65,56],[90,65,58],
+    [93,60,60],[94.5,46,57],[96,46,50],[99,60,42],[105,60,40],[110,55,40],[111,64,58],[117,63,54],
+    [121,55,48],[123,61,48],[132,65,56],[138,65,58],[141,58,60],[143,46,57],[144,46,50],[147,59,48],[153,61,42],
+    [159,60,38],[165,56,38],[171,60,44],[177,62,56],[180,66,66],[186,64,76],[189,52,82],[195,50,70],
+    [197,82,50],[202,104,62],[206,96,56],[210,60,42],[213,50,36],[219,48,32],[222,42,28],[225,36,24]
   ]}
 };
 
@@ -136,7 +153,7 @@ export async function arrange(name) {
     }
     return {bar_position:bar,beat_per_bar:n,beat_unit:d};
   });
-  const project=melody=>({ustx_version:'0.6',name,resolution:480,time_signatures,
+  const project=melody=>({ustx_version:'0.6',name,...(data.credit && {comment:data.credit}),resolution:480,time_signatures,
     tempos:tempos.map(({position,us})=>({position,bpm:60000000/us})),
     tracks:[{track_name:'Theremin'}],voice_parts:[{track_no:0,position:offset,duration:data.end,notes:phrase(melody)}]});
   const save=(path,melody)=>writeFile('src/thereminVoice/guide/'+path+name+'.ustx',JSON.stringify(project(melody)).replaceAll('},{','},\n{')+'\n');
@@ -154,5 +171,5 @@ export async function arrange(name) {
     const velocity=Math.round(at(points,beat,2)+accent+weight);
     return {tick:tick+offset,pitch,length,velocity};
   });
-  return {duration,tempos,piano,meters:data.meters.map(([t,n,d])=>[t?t+offset:0,n,d])};
+  return {duration,tempos,piano,credit:data.credit,meters:data.meters.map(([t,n,d])=>[t?t+offset:0,n,d])};
 }

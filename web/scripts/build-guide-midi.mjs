@@ -12,7 +12,11 @@ const arrangements = {
   'Last Transmission':['space','2:Cm 4:D7 6:Cm 7:Db 8:Ab 12:Ab 14:Db 19:Ab 22:Bb 24:Db 26:Cm'],
   'Happy Birthday':['waltz','2:A7 3:D 6:A7 9:A7 12:D 15:D 18:G 21:G 24:D 26:A7 27:D'],
   'Amazing Grace':['waltz','2:D7 3:G 6:G 9:C 12:G 15:G 18:Em 21:D7 27:G 30:G 33:C 36:G 39:G 42:D7 45:G'],
-  'Danny Boy':['ballad','2.5:G 4:C 8:F 12:C 16:G7 20:C 24:F 28:C 30:G7 32:C 36:F 40:C 44:F 46:C 48:G7 52:C 54:F 56:C 60:Am 62:G7 64:C']
+  'Danny Boy':['ballad','2.5:G 4:C 8:F 12:C 16:G7 20:C 24:F 28:C 30:G7 32:C 36:F 40:C 44:F 46:C 48:G7 52:C 54:F 56:C 60:Am 62:G7 64:C'],
+  'Ode to Joy':['ballad','0:D 4:D 8:A7 12:D 16:D 18:A7 20:D 24:A7 28:Bm 32:A7 34:D 36:A7 38:D 40:A7 42:D 44:A7 46:Bm 48:D 49:E7 50:A7 52:D 56:A7 60:Bm 64:A7 66:D'],
+  "Brahms' Lullaby":['waltz','0:Eb 3:Eb 6:Eb 9:Eb 12:Eb 15:Bb7 18:Bb7 21:Bb7 24:Eb 27:Ab 30:Eb 33:Bb7 36:Eb 39:Ab 42:Eb 45:Bb7 48:Eb'],
+  'Greensleeves':['waltz','0:Em 3:Em 6:G 9:D 12:D 15:Em 18:Am 21:B7 24:B7 27:Em 30:G 33:D 36:D 39:Em 42:B7 45:Em 48:Em 51:G 54:G 57:D 60:D 63:Em 66:Am 69:B7 72:B7 75:G 78:G 81:D 84:D 87:Em 90:B7 93:Em'],
+  'Largo (New World)':['ballad','0:Db 4:Db 8:Db 10:Ab7 12:Db 16:Ab7 18:Db 20:Gb 22:Fm 23:Bbm 24:Gb 25:Fm 26:Bbm 28:Gb 30:Fm 31:Bbm 32:Gb 33:Fm 34:Bbm 36:Db 40:Db 42:Ab7 44:Db 46:Bbm 48:Ebm 50:Db']
 };
 const root={C:36,Db:37,'C#':37,D:38,Eb:39,E:40,F:41,Gb:42,'F#':42,G:43,Ab:44,'G#':44,A:45,Bb:46,B:47};
 function voicing(symbol){
@@ -27,7 +31,7 @@ function voicing(symbol){
 // next note, once it has been down four seconds) and pressed again at once, so the new notes are caught and
 // the old ones let go. It also changes when a new note would clash with one that only the pedal still holds: a
 // semitone away, or a whole tone when either is below middle C or two such pairs meet higher up. In a rest it
-// comes up three quarters of a second after the last key. No edition we use marks the pedal, so this is a rule
+// comes up three quarters of a second after the last key. The Nocturne's edition marks its own; this is a rule
 // of thumb, not a source; the Air, arranged from flute and guitar, has none.
 const UNPEDALLED=new Set(['Air on the G String']);
 const LIFT=.06, CATCH=.01, LONGEST=4, REST=.75;
@@ -82,6 +86,7 @@ for (const [name,[style,changes]] of Object.entries(arrangements)) {
   const events=[];
   const add=(beat,type,values)=>events.push({tick:Math.round(beat*480),type,...values});
   add(0,'trackName',{text:name+' · Piano'});
+  if (score?.credit) add(0,'text',{text:score.credit});
   add(0,'programChange',{channel:0,program:0});
   if (score) {
     for (const [tick,numerator,denominator] of score.meters)

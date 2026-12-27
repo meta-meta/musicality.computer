@@ -5,7 +5,7 @@ import harp from './harp.json';
 import physical from './physical.json';
 import electric from './electric.json';
 import studio from './studio.json';
-import {LuCheck,LuDownload,LuFolderOpen,LuRotateCcw} from 'react-icons/lu';
+import {LuCheck,LuDownload,LuRotateCcw} from 'react-icons/lu';
 import {Box,Button,Flex,Grid,Stack,Text} from '@chakra-ui/react';
 import {SettingRow,ToggleRow} from '../../thereminMenu/SettingRow.tsx';
 import {Range} from './Range.tsx';
@@ -25,7 +25,7 @@ export type NativeBacking={
   score:PianoNote[];
   ready:boolean;
 };
-type Props={onNative?:(settings:NativeBacking)=>void; context?:AudioContext; run:Performance; song:string; localName?:string; children?:ReactNode};
+type Props={onNative?:(settings:NativeBacking)=>void; context?:AudioContext; run:Performance; song:string; children?:ReactNode};
 type Tracks=ReturnType<typeof readBacking>;
 const voices={studio:'Studio piano',electric:'DX7-style EP',physical:'Physical piano',harp:'Physical harp'};
 type VoiceName=keyof typeof voices;
@@ -81,7 +81,7 @@ const settingsFor=(piece:Saved|undefined,shared:Settings):Settings=>piece
   ? {enabled:piece.enabled,voice:piece.voice,level:piece.level,models:{...shared.models,[piece.voice]:piece.parameters}} : shared;
 
 /** Children sit with the accompaniment's switch, while it is on. */
-export function Backing({context,run,song,localName,onNative,children}:Props) {
+export function Backing({context,run,song,onNative,children}:Props) {
   // What pieces without their own accompaniment use, now and as it stood when this piece was chosen.
   const [shared,setShared]=useState(readPiano);
   const [before,setBefore]=useState(shared);
@@ -118,12 +118,6 @@ export function Backing({context,run,song,localName,onNative,children}:Props) {
     setSettings(shared);
   };
   const kept=!!own && JSON.stringify(own)===JSON.stringify(saving(settings));
-  type Override={name:string; parts:Tracks; track:number; delay:string};
-  const [files,setFiles]=useState<Record<string,Override>>({});
-  const id=song==='local'?'local:'+localName:song;
-  const custom=files[id];
-  const track=custom?.track??0, delay=Number(custom?.delay)||0;
-  const change=(value:Override)=>setFiles(previous=>({...previous,[id]:value}));
   const [error,report]=useState('');
   const [status,setStatus]=useState('');
   useEffect(()=>{
@@ -132,15 +126,13 @@ export function Backing({context,run,song,localName,onNative,children}:Props) {
   },[shared]);
   const controls=panels[voice], model=models[voice];
   const setModel=(values:typeof model)=>apply({models:{...models,[voice]:values}});
-  const prefs=useRef({level,delay,model});
-  prefs.current={level,delay,model};
+  const prefs=useRef({level,model});
+  prefs.current={level,model};
   const url=song==='local'?'':import.meta.env.BASE_URL+'guide-midi/'+encodeURIComponent(song)+'.mid';
-  const parts=custom?.parts;
-  const available=!!(url||custom);
 
   const [loaded,setLoaded]=useState<{url:string;parts:Tracks}>();
   useEffect(()=>{
-    if (!onNative || !enabled || !url || parts) return;
+    if (!onNative || !enabled || !url) return;
     const abort=new AbortController();
     fetch(url,{signal:abort.signal}).then(async response=>{
       if (!response.ok) throw Error('Piano track unavailable.');
@@ -148,32 +140,31 @@ export function Backing({context,run,song,localName,onNative,children}:Props) {
       if (!abort.signal.aborted) setLoaded({url,parts:parsed});
     }).catch(e=>{if (!abort.signal.aborted) {off.current(); report(String(e));}});
     return ()=>abort.abort();
-  },[url,parts,onNative,enabled]);
+  },[url,onNative,enabled]);
   useEffect(()=>{
     if (!onNative) return;
-    const part=parts?.[track]??(loaded?.url===url?loaded.parts[0]:undefined);
+    const part=loaded?.url===url?loaded.parts[0]:undefined;
     const notes:number[]=[], score:PianoNote[]=[];
     if (enabled && part) for (const note of part.notes) {
-      const start=Math.max(0,note.start+delay), end=Math.min(run.song.duration,note.end+delay);
+      const start=note.start, end=Math.min(run.song.duration,note.end);
       const pitch=note.pitch+run.shift+run.tuning;
       if (pitch>=0 && pitch<=127 && start<end)
-        {notes.push(+start.toFixed(5),+end.toFixed(5),pitch,note.velocity);score.push({...note,start,end,up:note.up===undefined?undefined:Math.min(end,note.up+delay)});}
+        {notes.push(+start.toFixed(5),+end.toFixed(5),pitch,note.velocity);score.push({...note,start,end,up:note.up===undefined?undefined:Math.min(end,note.up)});}
     }
     onNative({ready:!enabled || !!part,notes,score,patch:{
       voice:Object.keys(voices).indexOf(voice),level:enabled && notes.length?level:0,
       parameters:controls.map(c=>model[c.address])
     }});
-  },[onNative,enabled,level,voice,controls,model,delay,parts,track,loaded,url,run]);
+  },[onNative,enabled,level,voice,controls,model,loaded,url,run]);
 
-  useEffect(()=>{report('');setStatus('');},[id]);
+  useEffect(()=>{report('');setStatus('');},[song]);
   useEffect(()=>{
-    if (onNative || !context || !enabled || !available) return;
+    if (onNative || !context || !enabled || !url) return;
     let cancelled=false, frame=0, piano:Piano|undefined;
     const silence=()=>piano?.silence();
     async function start(ctx:AudioContext) {
       setStatus('Loading piano…');
-      const part=parts?.[track];
-      const notes=part ? part.notes : await fetch(url).then(async response=>{
+      const notes=await fetch(url).then(async response=>{
         if (!response.ok) throw Error('Bundled MIDI could not load.');
         return readBacking(new Uint8Array(await response.arrayBuffer()))[0].notes;
       });
@@ -184,14 +175,14 @@ export function Backing({context,run,song,localName,onNative,children}:Props) {
       setStatus('');
       let applied:typeof model|undefined;
       function update(){
-        const {level,delay,model}=prefs.current;
+        const {level,model}=prefs.current;
         if (applied!==model) {
           piano?.setModel(model);
           applied=model;
         }
         if (run.state==='Playing' && ctx.state==='running' && level>0) {
           const end=run.loop?.end??run.song.duration;
-          piano?.update(run.audioStart+delay/run.speed,run.speed,run.shift+run.tuning,end-delay,level);
+          piano?.update(run.audioStart,run.speed,run.shift+run.tuning,end,level);
         } else silence();
         frame=requestAnimationFrame(update);
       }
@@ -207,20 +198,12 @@ export function Backing({context,run,song,localName,onNative,children}:Props) {
       window.removeEventListener('blur',silence);
       piano?.dispose();
     };
-  },[context,enabled,voice,parts,track,url,run,available,onNative]);
+  },[context,enabled,voice,url,run,onNative]);
 
-  async function open(file:File){
-    try {
-      if (file.size>2000000) throw Error('Choose a MIDI file under 2 MB.');
-      const parts=readBacking(new Uint8Array(await file.arrayBuffer()));
-      change({name:file.name,parts,track:0,delay:'0'});
-      enable(true);report('');
-    } catch(e) { report('Cannot load '+file.name+'. '+String(e)); }
-  }
-  const on=enabled && available;
+  const on=enabled && !!url;
   return <Stack gap={2}>
-    <ToggleRow label="Play the accompaniment" detail={available?'A piano or harp part that follows the guide.':'Open a MIDI file to add a part.'}
-      checked={on} disabled={!available} onChange={value=>{enable(value);report('');}}/>
+    <ToggleRow label="Play the accompaniment" detail={url?'A piano or harp part that follows the guide.':'Only the built-in pieces have one.'}
+      checked={on} disabled={!url} onChange={value=>{enable(value);report('');}}/>
     {on && <Stack gap={3} borderWidth="1px" borderRadius="md" px={3} py={3} bg="bg">
       <Flex gap={4} wrap="wrap" align="center">
         <Dropdown aria-label="Accompaniment sound" fitChoices value={voice} onValueChange={choiceValue =>select(choiceValue as VoiceName)}>
@@ -253,24 +236,9 @@ export function Backing({context,run,song,localName,onNative,children}:Props) {
         <Button size="xs" variant="outline" disabled={kept} onClick={keep}>{kept?<><LuCheck/> Saved</>:own?'Update':'Save as default'}</Button>
       </Flex>
     </SettingRow>}
-    <SettingRow label="MIDI file" detail={custom?custom.name:url?'The built-in arrangement. Open a file to play your own instead.':'Open a file to play along with.'}>
-      <Flex gap={2} wrap="wrap" justify="flex-end">
-        {custom?<Button size="xs" variant="ghost" onClick={()=>{setFiles(prev=>{const next={...prev};delete next[id];return next;});report('');}}>
-            {url?'Use built-in':'Remove'}</Button>
-          :url && <Button asChild size="xs" variant="ghost"><a href={url} download><LuDownload/> Save</a></Button>}
-        <Button as="label" size="xs" variant="outline" position="relative" cursor="pointer"><LuFolderOpen/> Open
-          <input aria-label="Open MIDI backing" type="file" accept=".mid,.midi" style={{position:'absolute',opacity:0,inset:0,width:'100%',height:'100%',cursor:'pointer'}}
-            onChange={e=>{const f=e.target.files?.[0]; if(f) void open(f);e.target.value='';}}/>
-        </Button>
-      </Flex>
-    </SettingRow>
-    {custom && <Flex gap={4} wrap="wrap" align="center" px={3}>
-      {custom.parts.length>1 && <Dropdown aria-label="Backing track" value={track} style={{maxWidth:180}} onValueChange={choiceValue =>change({...custom,track:+choiceValue})}>
-        {custom.parts.map((p,i)=><option key={i} value={i}>{p.name}</option>)}
-      </Dropdown>}
-      <label>Delay (s) <input aria-label="Backing delay" type="number" step=".05" style={{width:65}}
-        value={custom.delay} onChange={e=>change({...custom,delay:e.target.value})}/></label>
-    </Flex>}
+    {url && <SettingRow label="MIDI file" detail="Download this accompaniment to use in other music software.">
+      <Button asChild size="xs" variant="ghost"><a href={url} download><LuDownload/> Save</a></Button>
+    </SettingRow>}
     {error && <Text role="alert" color="fg.error">{error}</Text>}
   </Stack>;
 }

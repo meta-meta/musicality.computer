@@ -20,5 +20,7 @@ export function spatialGuide(text:string, speed:number, transpose:number, name='
   });
   const gainAt=dynamics(song,name);
   const gains=cents.map((_,i)=>Math.round(100*gainAt(i/100)));
-  return JSON.stringify({speed,cents,breaks,gains});
+  // For the headset's metronome, which keeps time with the piece.
+  const beats=song.beats().map(t=>+t.toFixed(5));
+  return JSON.stringify({speed,cents,breaks,gains,beats});
 }

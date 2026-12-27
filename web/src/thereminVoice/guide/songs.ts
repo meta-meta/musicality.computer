@@ -1,6 +1,10 @@
 import birthday from './Happy Birthday.ustx?raw';
 import grace from './Amazing Grace.ustx?raw';
 import danny from './Danny Boy.ustx?raw';
+import joy from './Ode to Joy.ustx?raw';
+import lullaby from "./Brahms' Lullaby.ustx?raw";
+import greensleeves from './Greensleeves.ustx?raw';
+import largo from './Largo (New World).ustx?raw';
 
 import nocturne from './Night Signal.ustx?raw';
 
@@ -14,11 +18,14 @@ import arabesque from './Arabesque No. 1.ustx?raw';
 import gymnopedie from './Gymnopédie No. 1.ustx?raw';
 import gymnopedie2 from './Gymnopédie No. 2.ustx?raw';
 import gymnopedie3 from './Gymnopédie No. 3.ustx?raw';
+import moonlight from './Moonlight Sonata.ustx?raw';
+import chopin from './Nocturne Op. 9 No. 2.ustx?raw';
 import orbit from './Orbital Drift.ustx?raw';
 import transmission from './Last Transmission.ustx?raw';
 
 import airOrnamented from './ornamented/Air on the G String.ustx?raw';
 import schubertOrnamented from './ornamented/Ave Maria (Schubert).ustx?raw';
+import chopinOrnamented from './ornamented/Nocturne Op. 9 No. 2.ustx?raw';
 import clairOrnamented from './ornamented/Clair de lune.ustx?raw';
 
 export const songs = {
@@ -32,7 +39,10 @@ export const songs = {
   'Gymnopédie No. 1': gymnopedie,
   'Gymnopédie No. 2': gymnopedie2,
   'Gymnopédie No. 3': gymnopedie3,
+  'Moonlight Sonata': moonlight,
+  'Nocturne Op. 9 No. 2': chopin,
   'Happy Birthday': birthday, 'Amazing Grace': grace, 'Danny Boy': danny,
+  'Ode to Joy': joy, "Brahms' Lullaby": lullaby, 'Greensleeves': greensleeves, 'Largo (New World)': largo,
   'Night Signal': nocturne,
   'Orbital Drift': orbit,
   'Last Transmission': transmission,
@@ -41,8 +51,14 @@ export const songs = {
 /** Pieces whose edition has grace notes, turns or trills: the line with them. `songs` has the simplified one. */
 const ornamented: Partial<Record<string, string>> = {
   'Air on the G String': airOrnamented, 'Ave Maria (Schubert)': schubertOrnamented, 'Clair de lune': clairOrnamented,
+  'Nocturne Op. 9 No. 2': chopinOrnamented,
 };
 export const hasOrnaments = (name: string) => name in ornamented;
+/** Scores whose licence asks for credit wherever the piece is offered. Our versions of them carry the same licence. */
+export const credits: Partial<Record<string, string>> = {
+  'Moonlight Sonata': 'Score: Stewart Holmes, Mutopia Project, adapted. CC BY-SA 2.5 (creativecommons.org/licenses/by-sa/2.5)',
+  'Nocturne Op. 9 No. 2': 'Score: Renato Biolcati Rinaldi, Mutopia Project, adapted. CC BY-SA 3.0 (creativecommons.org/licenses/by-sa/3.0)',
+};
 /** A piece's melody, with its ornaments where it has them and they are wanted. */
 export const melody = (name: keyof typeof songs, ornaments: boolean) => (ornaments && ornamented[name]) || songs[name];
 
@@ -59,10 +75,10 @@ type Song = keyof typeof songs;
  */
 const alphabetical = (names: readonly Song[]) => [...names].sort((a, b) => a.localeCompare(b));
 export const levels: readonly (readonly [string, readonly Song[]])[] = ([
-  ['Beginner', ['Happy Birthday', 'Amazing Grace', 'Danny Boy']],
+  ['Beginner', ['Ode to Joy', 'Happy Birthday', 'Amazing Grace', 'Danny Boy', 'Largo (New World)', "Brahms' Lullaby", 'Greensleeves']],
   ['Intermediate', ['Gymnopédie No. 1', 'Gymnopédie No. 3', 'Gymnopédie No. 2', 'The Swan', 'Air on the G String',
-    'Ave Maria (Bach–Gounod)', 'Ave Maria (Schubert)']],
-  ['Advanced', ['Vocalise', 'Clair de lune', 'Arabesque No. 1']],
+    'Ave Maria (Bach–Gounod)', 'Ave Maria (Schubert)', 'Moonlight Sonata']],
+  ['Advanced', ['Vocalise', 'Clair de lune', 'Arabesque No. 1', 'Nocturne Op. 9 No. 2']],
 ] as const).map(([level, names]) => [level, alphabetical(names)] as const);
 /** The pieces offered in the headset, in level order. */
 export const appSongs: readonly Song[] = levels.flatMap(([, names]) => names);

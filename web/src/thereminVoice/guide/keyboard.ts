@@ -10,7 +10,9 @@ const keys:Record<string,[number,boolean]>={
   'The Swan':[7,false], 'Clair de lune':[1,false], 'Vocalise':[1,true],
   'Air on the G String':[2,false], 'Ave Maria (Schubert)':[10,false], 'Ave Maria (Bach–Gounod)':[0,false],
   'Arabesque No. 1':[4,false], 'Gymnopédie No. 1':[2,false], 'Gymnopédie No. 2':[0,false], 'Gymnopédie No. 3':[9,true],
+  'Moonlight Sonata':[1,true], 'Nocturne Op. 9 No. 2':[3,false],
   'Happy Birthday':[2,false], 'Danny Boy':[0,false], 'Amazing Grace':[7,false],
+  'Ode to Joy':[2,false], "Brahms' Lullaby":[3,false], 'Greensleeves':[4,true], 'Largo (New World)':[1,false],
   'Night Signal':[2,true], 'Last Transmission':[0,true], 'Orbital Drift':[4,true],
 };
 export const pc=(note:number)=>((note%12)+12)%12;

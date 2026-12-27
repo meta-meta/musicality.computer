@@ -11,7 +11,7 @@ import {mock} from '../../thereminMenu/mock.ts';
 import {MENU_PATH,MenuClient,listenToMenu} from '../../thereminMenu/headset.ts';
 import {Backing,type NativeBacking} from './Backing.tsx';
 import {ScrubCanvas} from './ScrubCanvas.tsx';
-import {appSongs,hasOrnaments,levels,melody,type songs} from './songs.ts';
+import {credits,appSongs,hasOrnaments,levels,melody,type songs} from './songs.ts';
 import {useOrnaments} from './useOrnaments.ts';
 import {Tempo} from './Tempo.tsx';
 import {Transpose} from './Transpose.tsx';
@@ -26,7 +26,8 @@ import './guide.css';
 
 import {describeKey,readKeyboard,saveKeyboard,type Keyboard} from './keyboard.ts';
 
-type Clock={stick?:number;time:number;playing:boolean;lowest:number;hz:number;stamp:number;gain:number;band:[number,number];start:number;trace:number[];levels?:number[]};
+/** speed: the headset's, which the metronome's knob can change. held: waiting for the metronome's beat to start. */
+type Clock={speed?:number;held?:boolean;stick?:number;time:number;playing:boolean;lowest:number;hz:number;stamp:number;gain:number;band:[number,number];start:number;trace:number[];levels?:number[]};
 const clock=()=>(window as Window & {__studentClock?:Clock}).__studentClock;
 type Song=keyof typeof songs;
 
@@ -77,6 +78,18 @@ export function StudentGuide({menu}:{menu?:Folding}={}) {
     // Without a piece the keyboard's Song key falls back to C, so the choice is kept at once.
     if (!next) saveKeyboard({...readKeyboard(),song:'',shift:0});
   };
+  // With no piece the metronome is on its own again.
+  useEffect(()=>{
+    if (name) return;
+    const client=new MenuClient();
+    let told=false;
+    return listenToMenu(reply=>{
+      client.receive(reply);
+      if (told) return;
+      told=true;
+      void client.send({op:'guide',name:'Tempo',settings:'{"bpm":0}'}).catch(()=>{});
+    });
+  },[name]);
   return <Stack className="rate-picker-scope theremin-voice" gap={3} p={menu?0:3} textAlign="left" fontSize="sm">
     {!menu && <Flex align="center" gap={2}>
       <Heading size="lg" flex="1">Melody guide</Heading>
@@ -162,6 +175,35 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
     if (allowed) void send('Show3D',{visible:show3D}).catch(()=>{});
   },[show3D,allowed,send]);
 
+  // The headset keeps the speed, and ties it to the metronome's knob while Ghost Hands is showing. This page takes
+  // it from the clock, except while a change of its own is on the way.
+  const tempo=useRef<{wanted?:number; sending:boolean; since:number}>({sending:false,since:Infinity});
+  useEffect(()=>{
+    if (!allowed) return;
+    const link=tempo.current;
+    link.since=Infinity;
+    void send('Tempo',{bpm:song.bpm}).then(()=>{if (!link.sending) link.since=performance.now();}).catch(()=>{});
+  },[allowed,song.bpm,send]);
+  async function changeSpeed(value:number) {
+    const link=tempo.current;
+    setSpeed(value);
+    if (!allowed) return;
+    link.wanted=value;
+    link.since=Infinity;
+    if (link.sending) return;
+    link.sending=true;
+    try {
+      // Only the latest value: a turning dial makes many.
+      while (link.wanted!==undefined) {
+        const next=link.wanted;
+        link.wanted=undefined;
+        await send('Speed',{speed:next});
+      }
+      lastCommand.current=performance.now();
+    } catch { /* send reports it */ }
+    finally {link.sending=false;link.since=performance.now();}
+  }
+
   useEffect(()=>{
     if (!loaded || !backing?.ready || !allowed) return;
     const timer=setTimeout(()=>{
@@ -208,8 +250,9 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
         scrolling=false;
         seek(run.time,true);
       }
+      if (c?.speed && c.stamp>tempo.current.since && Math.abs(c.speed-speed)>1e-5) setSpeed(c.speed);
       if (c && loaded && !dragging.current && c.stamp>lastCommand.current) {
-        run.time=Math.min(run.song.duration,c.time+(c.playing?(performance.now()-c.stamp)*speed/1000:0));
+        run.time=Math.min(run.song.duration,c.time+(c.playing && !c.held?(performance.now()-c.stamp)*speed/1000:0));
         if(run.loop && run.time>=run.loop.end && c.playing)
           run.time=run.loop.start+(run.time-run.loop.start)%(run.loop.end-run.loop.start);
         if(c.playing!==(run.state==='Playing')) setPlaying(c.playing);
@@ -309,11 +352,12 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
       </Flex>
       <Flex wrap="wrap" align="center" gapX={5} gapY={2}>
         <Tempo base={run.song.bpm} speed={speed} disabled={busy}
-          onChange={v=>{setSpeed(v);if(loaded) void send('Speed',{speed:v});}}/>
+          onChange={v=>void changeSpeed(v)}/>
         {hasOrnaments(name) && <Switch size="sm" checked={ornaments} disabled={busy} title="Play the score's grace notes, turns and trills, or a simpler line without them"
           onCheckedChange={e=>{reset();setOrnaments(e.checked);}}>Ornaments</Switch>}
       </Flex>
       <Text fontSize="xs" color="fg.muted">{describeKey(keyboard,false)}</Text>
+      {credits[name] && <Text fontSize="xs" color="fg.muted">{credits[name]}</Text>}
 
       <Box rounded="md" overflow="hidden" borderWidth="1px" borderColor="border.subtle" bg="#091522">
         <ScrubCanvas canvas={canvas} duration={run.song.duration} position={()=>run.time} seek={seek} height="clamp(280px,48vh,520px)"/>
