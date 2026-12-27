@@ -8,7 +8,7 @@ output_dir: Vocal
 cache_dir: UCache
 ustx_version: '0.6'
 resolution: 480
-bpm: 100
+bpm: 84
 beat_per_bar: 3
 beat_unit: 4
 expressions:
@@ -42,7 +42,7 @@ time_signatures:
   beat_unit: 4
 tempos:
 - position: 0
-  bpm: 100
+  bpm: 84
 tracks:
 - phonemizer: OpenUtau.Core.DefaultPhonemizer
   renderer_settings: {}
@@ -102,7 +102,7 @@ voice_parts:
     tone: 71
     lyric: a
     pitch:
-      data: [{x: -114, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
@@ -163,7 +163,7 @@ voice_parts:
       period: 190
       depth: 24
       in: 35
-      out: 25
+      out: 21
       shift: 0
       drift: 0
       vol_link: 0
@@ -210,7 +210,7 @@ voice_parts:
     tone: 71
     lyric: a
     pitch:
-      data: [{x: -114, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
+      data: [{x: -134, y: -20, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
@@ -246,7 +246,7 @@ voice_parts:
     tone: 76
     lyric: a
     pitch:
-      data: [{x: -390, y: -70, shape: io}, {x: 0, y: 0, shape: io}]
+      data: [{x: -425, y: -70, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0
@@ -271,7 +271,7 @@ voice_parts:
       period: 190
       depth: 24
       in: 35
-      out: 28
+      out: 24
       shift: 0
       drift: 0
       vol_link: 0
@@ -318,7 +318,7 @@ voice_parts:
     tone: 81
     lyric: a
     pitch:
-      data: [{x: -195, y: -120, shape: io}, {x: 0, y: 0, shape: io}]
+      data: [{x: -232, y: -120, shape: io}, {x: 0, y: 0, shape: io}]
       snap_first: true
     vibrato:
       length: 0

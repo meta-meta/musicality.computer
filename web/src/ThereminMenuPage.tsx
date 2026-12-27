@@ -13,7 +13,7 @@ import type {ReactNode} from 'react';
 import type {IconType} from 'react-icons';
 import {
   LuGhost, LuPalette, LuLock, LuMic, LuPuzzle,
-  LuScanFace, LuSettings, LuTag, LuWaves, LuWrench, LuBox, LuGamepad2, LuActivity, LuPiano,
+  LuScanFace, LuSettings, LuTag, LuWrench, LuBox, LuGamepad2, LuActivity, LuPiano,
   LuGauge, LuHouse, LuMoveHorizontal,
 } from 'react-icons/lu';
 import {Badge, Box, Button, Flex, Heading, IconButton, Input, SimpleGrid, Stack, Tabs, Text} from '@chakra-ui/react';
@@ -630,9 +630,7 @@ export default function ThereminMenuPage() {
           </Tabs.Content>
 
           <Tabs.Content value="performance">
-            <Section id="guide" title="Melody guide" icon={LuWaves} {...section('orange', 0, 1)}>
-              <StudentGuide embedded/>
-            </Section>
+            <StudentGuide menu={{folded, onFold: fold}}/>
           </Tabs.Content>
 
           <Tabs.Content value="addons">

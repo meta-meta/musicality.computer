@@ -1,5 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {Button,Flex,Text} from '@chakra-ui/react';
+import {LuVolume2,LuVolumeX} from 'react-icons/lu';
+import {Badge,Button,Flex,Text} from '@chakra-ui/react';
+import {Checkbox} from '../../components/chakra-ui/checkbox.tsx';
 import {VoiceEngine} from '../engine.ts';
 import {loadValues,runtimeValues} from '../params.ts';
 import type {NativeBacking} from './Backing.tsx';
@@ -88,13 +90,14 @@ export default function MockAudio({run,speed,backing}:{run:Performance; speed:nu
     return ()=>{cancelAnimationFrame(frame);engine.play(engine.pitchHz,0);piano?.silence();};
   },[engine,piano,run,speed,shift,level,melody]);
 
-  return <Flex wrap="wrap" align="center" gap={2} fontSize="xs">
-    <Button size="sm" variant="outline" loading={starting} onClick={()=>engine?setEngine(undefined):void start()}>
-      {engine?'Stop audio':'Start audio'}
+  return <Flex wrap="wrap" align="center" gap={3} fontSize="xs" borderWidth="1px" borderStyle="dashed" rounded="md" px={3} py={2}>
+    <Badge colorPalette="cyan" size="sm">mock</Badge>
+    <Button size="xs" variant="outline" loading={starting} onClick={()=>engine?setEngine(undefined):void start()}>
+      {engine?<><LuVolumeX/> Stop audio</>:<><LuVolume2/> Start audio</>}
     </Button>
-    <label><input type="checkbox" checked={melody} onChange={e=>setMelody(e.target.checked)}/> Melody</label>
-    <Text color="fg.muted">Unity mock · {!engine?'Silent until you start the audio.'
-      :level>0?'Plays in the browser, without the room.':'Turn on Piano backing to hear the piano.'}</Text>
+    <Checkbox size="sm" checked={melody} onCheckedChange={e=>setMelody(!!e.checked)}>Melody</Checkbox>
+    <Text color="fg.muted" flex="1 1 12rem">{!engine?'Silent until you start the audio.'
+      :level>0?'Plays in the browser, without the room.':'Turn on the accompaniment to hear the piano.'}</Text>
     {error && <Text role="alert" color="fg.error">{error}</Text>}
   </Flex>;
 }

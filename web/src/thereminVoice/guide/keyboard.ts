@@ -70,8 +70,9 @@ export function spelling(k:Keyboard,offset=home(k)){
   const key=keys[k.song];
   return key ? keyNames(pc(key[0]+k.shift-offset),key[1]) : keyNames(pc(home(k)-offset),false);
 }
-export function describeKey(k:Keyboard) {
+/** The piece, its key, the home note and the tuning; without the piece's name where that is already shown. */
+export function describeKey(k:Keyboard,named=true) {
   const key=keys[k.song];
-  const title=key?k.song+' · '+spelling(k,0)[pc(key[0]+k.shift)]+(key[1]?' minor':' major'):'Imported song · concert fallback';
+  const title=key?(named?k.song+' · ':'')+spelling(k,0)[pc(key[0]+k.shift)]+(key[1]?' minor':' major'):'Imported song · concert fallback';
   return title+' · Home note '+(k.mode==='song'?spelling(k,0)[home(k)]:pitchNames[home(k)])+' · A4 = '+k.a4+' Hz';
 }

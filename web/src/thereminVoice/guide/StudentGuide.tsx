@@ -1,5 +1,11 @@
 import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
-import {Box,Button,Flex,Heading,Stack,Text} from '@chakra-ui/react';
+import type {ReactNode} from 'react';
+import {LuPause,LuPiano,LuPlay,LuRadioTower,LuSquare,LuWaves,LuX} from 'react-icons/lu';
+import {Box,Button,Flex,Grid,Heading,IconButton,Stack,Text} from '@chakra-ui/react';
+import {MenuSection} from '../../thereminMenu/MenuChrome.tsx';
+import {PERFORMANCE} from '../../thereminMenu/menuStyle.ts';
+import {useFolded} from '../../thereminMenu/useFolded.ts';
+import {Switch} from '../../components/chakra-ui/switch.tsx';
 import {Dropdown} from '../../components/Dropdown.tsx';
 import {mock} from '../../thereminMenu/mock.ts';
 import {MENU_PATH,MenuClient,listenToMenu} from '../../thereminMenu/headset.ts';
@@ -15,6 +21,7 @@ import {useDozenalLabels} from './useDozenalLabels.ts';
 import {SettingRow,ToggleRow} from '../../thereminMenu/SettingRow.tsx';
 import {ControllerButton} from '../../thereminMenu/ControllerButton.tsx';
 import {draw,guideName} from './draw.ts';
+import './guide.css';
 
 import {describeKey,readKeyboard,saveKeyboard,type Keyboard} from './keyboard.ts';
 
@@ -35,11 +42,32 @@ function PieceDropdown({value,disabled,onChange}:{value:Song|'';disabled?:boolea
   </Dropdown>;
 }
 
+/** Which sections are folded, and folding one: the menu keeps them with its other tabs' sections. */
+type Folding={folded:Record<string,boolean>; onFold:(id:string,open:boolean)=>void};
+// In the page's order, which sets each one's shade of the tab's colour. The first keeps its id from when it was the only one.
+const SECTIONS=[
+  {id:'guide',title:'Melody guide',icon:LuWaves},
+  {id:'backing',title:'Piano backing',icon:LuPiano},
+  {id:'guideSetup',title:'Theremin setup',icon:LuRadioTower},
+] as const;
+function GuideSection({id,summary,folding,children}:{id:typeof SECTIONS[number]['id']; summary?:string; folding:Folding; children:ReactNode}) {
+  const index=SECTIONS.findIndex(s=>s.id===id), {title,icon}=SECTIONS[index];
+  return <MenuSection id={id} title={title} icon={icon} palette={PERFORMANCE.palette} index={index} count={SECTIONS.length}
+    summary={summary} open={!folding.folded[id]} onOpenChange={folding.onFold}>{children}</MenuSection>;
+}
+
+/** One line of the key to the score: what it looks like, then what it means. */
+function Key({mark,children}:{mark:ReactNode; children:ReactNode}) {
+  return <Flex gap={2} align="baseline"><Box flex="0 0 22px" display="flex" justifyContent="center" alignSelf="flex-start" pt="5px" aria-hidden>{mark}</Box><Text flex="1">{children}</Text></Flex>;
+}
+
 /**
- * The headset's melody guide. Embedded (the menu's Play along tab), it leaves out its heading and
- * Menu button. No piece is chosen at first; the guide runs, and the headset shows it, only with one.
+ * The headset's melody guide, in folding sections like the menu's. In the menu's Play along tab (menu given)
+ * it leaves out its heading and Menu button. No piece is chosen at first; the guide runs, and the headset shows it, only with one.
  */
-export function StudentGuide({embedded=false}:{embedded?:boolean}={}) {
+export function StudentGuide({menu}:{menu?:Folding}={}) {
+  const [folded,onFold]=useFolded('theremin.guide.folded.v1');
+  const folding=menu??{folded,onFold};
   const [prefs]=useState(readKeyboard);
   const [name,select]=useState<Song|''>(isSong(prefs.song)?prefs.song:'');
   const choose=(next:Song|'')=>{
@@ -47,21 +75,21 @@ export function StudentGuide({embedded=false}:{embedded?:boolean}={}) {
     // Without a piece the keyboard's Song key falls back to C, so the choice is kept at once.
     if (!next) saveKeyboard({...readKeyboard(),song:'',shift:0});
   };
-  return <Stack className="rate-picker-scope theremin-voice" gap={3} p={embedded?0:3} textAlign="left" fontSize="sm">
-    {!embedded && <Flex align="center" gap={2}>
+  return <Stack className="rate-picker-scope theremin-voice" gap={3} p={menu?0:3} textAlign="left" fontSize="sm">
+    {!menu && <Flex align="center" gap={2}>
       <Heading size="lg" flex="1">Melody guide</Heading>
       <Button asChild variant="outline" size="sm"><a href={MENU_PATH}>Menu</a></Button>
     </Flex>}
     {name
-      ? <GuidePlayer name={name} prefs={prefs} onChoose={choose}/>
-      : <>
+      ? <GuidePlayer name={name} prefs={prefs} onChoose={choose} folding={folding}/>
+      : <GuideSection id="guide" folding={folding}>
           <Flex><PieceDropdown value="" onChange={choose}/></Flex>
           <Text color="fg.muted">Choose a piece to practise. The guide shows its melody for you to follow, and its key can colour the keyboard.</Text>
-        </>}
+        </GuideSection>}
   </Stack>;
 }
 
-function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(name:Song|'')=>void}) {
+function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onChoose:(name:Song|'')=>void;folding:Folding}) {
   const readout=useRef<HTMLDivElement>(null);
   const meter=useRef<HTMLDivElement>(null);
   const zone=useRef<HTMLDivElement>(null);
@@ -103,6 +131,7 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
   const canvas=useRef<HTMLCanvasElement>(null);
   const time=useRef<HTMLInputElement>(null);
   const info=useRef<HTMLSpanElement>(null);
+  const lowest=useRef<HTMLSpanElement>(null);
   const dragging=useRef(false);
   const lastCommand=useRef(0);
   const queue=useRef(Promise.resolve());
@@ -203,9 +232,12 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
         }
       }
       if (canvas.current) draw(canvas.current,run,c?.hz||NaN,dozenal?'dozenal':'jazz',undefined,c?.gain,recording);
-      if (time.current) time.current.value=String(run.time);
-      if (info.current) info.current.textContent=run.time.toFixed(1)+' / '+run.song.duration.toFixed(1)+' s'
-        +(c?.lowest?' · Lowest '+c.lowest.toFixed(1)+' Hz':'');
+      if (time.current) {
+        time.current.value=String(run.time);
+        time.current.style.setProperty('--fill',100*run.time/run.song.duration+'%');
+      }
+      if (info.current) info.current.textContent=run.time.toFixed(1)+' / '+run.song.duration.toFixed(1)+' s';
+      if (lowest.current) lowest.current.textContent=c?.lowest?'From '+c.lowest.toFixed(1)+' Hz':'';
       frame=requestAnimationFrame(render);
     }
     render();
@@ -253,55 +285,81 @@ function GuidePlayer({name,prefs,onChoose}:{name:Song;prefs:Keyboard;onChoose:(n
     setStatus('');report('');setLoaded(false);setPlaying(false);
   }
   const disabled=busy || !allowed;
+  const resumable=loaded && run.time<run.song.duration, looped=loop || a>0 || b!==undefined;
+  const percent=(t:number)=>100*t/run.song.duration+'%';
   return <>
-    <Flex wrap="wrap" align="center" gap={2}>
-      <PieceDropdown value={name} disabled={busy} onChange={v=>{reset();onChoose(v);transpose(0);}}/>
-      <Transpose shift={shift} disabled={busy} onChange={v=>{reset();transpose(v);}}/>
-    </Flex>
-    <Flex>
+    <GuideSection id="guide" summary={name} folding={folding}>
+      <Flex wrap="wrap" align="center" gapX={5} gapY={2}>
+        <PieceDropdown value={name} disabled={busy} onChange={v=>{reset();onChoose(v);transpose(0);}}/>
+        <Transpose shift={shift} disabled={busy} onChange={v=>{reset();transpose(v);}}/>
+      </Flex>
       <Tempo base={run.song.bpm} speed={speed} disabled={busy}
         onChange={v=>{setSpeed(v);if(loaded) void send('Speed',{speed:v});}}/>
-    </Flex>
-    <Text fontSize="sm">{describeKey(keyboard)}</Text>
-    <SettingRow label="Fit range" detail="Sets the theremin's lowest note and octaves so you can reach every note of this piece, with half an octave to spare below and a full octave above.">
-      <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Fit')}>Fit range</Button>
-    </SettingRow>
-    <ToggleRow label="3D guide" detail="Also shows the falling melody in the air at the pitch antenna." checked={show3D} onChange={setShow3D}/>
-    <Flex wrap="wrap" gap={2}>
-      <Button size="sm" colorPalette="cyan" disabled={disabled || !backing?.ready}
-        onClick={()=>void command(playing?'Pause':loaded && run.time<run.song.duration?'Resume':'Start')}>
-        {playing?'Pause':loaded && run.time<run.song.duration?'Resume':'Play'}
-      </Button>
-      <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Stop')}>Stop</Button>
-    </Flex>
-    {MockAudio && <Suspense fallback={null}><MockAudio run={run} speed={speed} backing={backing}/></Suspense>}
-    {!allowed && <Text>Waiting for the headset…</Text>}
-    {error && <Text role="alert" color="fg.error">{error}</Text>}
-    {status && <Text role="status">{status}</Text>}
-    <Box rounded="md" overflow="hidden" bg="#091522">
-      <ScrubCanvas canvas={canvas} duration={run.song.duration} position={()=>run.time} seek={seek} height="clamp(280px,48vh,520px)"/>
-      <Box px={2} py={2} color="#ffcc78" bg="#152a3d">
-        <div className="student-readout" ref={readout}>
-          <span>You —</span><span>—</span><span>—</span><span>0%</span><span/>
-        </div>
-        <Box mt={2} height="6px" position="relative" rounded="sm" bg="#30475c">
-          <Box ref={zone} position="absolute" height="100%" bg="#58e7ff" opacity={.75}/>
-          <Box ref={meter} position="absolute" top="-2px" height="10px" width="3px" bg="#ffcc78"/>
+      <Text fontSize="xs" color="fg.muted">{describeKey(keyboard,false)}</Text>
+
+      <Box rounded="md" overflow="hidden" borderWidth="1px" borderColor="border.subtle" bg="#091522">
+        <ScrubCanvas canvas={canvas} duration={run.song.duration} position={()=>run.time} seek={seek} height="clamp(280px,48vh,520px)"/>
+        <Box px={2} py={2} color="#ffcc78" bg="#152a3d">
+          <div className="student-readout" ref={readout}>
+            <span>You —</span><span>—</span><span>—</span><span>0%</span><span/>
+          </div>
+          <Box mt={2} height="6px" position="relative" rounded="sm" bg="#30475c">
+            <Box ref={zone} position="absolute" height="100%" bg="#58e7ff" opacity={.75}/>
+            <Box ref={meter} position="absolute" top="-2px" height="10px" width="3px" bg="#ffcc78"/>
+          </Box>
         </Box>
       </Box>
-    </Box>
-    <Flex gap={2} align="center">
-      <input ref={time} style={{minWidth:0,flex:1}} aria-label="Song time" type="range" min={0}
-        max={run.song.duration} step={.01} onChange={e=>seek(e.target.valueAsNumber,true)}/>
-      <span ref={info}/>
-    </Flex>
-    <Flex wrap="wrap" gap={2} align="center">
-      <Button size="sm" variant="outline" disabled={busy} onClick={()=>void changeLoop(run.time,b,loop)}>Set A · {a.toFixed(2)}</Button>
-      <Button size="sm" variant="outline" disabled={busy} onClick={()=>void changeLoop(a,run.time,loop)}>Set B · {end.toFixed(2)}</Button>
-      <label><input type="checkbox" disabled={busy} checked={loop} onChange={e=>void changeLoop(a,b,e.target.checked)}/> Loop A–B</label>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={()=>void changeLoop(0,undefined,false)}>Clear loop</Button>
-    </Flex>
-    <Text fontSize="xs" color="fg.muted">Drag or tilt either <ControllerButton id="stick"/> stick left or right to scrub. The gold line is what you played; it stays until you play the piece from the start again, so you can scrub back and compare it with the guide. The hollow gold dot shows silent pitch. Follow the falling line to the pitch ruler. Green is within 25¢, blue within 50¢. Wider means louder. Cyan suggests a comfortable volume range.</Text>
-    <Backing run={run} song={name} onNative={setBacking}/>
+
+      <Stack gap={3} borderWidth="1px" borderRadius="md" px={3} py={3} bg="bg">
+        <Flex gap={3} align="center" wrap="wrap">
+          <Button size="sm" minW="6.5rem" disabled={disabled || !backing?.ready}
+            onClick={()=>void command(playing?'Pause':resumable?'Resume':'Start')}>
+            {playing?<><LuPause/> Pause</>:<><LuPlay/> {resumable?'Resume':'Play'}</>}
+          </Button>
+          <IconButton size="sm" variant="outline" aria-label="Stop" title="Stop" disabled={disabled} onClick={()=>void command('Stop')}><LuSquare/></IconButton>
+          <Flex flex="1 1 16rem" gap={3} align="center"><Box flex="1" minW={0} position="relative">
+            {looped && <Box position="absolute" bottom="1px" height="3px" rounded="sm" bg="#fcd780" opacity={loop?1:.4} pointerEvents="none"
+              left={percent(a)} width={percent(end-a)}/>}
+            <input ref={time} className="guide-range" aria-label="Song time" type="range" min={0}
+              max={run.song.duration} step={.01} onChange={e=>seek(e.target.valueAsNumber,true)}/>
+          </Box>
+          <Box as="span" ref={info} fontSize="xs" color="fg.muted" whiteSpace="nowrap" fontVariantNumeric="tabular-nums"/></Flex>
+        </Flex>
+        <Flex wrap="wrap" gapX={3} gapY={2} align="center">
+          <Switch size="sm" checked={loop} disabled={busy} onCheckedChange={e=>void changeLoop(a,b,e.checked)}>Loop A–B</Switch>
+          <Button size="xs" variant="outline" disabled={busy} onClick={()=>void changeLoop(run.time,b,loop)}>
+            Set A <Text as="span" ms={1} color="fg.muted" fontVariantNumeric="tabular-nums">{a.toFixed(1)} s</Text></Button>
+          <Button size="xs" variant="outline" disabled={busy} onClick={()=>void changeLoop(a,run.time,loop)}>
+            Set B <Text as="span" ms={1} color="fg.muted" fontVariantNumeric="tabular-nums">{end.toFixed(1)} s</Text></Button>
+          {looped && <Button size="xs" variant="ghost" color="fg.muted" disabled={busy} onClick={()=>void changeLoop(0,undefined,false)}><LuX/> Clear loop</Button>}
+        </Flex>
+        {!allowed && <Text color="fg.muted">Waiting for the headset…</Text>}
+        {error && <Text role="alert" color="fg.error">{error}</Text>}
+      </Stack>
+      {MockAudio && <Suspense fallback={null}><MockAudio run={run} speed={speed} backing={backing}/></Suspense>}
+
+      <Grid gapX={5} gapY={1} px={1} fontSize="xs" color="fg.muted" templateColumns="repeat(auto-fit,minmax(min(100%,17rem),1fr))">
+        <Key mark={<Box width="22px" height="6px" rounded="sm" bgImage="linear-gradient(to right,#0ea5b7,#6d5ef0,#d43fa0)"/>}>The melody. Match it on the pitch ruler at the left; wider means louder.</Key>
+        <Key mark={<Box width="22px" height="4px" rounded="sm" bg="#ffcc78"/>}>What you played. It stays until you start the piece again, so you can go back and compare.</Key>
+        <Key mark={<Box width="9px" height="9px" rounded="full" borderWidth="2px" borderColor="#ffcc78"/>}>Where your pitch is while you are silent.</Key>
+        <Key mark={<Box width="22px" height="6px" rounded="sm" bg="#58e7ff"/>}>A comfortable volume for this moment.</Key>
+        <Key mark={<ControllerButton id="stick"/>}>Tilt either stick left or right, or drag the score, to move through the piece.</Key>
+      </Grid>
+    </GuideSection>
+
+    <GuideSection id="backing" summary={backing && backing.patch.level>0?'On':'Off'} folding={folding}>
+      <Backing run={run} song={name} onNative={setBacking}/>
+    </GuideSection>
+
+    <GuideSection id="guideSetup" folding={folding}>
+      <SettingRow label="Fit range" detail="Sets the theremin's lowest note and octaves so you can reach every note of this piece, with half an octave to spare below and a full octave above.">
+        <Stack gap={1} align="center">
+          <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void command('Fit')}>Fit range</Button>
+          <Box as="span" ref={lowest} fontSize="xs" color="fg.muted" whiteSpace="nowrap"/>
+        </Stack>
+      </SettingRow>
+      {status && <Text role="status" fontSize="xs" color="fg.muted" px={3}>{status}</Text>}
+      <ToggleRow label="3D guide" detail="Also shows the falling melody in the air at the pitch antenna. Notes you have played turn green within 25¢ and blue within 50¢." checked={show3D} onChange={setShow3D}/>
+    </GuideSection>
   </>;
 }

@@ -182,7 +182,7 @@ export function Guide({engine, children, standalone=false}: {standalone?:boolean
         <Tempo base={run.song.bpm} speed={speed} onChange={setSpeed}/>
       </Flex>
       <div>{describeKey(keyboard)} · Wider means louder</div>
-      <Backing context={engine?.context} run={run} song={name} localName={file?.name}/>
+      <Box colorPalette="cyan"><Backing context={engine?.context} run={run} song={name} localName={file?.name}/></Box>
       <Flex gap={2} wrap="wrap" align="center">
         <Button size="xs" colorPalette="cyan" disabled={!engine || outside || waiting} onClick={()=>{
           setReview(undefined);

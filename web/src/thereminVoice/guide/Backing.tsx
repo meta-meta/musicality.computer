@@ -3,7 +3,10 @@ import {useEffect,useRef,useState} from 'react';
 import physical from './physical.json';
 import electric from './electric.json';
 import studio from './studio.json';
-import {Button,Flex,Grid} from '@chakra-ui/react';
+import {LuDownload,LuFolderOpen,LuRotateCcw} from 'react-icons/lu';
+import {Box,Button,Flex,Grid,Stack,Text} from '@chakra-ui/react';
+import {SettingRow,ToggleRow} from '../../thereminMenu/SettingRow.tsx';
+import {Range} from './Range.tsx';
 import {readBacking} from './midi.ts';
 import {Piano} from './piano.ts';
 import type {Performance} from './performance.ts';
@@ -45,6 +48,8 @@ function readPiano(){
   } catch { /* Invalid or unavailable settings use the built-in piano. */ }
   return settings;
 }
+
+const LEVEL_MAX=.6;
 
 export function Backing({context,run,song,localName,onNative}:Props) {
   const [saved]=useState(readPiano);
@@ -151,44 +156,51 @@ export function Backing({context,run,song,localName,onNative}:Props) {
       enable(true);report('');
     } catch(e) { report('Cannot load '+file.name+'. '+String(e)); }
   }
-  return <Flex gap={2} wrap="wrap" align="center" borderWidth="1px" rounded="md" px={2} py={1}>
-    <label><input type="checkbox" checked={enabled && available} disabled={!available}
-      onChange={e=>{enable(e.target.checked);report('');}}/> Piano backing</label>
-    {enabled && <>
-      <Dropdown aria-label="Piano sound" fitChoices value={voice} onValueChange={choiceValue =>select(choiceValue as keyof typeof voices)}>
-        {Object.entries(voices).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-      </Dropdown>
-      <label>Level <input aria-label="Piano level" type="range" min={0} max={.6} step={.01}
-        style={{width:76}} value={level} onChange={e=>volume(+e.target.value)}/></label>
-      {context && status && <span role="status">{status}</span>}
-    </>}
-    <Button as="label" size="xs" variant="outline" position="relative" cursor="pointer">Open MIDI
-      <input aria-label="Open MIDI backing" type="file" accept=".mid,.midi" style={{position:'absolute',opacity:0,inset:0,width:'100%',height:'100%',cursor:'pointer'}}
-        onChange={e=>{const f=e.target.files?.[0]; if(f) void open(f);e.target.value='';}}/>
-    </Button>
-    {custom ? <>
-      <span style={{overflowWrap:'anywhere'}}>{custom.name}</span>
+  const on=enabled && available;
+  return <Stack gap={2}>
+    <ToggleRow label="Accompaniment" detail={available?'A piano part that follows the guide.':'Open a MIDI file to add a piano part.'}
+      checked={on} disabled={!available} onChange={value=>{enable(value);report('');}}/>
+    {on && <Stack gap={3} borderWidth="1px" borderRadius="md" px={3} py={3} bg="bg">
+      <Flex gap={4} wrap="wrap" align="center">
+        <Dropdown aria-label="Piano sound" fitChoices value={voice} onValueChange={choiceValue =>select(choiceValue as keyof typeof voices)}>
+          {Object.entries(voices).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+        </Dropdown>
+        <Flex as="label" flex="1 1 12rem" align="center" gap={3}>
+          Level
+          <Range label="Piano level" min={0} max={LEVEL_MAX} step={.01} value={level} onChange={volume}/>
+          <Box as="span" minW="5ch" whiteSpace="nowrap" textAlign="right" color="fg.muted" fontVariantNumeric="tabular-nums">{Math.round(100*level/LEVEL_MAX)}%</Box>
+        </Flex>
+        {context && status && <span role="status">{status}</span>}
+      </Flex>
+      <Grid gapX={6} gapY={2} pt={3} borderTopWidth="1px" borderColor="border.subtle"
+        templateColumns="repeat(auto-fit,minmax(min(100%,13rem),1fr))">
+        {controls.map(({label,address,min,max,step})=><label key={address}>
+          <Flex justify="space-between" align="center" fontSize="xs">
+            {label}<Box as="span" color="fg.muted" fontVariantNumeric="tabular-nums">{model[address]}{label==='Detune'?' ¢':'%'}</Box>
+          </Flex>
+          <Range label={label} min={min} max={max} step={step} value={model[address]} onChange={value=>setModel({...model,[address]:value})}/>
+        </label>)}
+      </Grid>
+      <Button size="xs" variant="ghost" alignSelf="flex-end" color="fg.muted" onClick={()=>setModel(defaults[voice])}><LuRotateCcw/> Reset piano model</Button>
+    </Stack>}
+    <SettingRow label="MIDI file" detail={custom?custom.name:url?'The built-in arrangement. Open a file to play your own instead.':'Open a file to play along with.'}>
+      <Flex gap={2} wrap="wrap" justify="flex-end">
+        {custom?<Button size="xs" variant="ghost" onClick={()=>{setFiles(prev=>{const next={...prev};delete next[id];return next;});report('');}}>
+            {url?'Use built-in':'Remove'}</Button>
+          :url && <Button asChild size="xs" variant="ghost"><a href={url} download><LuDownload/> Save</a></Button>}
+        <Button as="label" size="xs" variant="outline" position="relative" cursor="pointer"><LuFolderOpen/> Open
+          <input aria-label="Open MIDI backing" type="file" accept=".mid,.midi" style={{position:'absolute',opacity:0,inset:0,width:'100%',height:'100%',cursor:'pointer'}}
+            onChange={e=>{const f=e.target.files?.[0]; if(f) void open(f);e.target.value='';}}/>
+        </Button>
+      </Flex>
+    </SettingRow>
+    {custom && <Flex gap={4} wrap="wrap" align="center" px={3}>
       {custom.parts.length>1 && <Dropdown aria-label="Backing track" value={track} style={{maxWidth:180}} onValueChange={choiceValue =>change({...custom,track:+choiceValue})}>
         {custom.parts.map((p,i)=><option key={i} value={i}>{p.name}</option>)}
       </Dropdown>}
       <label>Delay (s) <input aria-label="Backing delay" type="number" step=".05" style={{width:65}}
         value={custom.delay} onChange={e=>change({...custom,delay:e.target.value})}/></label>
-      <Button size="xs" variant="ghost" onClick={()=>{setFiles(prev=>{const next={...prev};delete next[id];return next;});report('');}}>
-        {url?'Restore bundled':'Remove MIDI'}
-      </Button>
-    </>:url && <a style={{textDecoration:'underline'}} href={url} download>Save MIDI</a>}
-    {enabled && <Grid width="100%" gapX={5} gapY={2} py={2}
-      borderTopWidth="1px" templateColumns="repeat(auto-fit,minmax(min(100%,13rem),1fr))">
-      {controls.map(({label,address,min,max,step})=><label key={address}>
-        <Flex justify="space-between" align="center">
-          {label}<span style={{fontVariantNumeric:'tabular-nums'}}>{model[address]}{label==='Detune'?' ¢':'%'}</span>
-        </Flex>
-        <input type="range" aria-label={label} min={min} max={max} step={step} value={model[address]}
-          style={{width:'100%',display:'block',accentColor:'#169eb2'}}
-          onChange={e=>setModel({...model,[address]:e.target.valueAsNumber})}/>
-      </label>)}
-      <Button size="xs" variant="outline" alignSelf="center" onClick={()=>setModel(defaults[voice])}>Reset piano model</Button>
-    </Grid>}
-    {error && <span role="alert">{error}</span>}
-  </Flex>;
+    </Flex>}
+    {error && <Text role="alert" color="fg.error">{error}</Text>}
+  </Stack>;
 }

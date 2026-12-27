@@ -5,7 +5,7 @@ import {loadUstx, evaluate} from '../src/thereminVoice/guide/timeline.ts';
 import {midi, grade, Performance, repeatGain} from '../src/thereminVoice/guide/performance.ts';
 
 for (const [name,count,ticks,bpm,pickup,firstPitch] of [
-  ['Happy Birthday',25,14400,100,960,69], ['Amazing Grace',35,24480,60,960,62], ['Danny Boy',90,32640,42,1200,59]
+  ['Happy Birthday',25,14400,84,960,69], ['Amazing Grace',35,24480,60,960,62], ['Danny Boy',90,32640,42,1200,59]
 ]) test(name,()=>{
   const song=loadUstx(readFileSync(new URL('../src/thereminVoice/guide/'+name+'.ustx',import.meta.url),'utf8')).compile();
   assert.equal(song.notes.length,count);
@@ -174,10 +174,12 @@ const guideDir=new URL('../src/thereminVoice/guide/',import.meta.url);
 test('spatial repeat gaps leave the pitch samples and playback intact',()=>{
   const text=readFileSync(new URL('Happy Birthday.ustx',guideDir),'utf8');
   const {cents,breaks}=JSON.parse(spatialGuide(text,1,0));
-  assert.ok(breaks.includes(150));
-  assert.ok(!breaks.includes(180));
-  assert.equal(cents[150],6900);
-  assert.equal(cents[180],7100);
+  // The second note repeats the first; the third steps up.
+  const [,again,step]=loadUstx(text).compile().notes.map(n=>Math.ceil(n.start*100));
+  assert.ok(breaks.some(i=>Math.abs(i-again)<=1));
+  assert.ok(!breaks.some(i=>Math.abs(i-step)<=1));
+  assert.equal(cents[again],6900);
+  assert.equal(cents[step],7100);
 });
 
 test('all sixteen bundled guides preserve pitch, silences and transpose on the headset grid',()=>{
@@ -399,7 +401,7 @@ test('key signatures distinguish enharmonic tonics and follow the displayed keyb
 
 test('reference tempo is the marked BPM for steady songs and the average pace under rubato',()=>{
   const steady=loadUstx(readFileSync(new URL('Happy Birthday.ustx',guideDir),'utf8')).compile();
-  close(steady.bpm,100);
+  close(steady.bpm,84);
   for(const name of ['The Swan','Air on the G String','Gymnopédie No. 1','Gymnopédie No. 2','Gymnopédie No. 3']){
     const text=readFileSync(new URL(name+'.ustx',guideDir),'utf8');
     const song=loadUstx(text).compile();
