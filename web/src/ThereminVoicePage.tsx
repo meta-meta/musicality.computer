@@ -1,16 +1,12 @@
-import {Guide} from './thereminVoice/guide/Guide.tsx';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import type {ReactNode} from 'react';
-import {Box, Button, Flex, Grid, Heading, HStack, Link, Stack, Text} from '@chakra-ui/react';
+import {createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
+import type {ReactNode, RefObject} from 'react';
+import {Box, Flex, Grid, Link, Stack, Text} from '@chakra-ui/react';
 import {Link as RouterLink} from 'react-router-dom';
 import type {IconType} from 'react-icons';
 import {LuAudioLines, LuAudioWaveform, LuLibrary, LuFilter, LuFlame, LuFlipVertical2, LuSlidersHorizontal, LuVolume2} from 'react-icons/lu';
 import {Switch} from './components/chakra-ui/switch.tsx';
-import {Slider} from './components/chakra-ui/slider.tsx';
-import {useColorMode} from './components/chakra-ui/color-mode.tsx';
 import {useTitle} from './useTitle.tsx';
 import {useDozenalLabels} from './thereminVoice/guide/useDozenalLabels.ts';
-import {noteName} from './lumatone/leadSheet/labels.ts';
 import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
 import {HertzDial} from './thereminVoice/HertzDial.tsx';
 import './thereminVoice/thereminVoice.css';
@@ -30,13 +26,15 @@ import {
   OVERSAMPLING_KEY,
 } from './thereminVoice/params.ts';
 import type {Values, VoiceParam} from './thereminVoice/params.ts';
-import {cycle, effectiveMix, harmonicCutoff, hzToPitch, nyquistFadeBounds, partials, peakOf, rectify, waveshape} from './thereminVoice/model.ts';
-import type {Voice} from './thereminVoice/model.ts';
-import {OutputViews, SPECTROGRAM_TOPS} from './components/liveOutput/LiveOutput.tsx';
-import {BankLegend, CyclePlot, LiveScope, PartialBars, PlayPad, ResponsePlot, TimbreChip, TransferPlot} from './thereminVoice/views.tsx';
-import type {SweepBox} from './thereminVoice/views.tsx';
-import {systemSampleRate, VoiceEngine} from './thereminVoice/engine.ts';
-import {ColorModeButton} from './colorMode.tsx';
+import {BankLegend} from './thereminVoice/views.tsx';
+import {BankNumbers, BankPicture, OutputPicture, RectifyPicture, ShapePicture, StagesProvider, TonePicture} from './thereminVoice/pictures.tsx';
+import {Audition} from './thereminVoice/Audition.tsx';
+import {Note} from './thereminVoice/Note.tsx';
+import {DEFAULT_BOX, DEFAULT_PLAY, isBox, midiDetail} from './thereminVoice/play.ts';
+import type {PlaySettings} from './thereminVoice/play.ts';
+import {systemSampleRate} from './thereminVoice/engine.ts';
+import type {VoiceEngine} from './thereminVoice/engine.ts';
+import {usePlayedNote} from './thereminVoice/usePlayedNote.ts';
 import {PresetsPanel} from './thereminVoice/PresetsPanel.tsx';
 import {MacroKnobs} from './thereminVoice/MacroKnobs.tsx';
 import {MacroContext, MappingCell} from './thereminVoice/MacroMapping.tsx';
@@ -55,7 +53,7 @@ const PANEL_WIDTH = '640px';
 
 // The development theremin's Faust voice (thereminSquareOctFifth), laid out in signal order: each
 // stage's controls sit beside a picture of what that stage does to a steady note at the play pad's
-// pitch and volume. The page can also run the compiled DSP in the browser. The knob values are saved
+// pitch and volume or, in the headset's panel, at the pitch the theremin last played. The page can also run the compiled DSP in the browser. The knob values are saved
 // in localStorage in DevelopmentTheremin's settings format, for the headset to read; named presets
 // are JSON files on the headset (thereminVoice/presets.ts); the play settings are the page's own. Stage descriptions follow FaustDsp/Theremin.md in MusicalityVR.
 
@@ -118,15 +116,6 @@ const writeJson = (key: string, value: unknown) => {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* applies for this visit */ }
 };
 
-type PlaySettings = {frequency: number; gain: number; level: number; hold: boolean; loop: boolean; swell: boolean; box: SweepBox};
-// The sweep box starts at C2–C6, gain 0 to 0.5 (the swell's old range: the pad's default gain to silence).
-const DEFAULT_BOX: SweepBox = {low: 36, high: 84, bottom: 0, top: 0.5};
-const DEFAULT_PLAY: PlaySettings = {frequency: 110, gain: 0.5, level: 0.25, hold: false, loop: false, swell: false, box: DEFAULT_BOX};
-const isBox = (box: unknown): box is SweepBox => !!box && typeof box === 'object' &&
-  (['low', 'high', 'bottom', 'top'] as const).every(key => Number.isFinite((box as Record<string, unknown>)[key]));
-
-const midiDetail = (midi: number, dozenal:boolean) => `MIDI ${midi.toFixed(1)} · ${noteName(Math.round(midi), dozenal?'dozenal':'jazz')}`;
-
 function Control({param, value, onChange}: {param: VoiceParam; value: number; onChange: (value: number) => void}) {
   const [dozenal]=useDozenalLabels();
   const label = nameOf(param);
@@ -156,34 +145,38 @@ const FADE_GAP = 0.01;
  * The Nyquist fade's start or end: shown as a percentage of Nyquist, and stopped just short of the
  * other end of the fade.
  */
-function NyquistFadeDial({param, values, onChange}: {param: VoiceParam; values: Values; onChange: (value: number) => void}) {
-  const value = values[param.id];
+function NyquistFadeDial({param, value, other, onChange}: {param: VoiceParam; value: number; other: number; onChange: (value: number) => void}) {
   const isStart = param.id === ID.fadeStart;
   return (
     <SpiralDial label={nameOf(param)} value={value} min={param.min} max={param.max} initial={param.initial} perTurn={valuePerTurn(param)}
       format={v => String(Number((v * 100).toPrecision(4)))} parse={shown => shown / 100} unit="% Nyquist"
-      onChange={next => onChange(isStart ? Math.min(next, values[ID.fadeEnd] - FADE_GAP) : Math.max(next, values[ID.fadeStart] + FADE_GAP))}/>
+      onChange={next => onChange(isStart ? Math.min(next, other - FADE_GAP) : Math.max(next, other + FADE_GAP))}/>
   );
 }
 
-function Controls({ids, values, set}: {ids: number[]; values: Values; set: (id: number, value: number) => void}) {
+// The page is built so that a dial's turn redraws that dial and the pictures it changes, and nothing
+// else: the settings reach the dials through this context and the pictures through StagesProvider, so
+// the sections around them, which are memoized, are left alone. What is passed to a section must
+// therefore stay the same object between renders.
+const ValuesContext = createContext<Values>({});
+type Set = (id: number, value: number) => void;
+
+const Cell = memo(function Cell({id, value, other, set}: {id: number; value: number; other: number; set: Set}) {
+  const param = paramById(id);
   return (
-    <Grid className="theremin-grid" gap={3}>
-      {ids.map(id => {
-        const param = paramById(id);
-        return (
-          <MappingCell key={id} param={param} className={param.kind === 'switch' ? 'theremin-cell theremin-cell-wide' : 'theremin-cell'}>
-            {id === ID.fadeStart || id === ID.fadeEnd
-              ? <NyquistFadeDial param={param} values={values} onChange={value => set(id, value)}/>
-              : <Control param={param} value={values[id]} onChange={value => set(id, value)}/>}
-          </MappingCell>
-        );
-      })}
-    </Grid>
+    <MappingCell param={param} className={param.kind === 'switch' ? 'theremin-cell theremin-cell-wide' : 'theremin-cell'}>
+      {id === ID.fadeStart || id === ID.fadeEnd
+        ? <NyquistFadeDial param={param} value={value} other={other} onChange={next => set(id, next)}/>
+        : <Control param={param} value={value} onChange={next => set(id, next)}/>}
+    </MappingCell>
   );
-}
+});
 
-const Note = ({children}: {children: ReactNode}) => <Text fontSize="xs" color="fg.muted" lineHeight="1.5">{children}</Text>;
+function Controls({ids, set}: {ids: number[]; set: Set}) {
+  const values = useContext(ValuesContext);
+  return ids.map(id => <Cell key={id} id={id} value={values[id]} set={set}
+    other={id === ID.fadeStart ? values[ID.fadeEnd] : id === ID.fadeEnd ? values[ID.fadeStart] : 0}/>);
+}
 
 /** Text that folds away (height and opacity) while the oscillator bank is pinned. */
 const Collapsible = ({children}: {children: ReactNode}) => <div className="collapsible"><div>{children}</div></div>;
@@ -191,8 +184,113 @@ const Collapsible = ({children}: {children: ReactNode}) => <div className="colla
 const changedCount = (values: Values, ids: number[]) =>
   ids.filter(id => Math.abs(values[id] - paramById(id).initial) > 1e-9).length;
 
-export default function ThereminVoicePage() {
+// ---- Sections ----
+
+type SectionState = {open: boolean; onOpenChange: (id: string, open: boolean) => void};
+const sectionLook = (id: string, title: string, icon: IconType) =>
+  ({id, title, icon, palette: PALETTE, index: SECTION_ORDER.indexOf(id), count: SECTION_ORDER.length});
+
+const Header = memo(function Header() {
+  return (
+    <EditorHeader title="Voice Editor" icon={LuAudioLines} palette={PALETTE} wordmark={VOICE_ACCENT}
+      onMenu={CONTROLS_ONLY ? () => window.location.assign(MENU_PATH) : undefined}
+      detail={<>
+        The development theremin's Faust voice (thereminSquareOctFifth), stage by stage in signal order. Pictures show {CONTROLS_ONLY
+          ? 'the note you play, or the last one, held at a fixed volume'
+          : 'a steady note at the browser audition\'s pitch and volume'}. Double-click a spiral dial to reset it.{' '}
+        <Link asChild textDecoration="underline"><RouterLink to="/">Home</RouterLink></Link>
+      </>}/>
+  );
+});
+
+type PresetsProps = {macros: Macro[]; onLoad: (values: Values) => void; onLoadMacros: (macros: Macro[]) => void; onReset: () => void};
+const Presets = (props: PresetsProps) => <PresetsPanel {...props} values={useContext(ValuesContext)} inHeadset={CONTROLS_ONLY}/>;
+const PresetsSection = memo(function PresetsSection({open, onOpenChange, ...presets}: SectionState & PresetsProps) {
+  return <MenuSection {...sectionLook('presets', 'Presets', LuLibrary)} open={open} onOpenChange={onOpenChange}><Presets {...presets}/></MenuSection>;
+});
+
+const MacrosSection = memo(function MacrosSection({open, onOpenChange, macros, ...knobs}: SectionState & Parameters<typeof MacroKnobs>[0]) {
+  return (
+    <MenuSection {...sectionLook('macros', 'Macro knobs', LuSlidersHorizontal)} open={open} onOpenChange={onOpenChange}
+      summary={macros.length ? `${macros.length} macro${macros.length === 1 ? '' : 's'}` : undefined}>
+      <MacroKnobs macros={macros} {...knobs}/>
+    </MenuSection>
+  );
+});
+
+function BankNote() {
   const [dozenal]=useDozenalLabels();
+  return <BankNumbers describe={midi => midiDetail(midi,dozenal)}/>;
+}
+
+const StageSection = memo(function StageSection({stage, open, onOpenChange, changed, set, stuck = false, sentinelRef, oversampled, setOversampled}: SectionState & {
+  stage: Stage;
+  /** How many of its settings are not at their default. */
+  changed: number;
+  set: Set;
+  /** The oscillator bank's: whether its pictures are pinned, and the marker that tells. */
+  stuck?: boolean; sentinelRef?: RefObject<HTMLDivElement>;
+  /** The rectifier's. */
+  oversampled?: boolean; setOversampled?: (on: boolean) => void;
+}) {
+  const groups = stage.groups.map((group, i) => (
+    <Stack key={i} gap={1}>
+      {group.title && <Text fontSize="sm" fontWeight="semibold">{group.title}</Text>}
+      {group.note && <Note>{group.note}</Note>}
+      <Grid className="theremin-grid" gap={3}><Controls ids={group.ids} set={set}/></Grid>
+    </Stack>
+  ));
+  const section = {...sectionLook(stage.id, stage.title, stage.icon), open, onOpenChange, summary: changed ? `${changed} changed` : undefined};
+  if (stage.id === 'bank') {
+    // The bank's pictures stay pinned at the top of the panel while its own knobs scroll under
+    // them and leave with them; the copy above them scrolls away as usual.
+    return (
+      <MenuSection {...section}>
+        <Note>{stage.about}</Note>
+        <BankLegend><BankNote/></BankLegend>
+        <Box ref={sentinelRef} h="1px" aria-hidden="true"/>
+        <Box className={`bank-sticky ${stuck ? 'stuck' : ''}`} position="sticky" top={CONTROLS_ONLY ? -3 : {base: 0, lg: -3}} zIndex={1}
+          bg="bg.subtle" mx={-3} px={3} pt={1} pb={2} borderBottomWidth={stuck ? '1px' : 0} boxShadow={stuck ? 'md' : undefined}>
+          <BankPicture/>
+        </Box>
+        <Stack id="theremin-section-bank" gap={3}>{groups}</Stack>
+      </MenuSection>
+    );
+  }
+  return (
+    <MenuSection {...section}>
+      <Stack gap={3}>
+        <Note>{stage.about}</Note>
+        {stage.id === 'rectify' && <RectifyPicture/>}
+        {stage.id === 'shape' && <ShapePicture/>}
+        {stage.id === 'tone' && <TonePicture/>}
+        {stage.id === 'rectify' && (
+          <Stack gap={1}>
+            <Switch size="sm" checked={oversampled} onCheckedChange={event => setOversampled?.(event.checked)}>2× oversampling</Switch>
+            <Note>Runs rectify and waveshape at twice the sample rate, on the sum now and half a sample later, then filters back down, so less of what they add above Nyquist folds back as aliasing. Off runs a second build of the voice without it, which skips the half-sample oscillator bank: about a quarter less CPU for the voice. It is not saved in presets; the browser and the headset each switch build, and the switch can click.</Note>
+          </Stack>
+        )}
+        {groups}
+      </Stack>
+    </MenuSection>
+  );
+});
+
+const OutputSection = memo(function OutputSection({open, onOpenChange, stuck, noteRef}: SectionState & {stuck: boolean; noteRef: RefObject<HTMLDivElement>}) {
+  return (
+    <Box className={`output-pin ${stuck ? 'stuck' : ''}`} position="sticky" bottom={-3} zIndex={1} bg="bg" mx={-3} px={3} pb={3}
+      boxShadow={stuck ? '0 -4px 12px rgba(0,0,0,0.25)' : undefined}>
+      <MenuSection {...sectionLook('output', '5 · Output', LuVolume2)} open={open} onOpenChange={onOpenChange}>
+        <Stack gap={2}>
+          <Collapsible><Box ref={noteRef}><Note>The computed steady state. The tone stage applies to the harmonics below Nyquist only, so this leaves out the aliasing the rectifier and shaper cause in the real DSP. In the headset the mono signal goes on to Unity's spatialized speaker.</Note></Box></Collapsible>
+          <OutputPicture/>
+        </Stack>
+      </MenuSection>
+    </Box>
+  );
+});
+
+export default function ThereminVoicePage() {
   useTitle('Theremin voice · musicality.computer');
   const [values, setValues] = useState(loadValues);
   // Presets became a section on 2026-12-20: open where the stored list predates it, as it was always shown.
@@ -204,21 +302,11 @@ export default function ThereminVoicePage() {
     const stored = readJson(PLAY_KEY, DEFAULT_PLAY);
     return isBox(stored.box) ? stored : {...stored, box: DEFAULT_BOX};
   });
-  const [drawingBox, setDrawingBox] = useState(false);
   const [engine, setEngine] = useState<VoiceEngine | null>(null);
   const [oversampled, setOversampled] = useState(() => {
     try { return JSON.parse(localStorage.getItem(OVERSAMPLING_KEY) ?? 'true') !== false; } catch { return true; }
   });
   useEffect(() => writeJson(OVERSAMPLING_KEY, oversampled), [oversampled]);
-  const [starting, setStarting] = useState(false);
-  const [engineError, setEngineError] = useState('');
-  const [sounding, setSounding] = useState(false);
-  const sweep = useRef(0);
-  const [sweeping, setSweeping] = useState(false);
-  // The voice's gain: the volume antenna's input, before the shaper. The web-only output level is separate.
-  const gain = play.gain;
-  const theme = useColorMode().colorMode === 'light' ? 'light' : 'dark';
-
   // Pinned when a marker just above the bank has scrolled out of the panel column, or out of the
   // window when the columns stack and the page itself scrolls.
   const panelRef = useRef<HTMLDivElement>(null);
@@ -266,20 +354,24 @@ export default function ThereminVoicePage() {
   useEffect(() => writeJson(OPEN_KEY, {list: open, presets: true}), [open]);
   useEffect(() => writeJson(PLAY_KEY, play), [play]);
 
-  const set = (id: number, value: number) => setValues(current => ({...current, [id]: clampValue(id, value)}));
+  const set = useCallback((id: number, value: number) => setValues(current => ({...current, [id]: clampValue(id, value)})), []);
 
-  // ---- Macro knobs (browser only) ----
+  // ---- Macro knobs ----
   const [macros, setMacros] = useState<Macro[]>(loadMacros);
   const [selectedMacroId, setSelectedMacroId] = useState<string | null>(null);
   useEffect(() => saveMacros(macros), [macros]);
+  // What the callbacks below read, so that they stay the same functions as the settings change.
+  const latest = useRef({values, macros});
+  latest.current = {values, macros};
   // A macro sets its parameters whenever it turns or one of its mappings changes.
-  const applyMacro = (macro: Macro) => setValues(current => ({...current, ...macroValues(macro)}));
-  const changeMacro = (id: string, change: (macro: Macro) => Macro) => {
-    const next = macros.map(macro => macro.id === id ? change(macro) : macro);
+  const changeMacro = useCallback((id: string, change: (macro: Macro) => Macro) => {
+    const next = latest.current.macros.map(macro => macro.id === id ? change(macro) : macro);
+    latest.current = {...latest.current, macros: next};
     setMacros(next);
     const changed = next.find(macro => macro.id === id);
-    if (changed) applyMacro(changed);
-  };
+    if (changed) setValues(current => ({...current, ...macroValues(changed)}));
+  }, []);
+  const turnMacro = useCallback((id: string, value: number) => changeMacro(id, macro => ({...macro, value})), [changeMacro]);
   // On the headset the theremin's timbre, reverb and third knobs turn the first three macros.
   useEffect(() => {
     const onKnob = (event: Event) => {
@@ -297,317 +389,69 @@ export default function ThereminVoicePage() {
     window.addEventListener('thereminKnob', onKnob);
     return () => window.removeEventListener('thereminKnob', onKnob);
   }, []);
-  const selectedMacro = macros.find(macro => macro.id === selectedMacroId) ?? null;
-  const macroEditing: MacroEditing = {
-    macros,
-    selected: selectedMacro,
-    map: param => selectedMacro && changeMacro(selectedMacro.id, macro =>
-      ({...macro, mappings: [...macro.mappings, defaultMapping(param, values[param.id])]})),
-    setRange: (paramId, from, to) => selectedMacro && changeMacro(selectedMacro.id, macro =>
-      ({...macro, mappings: macro.mappings.map(mapping => mapping.paramId === paramId ? {paramId, from, to} : mapping)})),
-    unmap: paramId => selectedMacro && setMacros(macros.map(macro => macro.id === selectedMacro.id
-      ? {...macro, mappings: macro.mappings.filter(mapping => mapping.paramId !== paramId)} : macro)),
-  };
-  const section = (id: string, title: string, icon: IconType) => ({
-    id, title, icon, palette: PALETTE, index: SECTION_ORDER.indexOf(id), count: SECTION_ORDER.length,
-    open: open.includes(id),
-    onOpenChange: (_: string, isOpen: boolean) => setOpen(current => isOpen ? [...current.filter(other => other !== id), id] : current.filter(other => other !== id)),
-  });
+  // The dials show what is mapped, not how far a macro is turned: turning one leaves this as it was.
+  const mappings = JSON.stringify(macros.map(({id, name, mappings}) => [id, name, mappings]));
+  const mapped = useMemo(() => macros, [mappings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const macroEditing = useMemo((): MacroEditing => {
+    const selected = mapped.find(macro => macro.id === selectedMacroId) ?? null;
+    return {
+      macros: mapped,
+      selected,
+      map: param => selected && changeMacro(selected.id, macro =>
+        ({...macro, mappings: [...macro.mappings, defaultMapping(param, latest.current.values[param.id])]})),
+      setRange: (paramId, from, to) => selected && changeMacro(selected.id, macro =>
+        ({...macro, mappings: macro.mappings.map(mapping => mapping.paramId === paramId ? {paramId, from, to} : mapping)})),
+      unmap: paramId => selected && setMacros(current => current.map(macro => macro.id === selected.id
+        ? {...macro, mappings: macro.mappings.filter(mapping => mapping.paramId !== paramId)} : macro)),
+    };
+  }, [mapped, selectedMacroId, changeMacro]);
+  const onOpenChange = useCallback((id: string, isOpen: boolean) =>
+    setOpen(current => isOpen ? [...current.filter(other => other !== id), id] : current.filter(other => other !== id)), []);
+  const resetValues = useCallback(() => setValues(defaultValues()), []);
 
-  // ---- Browser audio ----
-  const running = useRef<VoiceEngine | null>(null);
-  running.current = engine;
-  useEffect(() => () => { void running.current?.close(); }, []);
-  const stopAudio = useCallback(async () => {
-    cancelAnimationFrame(sweep.current);
-    setSweeping(false);
-    const current = running.current;
-    setEngine(null);
-    setSounding(false);
-    await current?.close();
-  }, []);
-  const startAudio = async () => {
-    setStarting(true);
-    setEngineError('');
-    try {
-      await running.current?.close();
-      const next = await VoiceEngine.create(rate => runtimeValues(values, rate), play.frequency, play.hold ? play.gain : 0, oversampled);
-      next.setLevel(play.level);
-      setEngine(next);
-    } catch (error) {
-      setEngine(null);
-      setEngineError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setStarting(false);
-    }
-  };
   const [systemRate] = useState(systemSampleRate);
   const sampleRate = engine?.context.sampleRate ?? systemRate;
-  // A non-finite sample poisons the filters' state for good; start a fresh DSP with the current values.
-  const restart = useRef(startAudio);
-  restart.current = startAudio;
-  useEffect(() => {
-    if (!engine) return;
-    const timer = setInterval(() => {
-      if (engine.outputFinite()) return;
-      clearInterval(timer);
-      void restart.current().then(() =>
-        setEngineError('The DSP\'s output went non-finite, so audio was restarted with the current settings.'));
-    }, 500);
-    return () => clearInterval(timer);
-  }, [engine]);
   const runtime = useMemo(() => runtimeValues(values, sampleRate), [values, sampleRate]);
   useEffect(() => engine?.setValues(runtime), [engine, runtime]);
-  useEffect(() => engine?.setLevel(play.level), [engine, play.level]);
-  useEffect(() => {
-    engine?.setOversampled(oversampled).catch(error => setEngineError(error instanceof Error ? error.message : String(error)));
-  }, [engine, oversampled]);
-  useEffect(() => engine?.play(play.frequency, sounding || play.hold ? gain : 0), [engine, play.frequency, gain, sounding, play.hold]);
-
-  const onPad = (frequency: number, gain: number, held: boolean) => {
-    cancelAnimationFrame(sweep.current);
-    setSweeping(false);
-    setPlay(current => ({...current, frequency, gain}));
-    setSounding(held);
-  };
-  // The sweep runs across the pad's sweep box, which is the audition's own and has nothing to do with
-  // the DSP's pitch rolloff. It reads the box and the switches every frame, so any can change
-  // mid-sweep. Looping, it runs left → right → left … (a triangle, 6 s each way) until the loop is
-  // switched off, when it finishes the leg it is on, or until it is stopped or the pad is played.
-  // The gain holds at the box's top; with Swell on it falls and rises between the box's top and
-  // bottom, a triangle on its own 2.6 s period, so the swells drift against the 6 s pitch legs and
-  // land on different notes.
-  const sweepRange = useRef({box: DEFAULT_BOX, loop: false, swell: false});
-  sweepRange.current = {box: play.box, loop: play.loop, swell: play.swell};
-  const stopSweep = () => {
-    cancelAnimationFrame(sweep.current);
-    setSweeping(false);
-    setSounding(false);
-  };
-  const runSweep = () => {
-    cancelAnimationFrame(sweep.current);
-    const seconds = 6;
-    const swellSeconds = 2.6, start = performance.now();
-    let began = start, backward = false;
-    setSounding(true);
-    setSweeping(true);
-    const step = () => {
-      const {box, loop, swell} = sweepRange.current;
-      const t = Math.min(1, (performance.now() - began) / (seconds * 1000));
-      const position = backward ? 1 - t : t;
-      // Starts at the top and falls first, so a sweep begins audibly.
-      const phase = ((performance.now() - start) / (swellSeconds * 1000)) % 1;
-      const level = swell ? Math.abs(1 - 2 * phase) : 1;
-      setPlay(current => ({...current, frequency: midiToHz(box.low + (box.high - box.low) * position), gain: box.bottom + (box.top - box.bottom) * level}));
-      if (t < 1) sweep.current = requestAnimationFrame(step);
-      else if (loop) {
-        began += seconds * 1000;
-        backward = !backward;
-        sweep.current = requestAnimationFrame(step);
-      } else stopSweep();
-    };
-    sweep.current = requestAnimationFrame(step);
-  };
-
-  // ---- What each stage does to the current note ----
-  const voice: Voice = {values: runtime, frequency: play.frequency, gain, sampleRate};
-  const partialList = useMemo(() => partials(voice), [runtime, play.frequency, sampleRate]); // eslint-disable-line react-hooks/exhaustive-deps
-  const stages = useMemo(() => cycle(voice), [runtime, play.frequency, gain, sampleRate]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pitch = hzToPitch(play.frequency);
-  const cutoff = harmonicCutoff(pitch, runtime);
-  const fade = nyquistFadeBounds(sampleRate, runtime);
-  const mix = effectiveMix(runtime, play.frequency);
-  const colors = {in: 'var(--chakra-colors-fg-muted)', out: 'var(--chakra-colors-cyan-400)'};
-
-  const stageVisual = (id: string) => {
-    switch (id) {
-      case 'bank':
-        // Only the pictures: the page puts the legend above them, so it scrolls away while they pin.
-        return (
-          <Stack gap={1}>
-            <Flex gap={3} wrap="wrap" alignItems="center" className="partials-view">
-              <TimbreChip partials={partialList} numbers/>
-              <Box flex="1" minW="16rem"><PartialBars partials={partialList} sampleRate={sampleRate}/></Box>
-            </Flex>
-            <CyclePlot wide periods={4} traces={[{samples: stages.bank, color: colors.out, label: 'sum of partials × gain'}]}/>
-          </Stack>
-        );
-      case 'rectify':
-        return (
-          <Flex gap={3} wrap="wrap" alignItems="flex-start">
-            <TransferPlot label="rectify" curve={x => rectify(x, runtime)} inputPeak={peakOf(stages.bank)}/>
-            <Box flex="1" minW="16rem"><CyclePlot traces={[{samples: stages.bank, color: colors.in, label: 'in', faint: true}, {samples: stages.rectified, color: colors.out, label: 'rectified'}]}/></Box>
-          </Flex>
-        );
-      case 'shape':
-        return (
-          <Stack gap={1}>
-            <Flex gap={3} wrap="wrap" alignItems="flex-start">
-              <TransferPlot label={`waveshape at mix ${mix.toFixed(2)}`} curve={x => waveshape(x, runtime, mix)} inputPeak={peakOf(stages.rectified)}/>
-              <Box flex="1" minW="16rem"><CyclePlot traces={[{samples: stages.rectified, color: colors.in, label: 'in', faint: true}, {samples: stages.shaped, color: colors.out, label: 'shaped'}]}/></Box>
-            </Flex>
-            <Note>At this note Unity sends mix {mix.toFixed(3)} (base {values[ID.mix].toFixed(2)}, fade {values[SHAPE_MIX_FADE_ID].toFixed(2)}).</Note>
-          </Stack>
-        );
-      case 'tone':
-        return (
-          <Flex gap={3} wrap="wrap" alignItems="flex-start">
-            <Box flex="1" minW="16rem"><ResponsePlot values={runtime} sampleRate={sampleRate} fundamental={play.frequency}/></Box>
-            <Box flex="1" minW="16rem"><CyclePlot traces={[{samples: stages.shaped, color: colors.in, label: 'in', faint: true}, {samples: stages.output, color: colors.out, label: 'filtered'}]}/></Box>
-          </Flex>
-        );
-      default:
-        return null;
-    }
-  };
-
-  // Where the DSP's pitch rolloff starts and ends, for reference; the sweep box is separate.
-  const markers = [{midi: values[ID.rolloffStart], label: 'rolloff start'}, {midi: values[ID.rolloffEnd], label: 'rolloff end'}];
-
+  const runtimeAt = useCallback((rate: number) => runtimeValues(latest.current.values, rate), []);
+  // The headset's panel shows the note the theremin plays; elsewhere, the audition's.
+  const played = usePlayedNote(CONTROLS_ONLY);
   return (
     // As on the spiral page: the left column is the web page's own (here, the browser audition) and
     // the right column is what the headset's controls panel shows (/theremin/voice?panel=controls).
     // Each column scrolls on its own. The site's theme bar is not drawn here; its button sits in the
     // audition header, so the headset panel (?panel=controls) has none and keeps the last theme chosen.
     <MacroContext.Provider value={macroEditing}>
+    <ValuesContext.Provider value={values}>
+    <StagesProvider values={runtime} frequency={played ?? play.frequency} gain={play.gain} sampleRate={sampleRate}>
     <Toaster/>
     <Flex direction={{base: 'column', lg: 'row'}} h={CONTROLS_ONLY ? '100vh' : {lg: '100vh'}} minH="100vh" textAlign="left" className="rate-picker-scope theremin-voice">
-      <Stack display={CONTROLS_ONLY ? 'none' : 'flex'} flex="1" minW={0} p={3} pt={3} gap={3} overflowY={{lg: 'auto'}} borderRightWidth={{lg: '1px'}}>
-        <Flex alignItems="flex-start" gap={2}>
-          <Box flex="1">
-            <Heading as="h2" size="md">Browser audition</Heading>
-            <Text fontSize="xs" color="fg.muted">Web only, not part of the headset panel on the right.</Text>
-          </Box>
-          <Button asChild variant="outline" size="xs"><RouterLink to="/theremin/performance">Melody guide</RouterLink></Button>
-          <ColorModeButton/>
-        </Flex>
-        <Stack gap={2}>
-            <Note>Web only: runs the same DSP, compiled to WebAssembly, in this browser. The pad stands in for the antennas: pitch across, volume up. Hold to sound. The dashed box is the sweep's: draw a new one with Draw box, or drag its edges. The headset's audio is separate.</Note>
-            <HStack wrap="wrap" gap={2}>
-              <Button size="sm" colorPalette={engine ? 'red' : 'green'} loading={starting} onClick={() => engine ? void stopAudio() : void startAudio()}>
-                {engine ? 'Stop audio' : 'Start audio'}
-              </Button>
-              <Button size="xs" variant={sweeping ? 'solid' : 'outline'} onClick={sweeping ? stopSweep : runSweep}>
-                {sweeping ? 'Stop sweep' : play.loop ? 'Sweep the box ⇄' : 'Sweep the box →'}
-              </Button>
-              <Button size="xs" variant={drawingBox ? 'solid' : 'outline'} colorPalette={drawingBox ? 'cyan' : undefined}
-                onClick={() => setDrawingBox(on => !on)}>
-                {drawingBox ? 'Drag on the pad…' : 'Draw box'}
-              </Button>
-              <Switch size="sm" checked={play.loop} onCheckedChange={event => setPlay(current => ({...current, loop: event.checked}))}>Loop</Switch>
-              <Switch size="sm" checked={play.swell} onCheckedChange={event => setPlay(current => ({...current, swell: event.checked}))}>Swell</Switch>
-              <Switch size="sm" checked={play.hold} onCheckedChange={event => setPlay(current => ({...current, hold: event.checked}))}>Hold</Switch>
-            </HStack>
-            {engineError && <Text fontSize="sm" color="red.500" role="alert">{engineError}</Text>}
-            <Guide engine={engine}>
-            <PlayPad frequency={play.frequency} gain={gain} sounding={sounding || play.hold} markers={markers} onPlay={onPad}
-              box={play.box} onBox={box => setPlay(current => ({...current, box}))} drawing={drawingBox} onDrawn={() => setDrawingBox(false)}/>
-            </Guide>
-            <Flex gap={4} wrap="wrap" fontSize="xs" color="fg.muted">
-              <span>{play.frequency.toFixed(1)} Hz · {midiDetail(pitch,dozenal)}</span>
-              <span>gain {gain.toFixed(2)}</span>
-              <span>sweep box {noteName(Math.round(play.box.low), dozenal?'dozenal':'jazz')} – {noteName(Math.round(play.box.high), dozenal?'dozenal':'jazz')}, gain {play.box.bottom.toFixed(2)} – {play.box.top.toFixed(2)}</span>
-              <Flex alignItems="center" gap={2} minW="12rem">
-                <span>output level</span>
-                <Slider flex="1" size="sm" min={0} max={1} step={0.01} value={[play.level]} aria-label={['Output level']}
-                  onValueChange={event => setPlay(current => ({...current, level: event.value[0]}))}/>
-              </Flex>
-            </Flex>
-            <Note>The DSP runs at this system's audio rate, {(sampleRate / 1000).toFixed(1)} kHz; the pictures use the same rate. The theremin asks Unity for 48 kHz on the Quest, so a 48 kHz system hears the same Nyquist fade and tilt-high cap.</Note>
-          </Stack>
-        <Stack gap={1}>
-          <Text fontSize="sm" fontWeight="semibold">Live output</Text>
-          <Note>The browser's actual output{engine ? '' : ' (start audio to see it)'}: a spectrogram, newest at the right, and the waveform, triggered on a rising zero crossing. Both include the aliasing the rectifier and shaper still cause, with or without 2× oversampling (stage 2), which the computed pictures leave out; on the spectrogram it shows as lines that do not follow the note, falling while a sweep rises. Each has a row of controls as on the sitar page, kept in this browser; changing a spectrogram control clears its history.</Note>
-          <OutputViews analyser={engine?.analyser ?? null} theme={theme} storageKey="thereminVoice.output.v1"
-            tops={[...new Set([...SPECTROGRAM_TOPS, sampleRate / 2])]}
-            scope={view => <LiveScope analyser={engine?.analyser ?? null} frequency={play.frequency} {...view}/>}/>
-        </Stack>
-      </Stack>
-
+      {!CONTROLS_ONLY && <Audition engine={engine} setEngine={setEngine} runtimeAt={runtimeAt} sampleRate={sampleRate} oversampled={oversampled}
+        rolloffStart={values[ID.rolloffStart]} rolloffEnd={values[ID.rolloffEnd]} play={play} setPlay={setPlay}/>}
       <Stack w={CONTROLS_ONLY ? 'full' : {base: 'full', lg: PANEL_WIDTH}} flex={CONTROLS_ONLY ? 1 : undefined} flexShrink={0} minH={0} p={3} pt={3} gap={3}
         // On its own (the headset's panel), the menu's 720 px column, centred by padding so the panel
         // still scrolls at the window's edge.
         px={CONTROLS_ONLY ? 'max(var(--chakra-spacing-3), calc((100% - 720px) / 2))' : 3} overflowY={CONTROLS_ONLY ? 'auto' : {lg: 'auto'}} ref={panelRef}
         // Without this the browser shifts the scroll when the pinned block folds, unpinning it again.
         css={{overflowAnchor: 'none'}}>
-      <EditorHeader title="Voice Editor" icon={LuAudioLines} palette={PALETTE} wordmark={VOICE_ACCENT}
-        onMenu={CONTROLS_ONLY ? () => window.location.assign(MENU_PATH) : undefined}
-        detail={<>
-          The development theremin's Faust voice (thereminSquareOctFifth), stage by stage in signal order. Pictures show a steady note at the browser audition's pitch and volume. Double-click a spiral dial to reset it.{' '}
-          <Link asChild textDecoration="underline"><RouterLink to="/">Home</RouterLink></Link>
-        </>}/>
-
-      <MenuSection {...section('presets', 'Presets', LuLibrary)}>
-        <PresetsPanel values={values} macros={macros} onLoad={setValues} onLoadMacros={setMacros}
-          onReset={() => setValues(defaultValues())} inHeadset={CONTROLS_ONLY}/>
-      </MenuSection>
-
-      <MenuSection {...section('macros', 'Macro knobs', LuSlidersHorizontal)}
-        summary={macros.length ? `${macros.length} macro${macros.length === 1 ? '' : 's'}` : undefined}>
-        <MacroKnobs macros={macros} selectedId={selectedMacroId} onSelect={setSelectedMacroId} onChange={setMacros}
-          onTurn={(id, value) => changeMacro(id, macro => ({...macro, value}))}/>
-      </MenuSection>
-
-      {STAGES.map(stage => {
-        const ids = stage.groups.flatMap(group => group.ids);
-        const changed = changedCount(values, ids);
-        const groups = stage.groups.map((group, i) => (
-          <Stack key={i} gap={1}>
-            {group.title && <Text fontSize="sm" fontWeight="semibold">{group.title}</Text>}
-            {group.note && <Note>{group.note}</Note>}
-            <Controls ids={group.ids} values={values} set={set}/>
-          </Stack>
-        ));
-        if (stage.id === 'bank') {
-          // The bank's pictures stay pinned at the top of the panel while its own knobs scroll under
-          // them and leave with them; the copy above them scrolls away as usual.
-          return (
-            <MenuSection key={stage.id} {...section(stage.id, stage.title, stage.icon)} summary={changed ? `${changed} changed` : undefined}>
-              <Note>{stage.about}</Note>
-              <BankLegend>
-                At {play.frequency.toFixed(1)} Hz ({midiDetail(pitch,dozenal)}) the rolloff cutoff is harmonic {cutoff.toFixed(2)}; the Nyquist fade runs {Math.round(fade.start)}–{Math.round(fade.end)} Hz.
-              </BankLegend>
-              <Box ref={sentinelRef} h="1px" aria-hidden="true"/>
-              <Box className={`bank-sticky ${stuck ? 'stuck' : ''}`} position="sticky" top={CONTROLS_ONLY ? -3 : {base: 0, lg: -3}} zIndex={1}
-                bg="bg.subtle" mx={-3} px={3} pt={1} pb={2} borderBottomWidth={stuck ? '1px' : 0} boxShadow={stuck ? 'md' : undefined}>
-                {stageVisual(stage.id)}
-              </Box>
-              <Stack id="theremin-section-bank" gap={3}>{groups}</Stack>
-            </MenuSection>
-          );
-        }
-        return (
-          <MenuSection key={stage.id} {...section(stage.id, stage.title, stage.icon)} summary={changed ? `${changed} changed` : undefined}>
-            <Stack gap={3}>
-              <Note>{stage.about}</Note>
-              {stageVisual(stage.id)}
-              {stage.id === 'rectify' && (
-                <Stack gap={1}>
-                  <Switch size="sm" checked={oversampled} onCheckedChange={event => setOversampled(event.checked)}>2× oversampling</Switch>
-                  <Note>Runs rectify and waveshape at twice the sample rate, on the sum now and half a sample later, then filters back down, so less of what they add above Nyquist folds back as aliasing. Off runs a second build of the voice without it, which skips the half-sample oscillator bank: about a quarter less CPU for the voice. It is not saved in presets; the browser and the headset each switch build, and the switch can click.</Note>
-                </Stack>
-              )}
-              {groups}
-            </Stack>
-          </MenuSection>
-        );
-      })}
-
+      <Header/>
+      <PresetsSection open={open.includes('presets')} onOpenChange={onOpenChange} macros={macros} onLoad={setValues} onLoadMacros={setMacros} onReset={resetValues}/>
+      <MacrosSection open={open.includes('macros')} onOpenChange={onOpenChange} macros={macros} selectedId={selectedMacroId}
+        onSelect={setSelectedMacroId} onChange={setMacros} onTurn={turnMacro}/>
+      {STAGES.map(stage => (
+        <StageSection key={stage.id} stage={stage} open={open.includes(stage.id)} onOpenChange={onOpenChange}
+          changed={changedCount(values, stage.groups.flatMap(group => group.ids))} set={set}
+          {...(stage.id === 'bank' && {stuck, sentinelRef})} {...(stage.id === 'rectify' && {oversampled, setOversampled})}/>
+      ))}
       {/* Pinned to the bottom of the panel while the stages above it scroll, so the result of each
           change stays in view; it settles into its own place once scrolled to. */}
-      <Box className={`output-pin ${outputStuck ? 'stuck' : ''}`} position="sticky" bottom={-3} zIndex={1} bg="bg" mx={-3} px={3} pb={3}
-        boxShadow={outputStuck ? '0 -4px 12px rgba(0,0,0,0.25)' : undefined}>
-        <MenuSection {...section('output', '5 · Output', LuVolume2)}>
-          <Stack gap={2}>
-            <Collapsible><Box ref={outputNoteRef}><Note>The computed steady state. The tone stage applies to the harmonics below Nyquist only, so this leaves out the aliasing the rectifier and shaper cause in the real DSP. In the headset the mono signal goes on to Unity's spatialized speaker.</Note></Box></Collapsible>
-            <CyclePlot traces={[{samples: stages.output, color: colors.out, label: 'computed output'}]}/>
-          </Stack>
-        </MenuSection>
-      </Box>
+      <OutputSection open={open.includes('output')} onOpenChange={onOpenChange} stuck={outputStuck} noteRef={outputNoteRef}/>
       <Box ref={outputEndRef} h="1px" mt={-3} aria-hidden="true"/>
 
       </Stack>
     </Flex>
+    </StagesProvider>
+    </ValuesContext.Provider>
     </MacroContext.Provider>
   );
 }

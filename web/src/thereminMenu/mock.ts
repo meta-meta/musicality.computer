@@ -15,7 +15,7 @@ function entry(name:string,value:unknown):Entry{
 function defaults(){
   const voice=defaultValues();
   const toggles:Toggles={ghostHands:true,ghostHandsOwned:true,mirrorAvailable:true,mirror:false,
-    waveform:true,freqViz:true,freqLabels:false,ampViz:true,controllerModels:true,controllerTooltips:true};
+    waveform:true,freqViz:true,freqLabels:false,ampViz:true,controllerModels:true,controllerTooltips:true,controllerPitch:false};
   const addons:AddOn[]=[
     {id:'ghostHands',name:'Ghost Hands',sku:'mock-ghost',known:true,owned:true,devOnly:false},
     {id:'tinkerer',name:'Sound Lab',sku:'',known:true,owned:true,devOnly:true},

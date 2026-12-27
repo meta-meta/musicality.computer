@@ -1,6 +1,6 @@
 import {useDozenalLabels} from './guide/useDozenalLabels.ts';
 import {noteName} from '../lumatone/leadSheet/labels.ts';
-import {useEffect, useId, useMemo, useRef, useState} from 'react';
+import {memo, useEffect, useId, useMemo, useRef, useState} from 'react';
 import type {PointerEvent as ReactPointerEvent, ReactNode} from 'react';
 import Color from 'colorjs.io';
 import {magnitudeDb, peakOf, toneResponse} from './model.ts';
@@ -75,6 +75,27 @@ function chipNumbers(highest: number, ring: number) {
   return labels;
 }
 
+/** One partial's arc: only its opacity follows its level. */
+const ChipPartial = memo(function ChipPartial({n, opacity, outline}: {n: number; opacity: number; outline?: string}) {
+  const theta = 360 * Math.log2(n);
+  const half = theta === 0 ? 179.9 : 5 - theta / 720;
+  const radius = radiusAt(theta);
+  const edge = PER_OCTAVE * 0.07;
+  if (theta === 0) return (
+    <g>
+      {outline && <circle r={PER_OCTAVE * 0.4 - edge / 2} fill={outline} stroke={partialColor(n)} strokeOpacity={OUTLINE_OPACITY} strokeWidth={edge}/>}
+      <circle r={PER_OCTAVE * 0.4} fill={partialColor(n)} opacity={opacity}/>
+    </g>
+  );
+  return (
+    <g fill="none">
+      {outline && <path d={arcPath(theta, half, radius)} stroke={partialColor(n)} strokeOpacity={OUTLINE_OPACITY} strokeWidth={PER_OCTAVE * 0.8}/>}
+      {outline && <path d={arcPath(theta, Math.max(0.1, half - edge / radius * 180 / Math.PI), radius)} stroke={outline} strokeWidth={PER_OCTAVE * 0.8 - edge * 2}/>}
+      <path d={arcPath(theta, half, radius)} stroke={partialColor(n)} strokeWidth={PER_OCTAVE * 0.8} opacity={opacity}/>
+    </g>
+  );
+});
+
 export function TimbreChip({partials, outline, alphaOf = chipAlpha, numbers = false}: {partials: Partial[]; outline?: string; alphaOf?: (weight: number) => number; numbers?: boolean}) {
   const highest = partials.length;
   const maxAngle = 360 * Math.log2(highest);
@@ -98,36 +119,18 @@ export function TimbreChip({partials, outline, alphaOf = chipAlpha, numbers = fa
     return lines.join('');
   }, [highest, highestOctave]);
   const ring = radiusAt(maxAngle) + PER_OCTAVE * 1.15;
+  const labels = useMemo(() => numbers && chipNumbers(highest, ring).map(({n, angle, radius}) => {
+    const [x, y] = polar(angle, radius);
+    return <text key={n} x={x} y={y} style={{fontSize: PER_OCTAVE * 0.5}} textAnchor="middle" dominantBaseline="central" fill={MUTED}>{n}</text>;
+  }), [numbers, highest, ring]);
   const extent = numbers ? ring + PER_OCTAVE * 1.15 : radiusAt(maxAngle) + PER_OCTAVE;
 
   return (
     <svg className="timbre-chip" viewBox={`${-extent} ${-extent} ${extent * 2} ${extent * 2}`} role="img"
       aria-label={`Timbre chip: each partial on a spiral of octaves, opacity by level${numbers ? '; numbers mark the first harmonic at each angle' : ''}`}>
-      {numbers && chipNumbers(highest, ring).map(({n, angle, radius}) => {
-        const [x, y] = polar(angle, radius);
-        return <text key={n} x={x} y={y} style={{fontSize: PER_OCTAVE * 0.5}} textAnchor="middle" dominantBaseline="central" fill={MUTED}>{n}</text>;
-      })}
+      {labels}
       <path d={guide + spokes} fill="none" stroke="rgba(128,128,128,0.5)" strokeWidth={PER_OCTAVE * 0.075}/>
-      {partials.map(p => {
-        const theta = 360 * Math.log2(p.n);
-        const half = theta === 0 ? 179.9 : 5 - theta / 720;
-        const radius = radiusAt(theta);
-        const opacity = alphaOf(p.weight);
-        const edge = PER_OCTAVE * 0.07;
-        if (theta === 0) return (
-          <g key={p.n}>
-            {outline && <circle r={PER_OCTAVE * 0.4 - edge / 2} fill={outline} stroke={partialColor(p.n)} strokeOpacity={OUTLINE_OPACITY} strokeWidth={edge}/>}
-            <circle r={PER_OCTAVE * 0.4} fill={partialColor(p.n)} opacity={opacity}/>
-          </g>
-        );
-        return (
-          <g key={p.n} fill="none">
-            {outline && <path d={arcPath(theta, half, radius)} stroke={partialColor(p.n)} strokeOpacity={OUTLINE_OPACITY} strokeWidth={PER_OCTAVE * 0.8}/>}
-            {outline && <path d={arcPath(theta, Math.max(0.1, half - edge / radius * 180 / Math.PI), radius)} stroke={outline} strokeWidth={PER_OCTAVE * 0.8 - edge * 2}/>}
-            <path d={arcPath(theta, half, radius)} stroke={partialColor(p.n)} strokeWidth={PER_OCTAVE * 0.8} opacity={opacity}/>
-          </g>
-        );
-      })}
+      {partials.map(p => <ChipPartial key={p.n} n={p.n} opacity={alphaOf(p.weight)} outline={outline}/>)}
     </svg>
   );
 }

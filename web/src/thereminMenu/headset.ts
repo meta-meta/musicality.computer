@@ -41,7 +41,7 @@ export type PitchRange = {saved: boolean; lowestHz: number; octaves: number; dis
 export const highestHz = (lowestHz: number, octaves: number) => lowestHz * 2 ** (octaves * 1.1);
 
 /** The headset's scene switches (ThereminSceneToggles). */
-export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'freqLabels' | 'ampViz' | 'mirror' | 'controllerModels' | 'controllerTooltips';
+export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'freqLabels' | 'ampViz' | 'mirror' | 'controllerModels' | 'controllerTooltips' | 'controllerPitch';
 export type Toggles = Record<ToggleId, boolean> & {ghostHandsOwned: boolean; mirrorAvailable: boolean};
 
 /** Which of the optional settings an instrument preset holds; none are sent for other presets. */

@@ -189,27 +189,38 @@ export const magnitudeDb = ([re, im]: Complex) => 10 * Math.log10(Math.max(1e-24
 
 export const SAMPLES_PER_CYCLE = 512;
 
-export type Cycle = {bank: Float64Array; rectified: Float64Array; shaped: Float64Array; output: Float64Array; mix: number};
+/** The settings each stage uses, so a change to one need not compute the stages before it again. */
+export const STAGE_IDS = {
+  bank: [ID.duty, ID.absolute, ID.dutyKnee, ID.dutyFloor, ID.dispersion, ID.oddOffset, ID.evenOffset,
+    ID.rolloffAmount, ID.rolloffStart, ID.rolloffEnd, ID.minHarmonics, ID.sharpness, ID.fadeStart, ID.fadeEnd],
+  rectify: [ID.rectification, ID.softness],
+  shape: [ID.drive, ID.bias, ID.mix, SHAPE_MIX_FADE_ID, ID.rolloffStart, ID.rolloffEnd],
+  tone: [ID.tilt, ID.tiltLow, ID.tiltHigh, ID.cutoff],
+} as const;
 
-/**
- * One period of a steady note after each stage. The tone stage is applied to the shaped period's
- * harmonics below Nyquist, so it shows the steady state without the aliasing the nonlinear stages
- * cause in the real DSP; the live scope shows the real output.
- */
-export function cycle(voice: Voice): Cycle {
-  const {values: v, gain, frequency, sampleRate} = voice;
-  const list = partials(voice);
-  const N = SAMPLES_PER_CYCLE;
+// One cycle of a sine and a cosine: every harmonic's samples are entries of these.
+const N = SAMPLES_PER_CYCLE;
+const SIN = Float64Array.from({length: N}, (_, i) => Math.sin(2 * Math.PI * i / N));
+const COS = Float64Array.from({length: N}, (_, i) => Math.cos(2 * Math.PI * i / N));
+
+/** One period of the partials' sum, times the antenna gain. */
+export function bankCycle(list: Partial[], gain: number) {
   const bank = new Float64Array(N);
   for (const p of list) {
     const amplitude = gain * Math.abs(p.weight);
     if (!amplitude) continue;
-    for (let i = 0; i < N; i++) bank[i] += amplitude * Math.sin(2 * Math.PI * p.n * i / N + p.phase);
+    const s = amplitude * Math.cos(p.phase), c = amplitude * Math.sin(p.phase);
+    for (let i = 0, at = 0; i < N; i++, at = (at + p.n) % N) bank[i] += s * SIN[at] + c * COS[at];
   }
-  const mix = effectiveMix(v, frequency);
-  const rectified = bank.map(x => rectify(x, v));
-  const shaped = rectified.map(x => waveshape(x, v, mix));
+  return bank;
+}
 
+/**
+ * One period after the tone stage. It is applied to the shaped period's harmonics below Nyquist, so it
+ * shows the steady state without the aliasing the nonlinear stages cause in the real DSP; the live
+ * scope shows the real output.
+ */
+export function toneCycle(shaped: Float64Array, v: Values, frequency: number, sampleRate: number) {
   const response = toneResponse(v, sampleRate);
   const output = new Float64Array(N);
   const harmonics = Math.min(N / 2 - 1, Math.floor((sampleRate / 2) / frequency));
@@ -218,19 +229,15 @@ export function cycle(voice: Voice): Cycle {
   output.fill(dc / N); // both filters pass DC unchanged
   for (let k = 1; k <= harmonics; k++) {
     let re = 0, im = 0;
-    for (let i = 0; i < N; i++) {
-      const angle = 2 * Math.PI * k * i / N;
-      re += shaped[i] * Math.cos(angle);
-      im -= shaped[i] * Math.sin(angle);
+    for (let i = 0, at = 0; i < N; i++, at = (at + k) % N) {
+      re += shaped[i] * COS[at];
+      im -= shaped[i] * SIN[at];
     }
     const [hr, hi] = response(k * frequency).total;
     const yr = (re * hr - im * hi) * 2 / N, yi = (re * hi + im * hr) * 2 / N;
-    for (let i = 0; i < N; i++) {
-      const angle = 2 * Math.PI * k * i / N;
-      output[i] += yr * Math.cos(angle) - yi * Math.sin(angle);
-    }
+    for (let i = 0, at = 0; i < N; i++, at = (at + k) % N) output[i] += yr * COS[at] - yi * SIN[at];
   }
-  return {bank, rectified, shaped, output, mix};
+  return output;
 }
 
 export const peakOf = (samples: ArrayLike<number>) => {

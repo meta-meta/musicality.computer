@@ -533,6 +533,15 @@ export default function ThereminMenuPage() {
             <Stack gap={3}>
               <Section id="instrument" title="Instrument Presets" icon={LuPiano} {...section('cyan', 0, 2)}
                 detail="Pick a preset to play, or choose a voice and a space, set the knobs, and save your own.">
+                <SimpleGrid columns={{base: 1, md: 2}} gap={3}>
+                  <PresetList title="Stock" marks={heldBy} presets={lists.instrumentDefault} current={instrumentName('instrumentDefault')} busy={busy}
+                    onLoad={name => loadInstrument('instrumentDefault', name)}
+                    empty="None yet."/>
+                  <PresetList title="Mine" marks={heldBy} presets={lists.instrumentUser} current={instrumentName('instrumentUser')} busy={busy}
+                    onLoad={name => loadInstrument('instrumentUser', name)} onDelete={name => remove('instrumentUser', name)}
+                    empty="None yet."/>
+                </SimpleGrid>
+                <Text fontSize="xs" color="fg.muted" textTransform="uppercase" letterSpacing="wider" borderTopWidth="1px" pt={3}>Edit and save</Text>
                 <SimpleGrid columns={{base: 1, sm: 2}} gap={3}>
                   <Stack gap={1}>
                     <Flex alignItems="center" gap={2} color={voiceAccent}><LuMic/><Text fontSize="sm" fontWeight="semibold">Voice</Text></Flex>
@@ -563,14 +572,6 @@ export default function ThereminMenuPage() {
                 <SaveControls mine={lists.instrumentUser} defaults={lists.instrumentDefault} current={instrumentName('instrumentUser')}
                   suggested={userInstrumentName} busy={busy || !connected} tinkerer={tinkerer} tinkererAddOn={addon('tinkerer')}
                   onGet={get} onSave={(name, asDefault, overwrite) => saveInstrument(asDefault ? 'instrumentDefault' : 'instrumentUser', name, overwrite)}/>
-                <SimpleGrid columns={{base: 1, md: 2}} gap={3}>
-                  <PresetList title="Stock" marks={heldBy} presets={lists.instrumentDefault} current={instrumentName('instrumentDefault')} busy={busy}
-                    onLoad={name => loadInstrument('instrumentDefault', name)}
-                    empty="None yet."/>
-                  <PresetList title="Mine" marks={heldBy} presets={lists.instrumentUser} current={instrumentName('instrumentUser')} busy={busy}
-                    onLoad={name => loadInstrument('instrumentUser', name)} onDelete={name => remove('instrumentUser', name)}
-                    empty="None yet."/>
-                </SimpleGrid>
               </Section>
 
               {/* The editors are Sound Lab's; without it the section is not there at all (Add-ons sells it). */}
@@ -598,6 +599,8 @@ export default function ThereminMenuPage() {
                     onChange={on => toggle('controllerModels', on)}/>
                   <ToggleRow label="Controller tooltips" detail="Labels each button with its current assignment."
                     checked={toggles.controllerTooltips} onChange={on => toggle('controllerTooltips', on)}/>
+                  <ToggleRow label="Pitch in Hz" detail="Shows the pitch your hand is at, just past the butt of the right controller. Dimmed while the theremin is silent."
+                    checked={!!toggles.controllerPitch} onChange={on => toggle('controllerPitch', on)}/>
                 </>}
               </Section>
               <Section id="viz" title="Pitch and volume displays" icon={LuActivity} {...section('purple', 1, 5)}>

@@ -7,8 +7,8 @@ import {checkName, MAX_NAME_LENGTH, nextName} from '../thereminVoice/presets.ts'
 import {notify, usePresetList} from './usePresetList.ts';
 import type {PresetStore} from '../thereminVoice/presets.ts';
 
-// An editor's presets, as the menu shows presets: the loaded one and whether it has changed, Save
-// “name” and Save as…, Rename…, a reset, and a list with a × to delete each. Results show as toasts.
+// An editor's presets, as the menu shows presets: a list with a × to delete each, then the loaded one
+// and whether it has changed, Save “name” and Save as…, Rename… and a reset. Results show as toasts.
 // The voice editor (thereminVoice/PresetsPanel) and the space editor (acoustics/SpacePresetsPanel)
 // each give it their store and say what a preset holds.
 
@@ -65,7 +65,7 @@ export function PresetManager({store, list, currentKey, content, contentKey, app
   resetLabel: string;
   /** Where the presets are, as the list's title. */
   source: string;
-  /** Anything more, under the list. */
+  /** Anything more, under the buttons. */
   children?: ReactNode;
 }) {
   const {presets, setPresets, unreachable, refresh} = list;
@@ -163,19 +163,23 @@ export function PresetManager({store, list, currentKey, content, contentKey, app
 
   return (
     <Stack gap={2} className="theremin-presets">
-      <Flex alignItems="baseline" gap={2} wrap="wrap">
-        <Text fontSize="xs" color="fg.muted">Loaded:</Text>
-        <Text fontSize="xs" fontFamily="mono">
-          {current ? current.name : 'none (unsaved)'}{changed && <Text as="span" color="orange.400"> · changed</Text>}
-        </Text>
-      </Flex>
-
       {unreachable && (
         <HStack gap={2} wrap="wrap">
           <Text fontSize="xs" color="orange.400" role="status">{unreachable}</Text>
           <Button size="xs" variant="outline" onClick={() => void refresh()}>Try again</Button>
         </HStack>
       )}
+
+      <PresetList title={source} presets={presets} current={current?.name} busy={busy} confirmLoad={changed}
+        onLoad={load} onDelete={remove}
+        empty={unreachable ? 'None to show.' : 'No presets yet. Save as… keeps the current settings under a name.'}/>
+
+      <Flex alignItems="baseline" gap={2} wrap="wrap" borderTopWidth="1px" pt={3} mt={1}>
+        <Text fontSize="xs" color="fg.muted">Loaded:</Text>
+        <Text fontSize="xs" fontFamily="mono">
+          {current ? current.name : 'none (unsaved)'}{changed && <Text as="span" color="orange.400"> · changed</Text>}
+        </Text>
+      </Flex>
 
       {!editing && (
         <Flex gap={2} wrap="wrap">
@@ -198,10 +202,6 @@ export function PresetManager({store, list, currentKey, content, contentKey, app
           note={editing.replace ? `“${editing.replace}” exists. Press again to replace it.` : undefined}
           onConfirm={finishEditing} onCancel={() => setEditing(null)}/>
       )}
-
-      <PresetList title={source} presets={presets} current={current?.name} busy={busy} confirmLoad={changed}
-        onLoad={load} onDelete={remove}
-        empty={unreachable ? 'None to show.' : 'No presets yet. Save as… keeps the current settings under a name.'}/>
 
       {children}
     </Stack>
