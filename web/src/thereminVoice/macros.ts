@@ -3,8 +3,7 @@
 // between two ends, `from` at 0 and `to` at 1. The mapping is one way: turning the macro sets the
 // parameters, and changing a parameter afterwards does not move the macro.
 //
-// Browser only, kept in localStorage apart from the voice's settings and presets. Nothing reaches the
-// headset or Unity yet.
+// Kept in localStorage apart from the voice's settings, where Unity reads them (DevelopmentTheremin).
 
 import {clampValue, paramById, valuePerTurn} from './params.ts';
 import type {Values, VoiceParam} from './params.ts';
@@ -76,6 +75,62 @@ export function readMacros(stored: unknown, set: ParamSet = VOICE_PARAM_SET): Ma
     });
     return [{id: macro.id, name: macro.name, value: Math.min(1, Math.max(0, macro.value!)), mappings}];
   });
+}
+
+// ---- Where the theremin's knobs are ----
+// The first three macros are on the theremin's knobs, the voice's and the space's macros of one number on
+// the same knob. How far a knob is turned belongs to the player and to instrument presets, not to a voice
+// or space preset: loading one of those leaves the knobs where they are, and its macros set what they map
+// from there. Macros past the third have no knob, so their turn stays with their preset.
+
+export const KNOB_COUNT = 3;
+const KNOBS_KEY = 'theremin.knobs.v1';
+
+/** Each knob's position, 0 to 1; anything else (undefined, or an instrument's -1) is not known. */
+export type KnobPositions = (number | null | undefined)[];
+const isPosition = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1;
+
+export const positionsOf = (macros: Macro[]): KnobPositions => macros.slice(0, KNOB_COUNT).map(macro => macro.value);
+
+/** The macros with each knob's turned to its position, where that is known. */
+export const atKnobs = (macros: Macro[], positions: KnobPositions): Macro[] =>
+  macros.map((macro, i) => {
+    const position = i < KNOB_COUNT ? positions[i] : undefined;
+    return isPosition(position) ? {...macro, value: position} : macro;
+  });
+
+/** Stored macros brought to where the knobs are now, and the values those that moved set: a knob may have
+ *  been turned on another page. One that has not moved leaves its settings as they were adjusted by hand. */
+export function followKnobs(stored: Macro[], positions: KnobPositions, set: ParamSet = VOICE_PARAM_SET): {macros: Macro[]; values: Values} {
+  const macros = atKnobs(stored, positions);
+  const moved = macros.filter((macro, i) => macro.value !== stored[i].value);
+  return {macros, values: moved.reduce<Values>((values, macro) => ({...values, ...macroValues(macro, set)}), {})};
+}
+
+/** The macros as a voice or space preset keeps them: the knobs' at 0, whatever they are turned to. */
+export const withoutTurns = (macros: Macro[]) => atKnobs(macros, Array(KNOB_COUNT).fill(0));
+
+/** For each knob, the first list that knows its position. */
+export const firstKnown = (...lists: KnobPositions[]): KnobPositions =>
+  Array.from({length: KNOB_COUNT}, (_, i) => lists.map(list => list[i]).find(isPosition));
+
+/** The knobs as last turned, on any of the theremin's pages or by hand. */
+export function readKnobs(): KnobPositions {
+  try {
+    const stored = JSON.parse(localStorage.getItem(KNOBS_KEY) ?? '[]');
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Keeps the positions given; a knob without one keeps its last. */
+export function rememberKnobs(positions: KnobPositions) {
+  try {
+    localStorage.setItem(KNOBS_KEY, JSON.stringify(firstKnown(positions, readKnobs())));
+  } catch {
+    // Known from the macros alone.
+  }
 }
 
 export function loadMacros(): Macro[] {

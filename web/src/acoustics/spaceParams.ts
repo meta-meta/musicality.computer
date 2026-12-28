@@ -4,7 +4,8 @@
 // Only continuous settings that the headset can change while playing are here: not the model, the
 // walls' materials, or where the mesh sits.
 
-import type {ParamSet} from '../thereminVoice/macros.ts';
+import {macroValues} from '../thereminVoice/macros.ts';
+import type {Macro, ParamSet} from '../thereminVoice/macros.ts';
 import type {Values, VoiceParam} from '../thereminVoice/params.ts';
 import type {AcousticsSettings} from './model.ts';
 
@@ -60,3 +61,7 @@ export function withSpaceValues(s: AcousticsSettings, values: Values): Acoustics
       transmission: v(SPACE_ID.transmission, s.geometry.transmission), scattering: v(SPACE_ID.scattering, s.geometry.scattering)},
   };
 }
+
+/** The settings with these macros, each setting what it maps. */
+export const withMacros = (s: AcousticsSettings, macros: Macro[]): AcousticsSettings =>
+  macros.reduce((settings, macro) => withSpaceValues(settings, macroValues(macro, SPACE_PARAM_SET)), {...s, macros});

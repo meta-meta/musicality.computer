@@ -8,6 +8,7 @@ import {readKeyboard} from '../thereminVoice/guide/keyboard.ts';
 
 const key='theremin.mock.v1';
 const currentKey=key+'.current';
+const STANDARD_COLOR='#27092f'; // ThereminChassis.mat
 type Entry=PresetInfo & {text:string};
 function entry(name:string,value:unknown):Entry{
   return {name,text:JSON.stringify(value),modifiedUtc:new Date().toISOString()};
@@ -30,7 +31,7 @@ function defaults(){
     instrumentDefault:stockInstruments(),
     instrumentUser:[] as Entry[],
   };
-  return {toggles,addons,lists,range:{lowest:130.8128,octaves:3,distance:1}};
+  return {toggles,addons,lists,range:{lowest:130.8128,octaves:3,distance:1},color:''};
 }
 // Stock instruments, as the editors' presets make them up.
 function stockInstruments(){
@@ -67,7 +68,7 @@ function createMock(){
     });
   }
   function reply():MenuReply{
-    return {seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:owned('tinkerer'),
+    return {color:data.color||STANDARD_COLOR,standardColor:STANDARD_COLOR,seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:owned('tinkerer'),
       voiceDefault:list('voiceDefault'),voiceUser:list('voiceUser'),spaceDefault:list('spaceDefault'),spaceUser:list('spaceUser'),instrumentDefault:list('instrumentDefault'),instrumentUser:list('instrumentUser'),
       toggles:{...toggles,ghostHandsOwned:owned('ghostHands')},addons:addons.map(a=>({...a})),
       range:{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance}};
@@ -134,13 +135,16 @@ function createMock(){
       localStorage.removeItem(currentKey+'.voice');
       location.reload();
     },
-    send({op,kind,name='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,saveHome,homeFollows,homeNote,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
+    send({op,color,kind,name='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,saveHome,homeFollows,homeNote,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
       let text='';
       if(op==='setRange'){
         if(lowestHz!==undefined && !(lowestHz>=0.125 && lowestHz<=20000))throw Error('Invalid local pitch range.');
         if(octaves!==undefined && !(octaves>=0.25 && octaves<=10))throw Error('Invalid local pitch range.');
         if(lowestHz!==undefined)data.range.lowest=lowestHz;
         if(octaves!==undefined)data.range.octaves=octaves;
+        publish();
+      }else if(op==='setColor'){
+        data.color=color??'';
         publish();
       }else if(op==='toggle' && name in toggles){
         toggles[name as keyof Toggles]=!!on;

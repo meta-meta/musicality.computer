@@ -23,13 +23,14 @@ import {Checkbox} from './components/chakra-ui/checkbox.tsx';
 import {Toaster, toaster} from './components/chakra-ui/toaster.tsx';
 import {MenuContent, MenuItem, MenuRoot, MenuTrigger} from './components/chakra-ui/menu.tsx';
 import {DialogBody, DialogCloseTrigger, DialogContent, DialogHeader, DialogRoot, DialogTitle} from './components/chakra-ui/dialog.tsx';
-import {fromSettings, saveValues} from './thereminVoice/params.ts';
-import {loadMacros, macroValues, readMacros, saveMacros} from './thereminVoice/macros.ts';
+import {fromSettings, loadValues, saveValues, toSettings} from './thereminVoice/params.ts';
+import {atKnobs, firstKnown, loadMacros, macroValues, positionsOf, readKnobs, readMacros, rememberKnobs, saveMacros} from './thereminVoice/macros.ts';
 import {checkName, nextName} from './thereminVoice/presets.ts';
 import {useDozenalLabels} from './thereminVoice/guide/useDozenalLabels.ts';
 import {StudentGuide} from './thereminVoice/guide/StudentGuide.tsx';
-import {SETTINGS_KEY, readSettings} from './acoustics/model.ts';
-import {SPACE_PARAM_SET, withSpaceValues} from './acoustics/spaceParams.ts';
+import {loadSettings, SETTINGS_KEY, readSettings} from './acoustics/model.ts';
+import {SPACE_PARAM_SET, withMacros, withSpaceValues} from './acoustics/spaceParams.ts';
+import {ThereminColor} from './thereminMenu/ThereminColor.tsx';
 import {MenuClient, listenToMenu, readCurrent, writeCurrent} from './thereminMenu/headset.ts';
 import type {AddOn, Current, InstrumentPreset, ListKind, MenuLists, MenuReply, PitchRange, PresetHolds, PresetInfo, ToggleId, Toggles} from './thereminMenu/headset.ts';
 import {addKeyboardNames, home, readKeyboard, saveKeyboard} from './thereminVoice/guide/keyboard.ts';
@@ -287,6 +288,7 @@ export default function ThereminMenuPage() {
   const [addons, setAddons] = useState<AddOn[]>([]);
   const [tinkerer, setTinkerer] = useState(false);
   const [toggles, setToggles] = useState<Toggles | null>(null);
+  const [chassis, setChassis] = useState<{color: string; standard: string} | null>(null);
   const [connected, setConnected] = useState(false);
   const [waited, setWaited] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -315,6 +317,7 @@ export default function ThereminMenuPage() {
         spaceDefault: reply.spaceDefault ?? [], spaceUser: reply.spaceUser ?? [],
         instrumentDefault: reply.instrumentDefault ?? [], instrumentUser: reply.instrumentUser ?? []});
       setTinkerer(!!reply.tinkerer);
+      if (reply.color && reply.standardColor) setChassis({color: reply.color, standard: reply.standardColor});
       // A switch with a request in flight shows what was chosen: an answer to an older request still
       // carries its old state.
       if (reply.toggles) setToggles({...reply.toggles, ...togglesSending.current});
@@ -347,24 +350,46 @@ export default function ThereminMenuPage() {
   // were, and the pitch range, tuning and home note if saved with it. Choosing a voice or a space here loads that
   // preset; Save keeps the lot under a name.
 
-  /** Writes a voice preset where the voice page keeps its settings, the knobs at knobs where given. */
-  const applyVoice = (text: string, knobs?: number[]) => {
+  // A voice or a space leaves the knobs where they are, as its presets do in the editors; an instrument
+  // sets them.
+  const knobsNow = () => firstKnown(readKnobs(), positionsOf(loadMacros()), positionsOf(loadSettings().macros));
+  /** Writes a voice preset where the voice page keeps its settings, its macros setting what they map. */
+  const applyVoice = (text: string, knobs = knobsNow()) => {
     const stored = JSON.parse(text || 'null') as {macros?: unknown} | null;
-    // As the voice page loads a preset: a preset from before macros were saved keeps the current ones,
-    // and each macro sets what it maps, as the knobs do.
+    // A preset from before macros were saved keeps the current ones.
     const hasMacros = !!stored && Array.isArray(stored.macros);
-    const macros = (hasMacros ? readMacros(stored!.macros) : loadMacros())
-      .map((macro, i) => knobs && knobs[i] >= 0 && knobs[i] <= 1 ? {...macro, value: knobs[i]} : macro);
+    const macros = atKnobs(hasMacros ? readMacros(stored!.macros) : loadMacros(), knobs);
     saveValues(macros.reduce((settings, macro) => ({...settings, ...macroValues(macro)}), fromSettings(stored)));
-    if (hasMacros || knobs) saveMacros(macros);
+    saveMacros(macros);
   };
-  /** Writes a space preset where the space editor keeps its settings, its macro knobs at knobs where given. */
-  const applySpace = (text: string, knobs?: number[]) => {
+  /** Writes a space preset where the space editor keeps its settings, its macros setting what they map. */
+  const applySpace = (text: string, knobs = knobsNow()) => {
     const space = readSettings(JSON.parse(text || 'null'));
-    const macros = space.macros.map((macro, i) => knobs && knobs[i] >= 0 && knobs[i] <= 1 ? {...macro, value: knobs[i]} : macro);
-    const turned = macros.reduce((settings, macro) => withSpaceValues(settings, macroValues(macro, SPACE_PARAM_SET)), {...space, macros});
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(knobs ? turned : space));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(withMacros(space, atKnobs(space.macros, knobs))));
   };
+  // A knob turned by hand while the menu is open: the editors' settings follow it, as they do in the editors.
+  useEffect(() => {
+    const onKnob = (event: Event) => {
+      const {index, value} = (event as CustomEvent<{index: number; value: number}>).detail ?? {};
+      if (!Number.isInteger(index) || index < 0 || !Number.isFinite(value)) return;
+      const turned = Math.min(1, Math.max(0, value));
+      rememberKnobs(Array.from({length: index + 1}, (_, i) => i === index ? turned : undefined));
+      const macros = loadMacros();
+      if (macros[index] && macros[index].value !== turned) {
+        const next = {...macros[index], value: turned};
+        saveValues({...loadValues(), ...macroValues(next)});
+        saveMacros(macros.map((macro, i) => i === index ? next : macro));
+      }
+      const space = loadSettings();
+      if (space.macros[index] && space.macros[index].value !== turned) {
+        const next = {...space.macros[index], value: turned};
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify({...withSpaceValues(space, macroValues(next, SPACE_PARAM_SET)),
+          macros: space.macros.map((macro, i) => i === index ? next : macro)}));
+      }
+    };
+    window.addEventListener('thereminKnob', onKnob);
+    return () => window.removeEventListener('thereminKnob', onKnob);
+  }, []);
 
   const loadVoice = (name: string) => void run(`Voice: ${name}.`, async () => {
     applyVoice((await client.send({op: 'load', kind: 'voiceDefault', name})).text);
@@ -390,7 +415,8 @@ export default function ThereminMenuPage() {
     const next: Current = {...readCurrent(), instrument: {kind, name}};
     // A voice or space that is gone leaves what plays, and says so.
     const missing: string[] = [];
-    const knobs = Array.isArray(stored.knobs) ? stored.knobs : undefined;
+    if (Array.isArray(stored.knobs)) rememberKnobs(stored.knobs);
+    const knobs = knobsNow();
     if (stored.voice) {
       try {
         applyVoice((await client.send({op: 'load', kind: 'voiceDefault', name: stored.voice})).text, knobs);
@@ -398,7 +424,7 @@ export default function ThereminMenuPage() {
       } catch {
         missing.push(`the voice “${stored.voice}”`);
       }
-    } else if (knobs) applyVoice(JSON.stringify({macros: loadMacros()}), knobs);
+    } else applyVoice(JSON.stringify({...toSettings(loadValues()), macros: loadMacros()}), knobs);
     if (stored.space) {
       try {
         applySpace((await client.send({op: 'load', kind: 'spaceDefault', name: stored.space})).text, knobs);
@@ -406,7 +432,7 @@ export default function ThereminMenuPage() {
       } catch {
         missing.push(`the space “${stored.space}”`);
       }
-    } else if (knobs) applySpace(localStorage.getItem(SETTINGS_KEY) ?? 'null', knobs);
+    } else applySpace(localStorage.getItem(SETTINGS_KEY) ?? 'null', knobs);
     setCurrent(next);
     setTicked(null);
     if (missing.length) notify(`Playing ${name}, but ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} gone: the current one stays.`, 'info');
@@ -621,6 +647,7 @@ export default function ThereminMenuPage() {
               </Section>
               <Section id="scene" title="Scene" icon={LuScanFace} {...section('purple', 4, 5)}>
                 {!toggles ? waiting : <>
+                  {chassis && <ThereminColor client={client} {...chassis}/>}
                   <ToggleRow label="Waveform" detail="A live picture of the sound wave you are making. Grab it to move it, or use two hands to resize it." checked={toggles.waveform} onChange={on => toggle('waveform', on)}/>
                   {toggles.mirrorAvailable && (
                     <ToggleRow label="Mirror" detail="Shows the mixed reality visuals in a real mirror when you stand in front of one. You need to place it by hand over the actual mirror in your space. [Y] shows and hides it; point at it and press [Y] for its size handles."

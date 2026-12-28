@@ -5,7 +5,7 @@ import {PresetManager} from '../thereminMenu/PresetManager.tsx';
 import {notify, usePresetList} from '../thereminMenu/usePresetList.ts';
 import {fromSettings, toSettings} from './params.ts';
 import type {Values} from './params.ts';
-import {macroValues, readMacros} from './macros.ts';
+import {atKnobs, firstKnown, macroValues, positionsOf, readKnobs, readMacros, withoutTurns} from './macros.ts';
 import type {Macro} from './macros.ts';
 import {
   DesktopPresetStore,
@@ -46,8 +46,13 @@ function useVoiceStore(inHeadset: boolean, onList: (presets: PresetInfo[]) => vo
   return (mock?.voice ?? (inHeadset ? bridge : desktop)) as PresetStore<unknown> | null;
 }
 
-/** A preset's contents from the current voice values and macro knobs. */
-const presetOf = (values: Values, macros: Macro[]) => ({...toSettings(values), macros});
+/** The values with each macro setting what it maps. */
+const turned = (values: Values, macros: Macro[]) => macros.reduce((settings, macro) => ({...settings, ...macroValues(macro)}), values);
+/** A preset's contents: the voice and its macros' mappings, the same however far the knobs are turned. */
+const presetOf = (values: Values, macros: Macro[]) => {
+  const kept = withoutTurns(macros);
+  return {...toSettings(turned(values, kept)), macros: kept};
+};
 
 export function PresetsPanel({values, macros, onLoad, onLoadMacros, onReset, inHeadset}: {
   values: Values; macros: Macro[]; onLoad: (values: Values) => void; onLoadMacros: (macros: Macro[]) => void;
@@ -68,9 +73,11 @@ export function PresetsPanel({values, macros, onLoad, onLoadMacros, onReset, inH
   const apply = (stored: unknown) => {
     // A preset from before macros were saved has none: the current macros stay.
     const hasMacros = !!stored && typeof stored === 'object' && Array.isArray((stored as {macros?: unknown}).macros);
-    const nextMacros = hasMacros ? readMacros((stored as {macros: unknown}).macros) : macros;
-    // The macros set what they map, as the headset's knobs do, so the panel shows what sounds.
-    const next = nextMacros.reduce((settings, macro) => ({...settings, ...macroValues(macro)}), fromSettings(stored));
+    const nextMacros = hasMacros
+      ? atKnobs(readMacros((stored as {macros: unknown}).macros), firstKnown(positionsOf(macros), readKnobs()))
+      : macros;
+    // The knobs stay where they are, and set what the preset's macros map, as on the headset.
+    const next = turned(fromSettings(stored), nextMacros);
     onLoad(next);
     if (hasMacros) onLoadMacros(nextMacros);
     return settingsKey(presetOf(next, nextMacros));

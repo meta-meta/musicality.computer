@@ -30,7 +30,7 @@ export type InstrumentPreset = {
   voice: string; space: string; knobs: number[];
   pitchRange?: PitchRange; tuning?: {saved: boolean; a4: number}; homeNote?: SavedHomeNote;
 };
-export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'delete' | 'buy' | 'toggle' | 'guide' | 'setRange';
+export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'delete' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor';
 
 /**
  * The theremin's pitch range (Theremin.PitchRange): the lowest frequency, at the far end of the antenna, and
@@ -68,6 +68,8 @@ export type MenuRequest = {
   /** The lowest frequency and the octaves knob (op 'setRange'); either may be left out. */
   lowestHz?: number;
   octaves?: number;
+  /** The case's colour as #rrggbb (op 'setColor'); '' puts back the standard one. */
+  color?: string;
   /** A space preset's settings, as JSON text. */
   settings?: string;
   /** An instrument's voice and space presets (op 'saveInstrument'). */
@@ -97,6 +99,9 @@ export type MenuReply = MenuLists & {
   toggles?: Toggles;
   /** The theremin's pitch range now; missing (or not saved) before the theremin is ready. */
   range?: PitchRange;
+  /** The case's colour now, and the one it was made with, as #rrggbb; missing from older headset builds. */
+  color?: string;
+  standardColor?: string;
 };
 
 type MenuWindow = Window & {__thereminMenuInbox?: MenuReply[]; __thereminPageId?: string};

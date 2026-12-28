@@ -14,7 +14,7 @@ import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
 import {MacroKnobs} from './thereminVoice/MacroKnobs.tsx';
 import {MacroContext, MappingCell} from './thereminVoice/MacroMapping.tsx';
 import type {MacroEditing} from './thereminVoice/MacroMapping.tsx';
-import {defaultMapping, macroValues} from './thereminVoice/macros.ts';
+import {defaultMapping, followKnobs, macroValues, positionsOf, readKnobs, rememberKnobs} from './thereminVoice/macros.ts';
 import type {Macro} from './thereminVoice/macros.ts';
 import {SPACE_ID, SPACE_PARAMS, SPACE_PARAM_SET, spaceValue, withSpaceValues} from './acoustics/spaceParams.ts';
 import {CONTROLS_ONLY} from './spiral/remote.ts';
@@ -48,8 +48,17 @@ export default function AcousticsPage() {
   useTitle('Acoustics · musicality.computer');
   const [folded, fold] = useFolded('acoustics.folded.v1');
   const section = (id: string) => ({id, palette: PALETTE, index: SECTIONS.indexOf(id), count: SECTIONS.length, open: !folded[id], onOpenChange: fold});
-  const [settings, setSettings] = useState<AcousticsSettings>(loadSettings);
-  useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)), [settings]);
+  const [settings, setSettings] = useState<AcousticsSettings>(() => {
+    const stored = loadSettings();
+    const {macros, values} = followKnobs(stored.macros, readKnobs(), SPACE_PARAM_SET);
+    return {...withSpaceValues(stored, values), macros};
+  });
+  const [firstMacros] = useState(settings.macros);
+  useEffect(() => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    // Not as first read: a knob may have been turned since they were stored.
+    if (settings.macros !== firstMacros) rememberKnobs(positionsOf(settings.macros));
+  }, [settings, firstMacros]);
 
   const room = (change: Partial<AcousticsSettings['room']>) => setSettings(s => ({...s, room: {...s.room, ...change}}));
   const material = (wall: Wall, name: MaterialName) => room({materials: {...settings.room.materials, [wall]: name}});
@@ -70,6 +79,7 @@ export default function AcousticsPage() {
       const {index, value} = (event as CustomEvent<{index: number; value: number}>).detail ?? {};
       if (!Number.isInteger(index) || !Number.isFinite(value)) return;
       const turned = Math.min(1, Math.max(0, value));
+      rememberKnobs(Array.from({length: index + 1}, (_, i) => i === index ? turned : undefined));
       setSettings(s => {
         const macro = s.macros[index];
         if (!macro || macro.value === turned) return s;

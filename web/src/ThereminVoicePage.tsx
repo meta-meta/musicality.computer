@@ -39,7 +39,7 @@ import {PresetsPanel} from './thereminVoice/PresetsPanel.tsx';
 import {MacroKnobs} from './thereminVoice/MacroKnobs.tsx';
 import {MacroContext, MappingCell} from './thereminVoice/MacroMapping.tsx';
 import type {MacroEditing} from './thereminVoice/MacroMapping.tsx';
-import {defaultMapping, loadMacros, macroValues, saveMacros} from './thereminVoice/macros.ts';
+import {defaultMapping, followKnobs, loadMacros, macroValues, positionsOf, readKnobs, rememberKnobs, saveMacros} from './thereminVoice/macros.ts';
 import type {Macro} from './thereminVoice/macros.ts';
 import {CONTROLS_ONLY} from './spiral/remote.ts';
 import {MENU_PATH} from './thereminMenu/headset.ts';
@@ -292,7 +292,7 @@ const OutputSection = memo(function OutputSection({open, onOpenChange, stuck, no
 
 export default function ThereminVoicePage() {
   useTitle('Theremin voice · musicality.computer');
-  const [values, setValues] = useState(loadValues);
+  const [values, setValues] = useState(() => ({...loadValues(), ...followKnobs(loadMacros(), readKnobs()).values}));
   // Presets became a section on 2026-12-20: open where the stored list predates it, as it was always shown.
   const [open, setOpen] = useState<string[]>(() => {
     const stored = readJson(OPEN_KEY, {list: ['presets', 'bank', 'rectify', 'shape', 'tone', 'output'], presets: false});
@@ -357,9 +357,14 @@ export default function ThereminVoicePage() {
   const set = useCallback((id: number, value: number) => setValues(current => ({...current, [id]: clampValue(id, value)})), []);
 
   // ---- Macro knobs ----
-  const [macros, setMacros] = useState<Macro[]>(loadMacros);
+  const [macros, setMacros] = useState<Macro[]>(() => followKnobs(loadMacros(), readKnobs()).macros);
   const [selectedMacroId, setSelectedMacroId] = useState<string | null>(null);
-  useEffect(() => saveMacros(macros), [macros]);
+  const [firstMacros] = useState(macros);
+  useEffect(() => {
+    saveMacros(macros);
+    // Not as first read: a knob may have been turned since they were stored.
+    if (macros !== firstMacros) rememberKnobs(positionsOf(macros));
+  }, [macros, firstMacros]);
   // What the callbacks below read, so that they stay the same functions as the settings change.
   const latest = useRef({values, macros});
   latest.current = {values, macros};
@@ -378,6 +383,7 @@ export default function ThereminVoicePage() {
       const {index, value} = (event as CustomEvent<{index: number; value: number}>).detail ?? {};
       if (!Number.isInteger(index) || !Number.isFinite(value)) return;
       const turned = Math.min(1, Math.max(0, value));
+      rememberKnobs(Array.from({length: index + 1}, (_, i) => i === index ? turned : undefined));
       setMacros(current => {
         const macro = current[index];
         if (!macro || macro.value === turned) return current;

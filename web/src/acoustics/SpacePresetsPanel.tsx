@@ -5,7 +5,9 @@ import {PresetManager} from '../thereminMenu/PresetManager.tsx';
 import {usePresetList} from '../thereminMenu/usePresetList.ts';
 import {DesktopPresetStore} from '../thereminVoice/presets.ts';
 import type {PresetInfo, PresetStore} from '../thereminVoice/presets.ts';
+import {atKnobs, firstKnown, positionsOf, readKnobs, withoutTurns} from '../thereminVoice/macros.ts';
 import {DEFAULTS, readSettings} from './model.ts';
+import {withMacros} from './spaceParams.ts';
 import type {AcousticsSettings} from './model.ts';
 
 // The space editor's presets: the default spaces (AcousticsPresets on the headset), the list the
@@ -15,8 +17,10 @@ import type {AcousticsSettings} from './model.ts';
 
 const CURRENT_KEY = mock ? mock.currentKey + '.space' : 'acoustics.currentPreset.v1';
 
-/** A preset's contents, as readSettings checks them, for telling whether anything changed. */
-const keyOf = (settings: AcousticsSettings) => JSON.stringify(readSettings(settings));
+/** A preset's contents: the space and its macros' mappings, the same however far the knobs are turned. */
+const presetOf = (settings: AcousticsSettings) => withMacros(settings, withoutTurns(settings.macros));
+/** Those contents, as readSettings checks them, for telling whether anything changed. */
+const keyOf = (settings: AcousticsSettings) => JSON.stringify(readSettings(presetOf(settings)));
 
 function useSpaceStore(inHeadset: boolean, onList: (presets: PresetInfo[]) => void) {
   const [menu, setMenu] = useState<MenuPresetStore | null>(null);
@@ -44,13 +48,15 @@ export function SpacePresetsPanel({settings, onLoad, inHeadset}: {
   const contentKey = useMemo(() => keyOf(settings), [settings]);
 
   const apply = (stored: unknown) => {
-    const next = readSettings(stored);
+    // The knobs stay where they are, and set what the preset's macros map.
+    const read = readSettings(stored);
+    const next = withMacros(read, atKnobs(read.macros, firstKnown(positionsOf(settings.macros), readKnobs())));
     onLoad(next);
     return keyOf(next);
   };
 
   return (
-    <PresetManager store={store} list={list} currentKey={CURRENT_KEY} content={settings} contentKey={contentKey}
+    <PresetManager store={store} list={list} currentKey={CURRENT_KEY} content={presetOf(settings)} contentKey={contentKey}
       apply={apply} onReset={() => onLoad(DEFAULTS)} resetLabel="Reset all"
       source={mock ? 'Unity mock · default spaces' : inHeadset ? 'Default spaces, on the headset' : 'Default spaces, on the headset over adb'}/>
   );
