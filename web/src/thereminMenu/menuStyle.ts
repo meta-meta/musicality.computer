@@ -44,8 +44,8 @@ export const VOICE_SHADE = {palette: 'cyan', index: 0, count: 3} as const;
 /** The space editor's shade of the Sound tab's colour (its wordmark, and the menu's space chooser). */
 export const SPACE_SHADE = {palette: 'cyan', index: 1, count: 3} as const;
 
-/** A shade of an accent at another OKHSL lightness, keeping its hue and saturation. */
-export function relit(accent: string, lightness: number) {
+/** A shade of an accent at another OKHSL lightness, keeping its saturation, and its hue unless turned (degrees). */
+export function relit(accent: string, lightness: number, turn = 0) {
   const [hue, saturation] = new Color(accent).to('okhsl').coords;
-  return new Color('okhsl', [hue ?? 0, saturation ?? 1, lightness]).to('srgb').toGamut().toString({format: 'hex'});
+  return new Color('okhsl', [((hue ?? 0) + turn + 360) % 360, saturation ?? 1, lightness]).to('srgb').toGamut().toString({format: 'hex'});
 }
