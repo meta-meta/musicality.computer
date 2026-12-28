@@ -54,7 +54,7 @@ export function nyquistFade(hz: number, sampleRate: number, v: Values) {
 }
 
 /**
- * The phase os.oscp is given: π/2 (a cosine), plus the dispersion curve, plus the family offset.
+ * The phase added to a partial's share of the voice's one running phase: π/2 (a cosine), plus the dispersion curve, plus the family offset.
  * The DSP's `n * select2(n % 2, evenPhase, oddPhase)` turns odd partials (the fundamental among
  * them) by n × odd offset and even ones by n × even offset: fundamental-cycle radians, so each
  * family moves together as a time shift.

@@ -344,10 +344,27 @@ hfFade(freq) =
 // ADDITIVE PARTIAL
 // ============================================================
 
+// Every partial reads the one phase of the fundamental, n times over, so the partials keep the phases
+// set above for as long as the voice runs. Until 2026-12-28 each had its own smoothed frequency and
+// phase (os.oscp); rounded to 32 bits those differ slightly, and the partials slid apart, by tens of
+// degrees within 10 seconds and more than 100 after 3 minutes. The same settings then sounded different on a voice
+// that had been playing for a while and on a new one, such as a ghost's, most of all on low notes.
+sharedPhase(f) =
+    os.lf_sawpos(f : si.smoo);
+
+sineTableSize =
+    65536;
+
+sineAt(turns) =
+    rdtable(sineTableSize, os.sinwaveform(sineTableSize), int(turns * sineTableSize));
+
+cosineAt(turns) =
+    rdtable(sineTableSize, os.coswaveform(sineTableSize), int(turns * sineTableSize));
+
 // Two outputs: the partial at this sample and half a sample later, for the 2x oversampled
 // rectifier and waveshaper below. The half-sample one is the same table oscillator with its phase
 // turned by pi * frequency / SR, from the unsmoothed frequency so it is computed once per block.
-partial(f, n) =
+partial(turns, f, n) =
     oscillator * activeGain,
     halfLater * activeGain
 
@@ -356,8 +373,11 @@ with {
     fq =
         f * n;
 
-    smoothedFq =
-        fq : si.smoo;
+    partialTurns =
+        ma.frac(turns * n);
+
+    oscillatorAt(offset) =
+        sineAt(partialTurns) * cos(offset) + cosineAt(partialTurns) * sin(offset);
 
     baseGain =
         allGain
@@ -384,16 +404,10 @@ with {
         hfFade(fq);
 
     oscillator =
-        os.oscp(
-            smoothedFq,
-            partialPhase(n)
-        );
+        oscillatorAt(partialPhase(n));
 
     halfLater =
-        os.oscp(
-            smoothedFq,
-            partialPhase(n) + ma.PI * fq / ma.SR
-        );
+        oscillatorAt(partialPhase(n) + ma.PI * fq / ma.SR);
 };
 
 
@@ -407,6 +421,7 @@ voice(f) =
         i,
         32,
         partial(
+            sharedPhase(f),
             f,
             i + 1
         )
