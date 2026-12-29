@@ -27,7 +27,9 @@ export type NativeBacking={
   score:PianoNote[];
   ready:boolean;
 };
-type Props={onNative?:(settings:NativeBacking)=>void; context?:AudioContext; run:Performance; song:string; children?:ReactNode};
+type Props={onNative?:(settings:NativeBacking)=>void;
+  /** In the headset, whose web panel cannot download: saves the file and answers with the name it was given. */
+  onSaveMidi?:(name:string,url:string)=>Promise<string>; context?:AudioContext; run:Performance; song:string; children?:ReactNode};
 type Tracks=ReturnType<typeof readBacking>;
 const voices={studio:'Studio piano',electric:'DX7-style EP',physical:'Physical piano',harp:'Physical harp'};
 type VoiceName=keyof typeof voices;
@@ -83,7 +85,13 @@ const settingsFor=(piece:Saved|undefined,shared:Settings):Settings=>piece
   ? {enabled:piece.enabled,voice:piece.voice,level:piece.level,models:{...shared.models,[piece.voice]:piece.parameters}} : shared;
 
 /** Children sit with the accompaniment's switch, while it is on. */
-export function Backing({context,run,song,onNative,children}:Props) {
+export function Backing({context,run,song,onNative,onSaveMidi,children}:Props) {
+  const [midi,setMidi]=useState<{song:string;busy?:boolean;text:string}>();
+  const saveMidi=async()=>{
+    setMidi({song,busy:true,text:'Saving…'});
+    try {setMidi({song,text:`Saved in the headset’s Downloads folder as ${await onSaveMidi!(song,url)}.`});}
+    catch(e){setMidi({song,text:'Not saved: '+(e instanceof Error?e.message:String(e))});}
+  };
   // What pieces without their own accompaniment use, now and as it stood when this piece was chosen.
   const [shared,setShared]=useState(readPiano);
   const [before,setBefore]=useState(shared);
@@ -238,9 +246,11 @@ export function Backing({context,run,song,onNative,children}:Props) {
         <Button size="xs" variant="outline" disabled={kept} onClick={keep}>{kept?<><LuCheck/> Saved</>:own?'Update':'Save as default'}</Button>
       </Flex>
     </SettingRow>}
-    {url && <SettingRow label="MIDI file" detail="Download this accompaniment to use in other music software.">
-      <Button asChild size="xs" variant="ghost"><a href={url} download><LuDownload/> Save</a></Button>
+    {url && <SettingRow label="MIDI file" detail="The melody and this accompaniment, to use in other music software.">
+      {onSaveMidi?<Button size="xs" variant="ghost" disabled={midi?.busy} onClick={()=>void saveMidi()}><LuDownload/> Save</Button>
+        :<Button asChild size="xs" variant="ghost"><a href={url} download><LuDownload/> Save</a></Button>}
     </SettingRow>}
+    {url && midi?.song===song && <Text role="status" fontSize="xs" color="fg.muted" px={3}>{midi.text}</Text>}
     {error && <Text role="alert" color="fg.error">{error}</Text>}
   </Stack>;
 }

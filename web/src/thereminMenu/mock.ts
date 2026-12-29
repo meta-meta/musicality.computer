@@ -173,6 +173,8 @@ function createMock(){
         if(!item)throw Error('Unknown mock add-on.');
         item.owned=true;
         publish();
+      }else if(op==='saveMidi'){
+        text=name+'.mid';
       }else if(op==='guide'){
         guide.command(name,JSON.parse(settings||'{}'));
       }else if(kind){

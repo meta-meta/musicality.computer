@@ -30,7 +30,7 @@ export type InstrumentPreset = {
   voice: string; space: string; knobs: number[];
   pitchRange?: PitchRange; tuning?: {saved: boolean; a4: number}; homeNote?: SavedHomeNote;
 };
-export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'rename' | 'delete' | 'production' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor';
+export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'rename' | 'delete' | 'production' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor' | 'saveMidi';
 
 /**
  * The theremin's pitch range (Theremin.PitchRange): the lowest frequency, at the far end of the antenna, and
@@ -76,7 +76,7 @@ export type MenuRequest = {
   /** A colour as #rrggbb (op 'setColor'); '' puts back the standard one. name says whose: an antenna's
    *  highlight ('pitchAntenna' or 'volumeAntenna'), or '' for the case. */
   color?: string;
-  /** A space preset's settings, as JSON text. */
+  /** A space preset's settings, as JSON text, or a MIDI file in base64 (op 'saveMidi'; the answer's text is its file name). */
   settings?: string;
   /** An instrument's voice and space presets (op 'saveInstrument'). */
   voice?: string;
@@ -194,7 +194,7 @@ export class MenuClient {
     const message=JSON.stringify({...request,page,seq} satisfies MenuRequest);
     localStorage.setItem(MENU_REQUEST_KEY,message);
     const answer = await reply.finally(()=>{
-      if (request.op==='guide' && localStorage.getItem(MENU_REQUEST_KEY)===message) localStorage.removeItem(MENU_REQUEST_KEY);
+      if ((request.op==='guide' || request.op==='saveMidi') && localStorage.getItem(MENU_REQUEST_KEY)===message) localStorage.removeItem(MENU_REQUEST_KEY);
     });
     if (!answer.ok) throw new MenuError(answer.error || 'The headset refused.');
     return answer;

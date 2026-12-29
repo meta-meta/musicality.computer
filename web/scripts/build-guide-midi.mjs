@@ -81,8 +81,8 @@ function pedalling(events,end,chords) {
 await mkdir('public/guide-midi',{recursive:true});
 for (const [name,[style,changes]] of Object.entries(arrangements)) {
   const score=studies[name]?await arrange(name):null;
-  const project=score?null:parse(await readFile('src/thereminVoice/guide/'+name+'.ustx','utf8'));
-  const part=project?.voice_parts[0], end=score?score.duration/480:(part.position+part.duration)/480;
+  const project=parse(await readFile('src/thereminVoice/guide/'+name+'.ustx','utf8')); // arrange has just written a score's.
+  const part=project.voice_parts[0], end=score?score.duration/480:(part.position+part.duration)/480;
   const events=[];
   const add=(beat,type,values)=>events.push({tick:Math.round(beat*480),type,...values});
   add(0,'trackName',{text:name+' · Piano'});
@@ -144,6 +144,18 @@ for (const [name,[style,changes]] of Object.entries(arrangements)) {
     }
     if(down.size) throw Error(name+' stuck key');
   }
-  const midi=writeMidi({header:{format:0,numTracks:1,ticksPerBeat:480},tracks:[track]});
+  // The theremin's line is a second track, for anyone who saves the file: its notes without the slides and
+  // vibrato. The guide itself plays only the first.
+  const line=[{tick:0,type:'trackName',text:name+' · Theremin'},{tick:0,type:'programChange',channel:1,programNumber:40}];
+  for (const {position,duration,tone} of part.notes) {
+    const tick=part.position+position;
+    line.push({tick:tick+duration,type:'noteOff',channel:1,noteNumber:tone,velocity:0},{tick,type:'noteOn',channel:1,noteNumber:tone,velocity:80});
+  }
+  const order=e=>e.type==='noteOn'?1:0; // A note is let go before the next starts.
+  line.sort((a,b)=>a.tick-b.tick || order(a)-order(b));
+  let at=0;
+  const melody=line.map(({tick,...event})=>{const deltaTime=tick-at;at=tick;return {...event,deltaTime};});
+  melody.push({deltaTime:0,type:'endOfTrack'});
+  const midi=writeMidi({header:{format:1,numTracks:2,ticksPerBeat:480},tracks:[track,melody]});
   await writeFile('public/guide-midi/'+name+'.mid',Uint8Array.from(midi));
 }

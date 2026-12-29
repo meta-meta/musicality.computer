@@ -173,6 +173,15 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
     return task;
   },[client]);
 
+  const saveMidi=async(piece:string,url:string)=>{
+    const response=await fetch(url);
+    if (!response.ok) throw Error('The MIDI file could not be read.');
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    let binary='';
+    for (const byte of bytes) binary+=String.fromCharCode(byte);
+    return (await client.send({op:'saveMidi',name:piece,settings:btoa(binary)})).text;
+  };
+
   useEffect(()=>{
     try{
       localStorage.setItem(SHOW_3D_KEY,show3D?'1':'0');
@@ -451,7 +460,7 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
     </GuideSection>
 
     <GuideSection id="backing" summary={backing && backing.patch.level>0?'On':'Off'} folding={folding}>
-      <Backing run={run} song={name} onNative={setBacking}>
+      <Backing run={run} song={name} onNative={setBacking} onSaveMidi={saveMidi}>
         <ToggleRow label="Show its notes" detail="Draws the accompaniment behind the melody in the guide, as a piano roll. The guide zooms out to fit its range." checked={showRoll}
           onChange={on=>{setShowRoll(on);try{localStorage.setItem(SHOW_ROLL_KEY,on?'1':'0');}catch{/* this visit only */}}}/>
         <ToggleRow label="Show its notes in 3D" detail={show3D?"Draws them in the air along with the falling melody. Notes outside the theremin's range are moved by octaves into it and drawn fainter.":'Turn on 3D guide, in Theremin setup, to use this.'}
