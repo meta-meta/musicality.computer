@@ -80,7 +80,8 @@ function createMock(){
       pitchColor:data.pitchColor||STANDARD_PITCH,standardPitchColor:STANDARD_PITCH,volumeColor:data.volumeColor||STANDARD_VOLUME,standardVolumeColor:STANDARD_VOLUME,seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:soundLab(),
       voiceDefault:list('voiceDefault'),voiceUser:list('voiceUser'),spaceDefault:list('spaceDefault'),spaceUser:list('spaceUser'),instrumentUser:list('instrumentUser'),
       toggles:{...toggles,ghostHandsOwned:owned('ghostHands')},addons:addons.filter(a=>a.owned||!a.devOnly).map(a=>({...a})),
-      range:{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance}};
+      range:{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance},
+      firstInstrument:'Reed in the hall'};
   }
   function publish(){
     localStorage.setItem(key,JSON.stringify(data));
@@ -153,7 +154,7 @@ function createMock(){
       localStorage.removeItem(currentKey+'.voice');
       location.reload();
     },
-    send({op,color,kind,name='',newName='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,saveHome,homeFollows,homeNote,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
+    send({op,keepRange,color,kind,name='',newName='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,saveHome,homeFollows,homeNote,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
       let text='';
       if(op==='setRange'){
         if(lowestHz!==undefined && !(lowestHz>=0.125 && lowestHz<=20000))throw Error('Invalid local pitch range.');
@@ -182,7 +183,7 @@ function createMock(){
           if(saved.range){data.range=saved.range;publish();}
           // An instrument's range, as Unity applies it.
           const r=saved.pitchRange;
-          if(r?.saved){data.range={lowest:r.lowestHz,octaves:r.octaves,distance:r.distance};publish();}
+          if(r?.saved && !keepRange){data.range={lowest:r.lowestHz,octaves:r.octaves,distance:r.distance};publish();}
         }else if(op==='saveVoice'){
           save(kind,name,{...toSettings(loadValues()),macros:loadMacros(),basedOn,range:saveRange?data.range:undefined,
             tuning:saveTuning?{saved:true,a4}:undefined},!!overwrite);

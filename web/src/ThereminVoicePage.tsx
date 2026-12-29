@@ -47,8 +47,8 @@ import {EditorHeader, MenuSection} from './thereminMenu/MenuChrome.tsx';
 import {VOICE_SHADE, sectionColors} from './thereminMenu/menuStyle.ts';
 import {Toaster} from './components/chakra-ui/toaster.tsx';
 
-// The headset's controls panel in MusicalityVR's XR-Platform scene is 640 × 1188 pixels
-// (SpatialWebViewWindow.pixelResolution on fishnet-multiplayer-2026), so the right column is that wide.
+// The headset's panel is 640 × 828 CSS pixels (MusicalityVR's DevelopmentTheremin.panelResolution), so the
+// right column is that wide.
 const PANEL_WIDTH = '640px';
 
 // The development theremin's Faust voice (thereminSquareOctFifth), laid out in signal order: each

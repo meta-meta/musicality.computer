@@ -59,6 +59,8 @@ export type MenuRequest = {
   /** The preset's new name (op 'rename'). */
   newName?: string;
   overwrite?: boolean;
+  /** Load an instrument without its range: the page is taking up what already plays. */
+  keepRange?: boolean;
   saveRange?: boolean;
   /** Save A4 (a4) with a user voice preset. */
   saveTuning?: boolean;
@@ -104,6 +106,8 @@ export type MenuReply = MenuLists & {
   toggles?: Toggles;
   /** The theremin's pitch range now; missing (or not saved) before the theremin is ready. */
   range?: PitchRange;
+  /** What the headset's first launch played; '' or missing if it chose nothing. */
+  firstInstrument?: string;
   /** The case's colour now, and the one it was made with, as #rrggbb; missing from older headset builds. */
   color?: string;
   standardColor?: string;

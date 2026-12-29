@@ -23,7 +23,7 @@ import {Checkbox} from './components/chakra-ui/checkbox.tsx';
 import {Toaster, toaster} from './components/chakra-ui/toaster.tsx';
 import {MenuContent, MenuItem, MenuRoot, MenuTrigger} from './components/chakra-ui/menu.tsx';
 import {DialogBody, DialogCloseTrigger, DialogContent, DialogHeader, DialogRoot, DialogTitle} from './components/chakra-ui/dialog.tsx';
-import {fromSettings, loadValues, saveValues, toSettings} from './thereminVoice/params.ts';
+import {fromSettings, loadValues, saveValues, STORAGE_KEY as VOICE_SETTINGS_KEY, toSettings} from './thereminVoice/params.ts';
 import {atKnobs, firstKnown, loadMacros, macroValues, positionsOf, readKnobs, readMacros, rememberKnobs, saveMacros} from './thereminVoice/macros.ts';
 import {checkName, nextName} from './thereminVoice/presets.ts';
 import {useDozenalLabels} from './thereminVoice/guide/useDozenalLabels.ts';
@@ -294,6 +294,7 @@ export default function ThereminMenuPage() {
   const [lists, setLists] = useState<MenuLists>(EMPTY);
   const [addons, setAddons] = useState<AddOn[]>([]);
   const [tinkerer, setTinkerer] = useState(false);
+  const [firstInstrument, setFirstInstrument] = useState('');
   const [toggles, setToggles] = useState<Toggles | null>(null);
   type PartColor = {color: string; standard: string};
   const [colors, setColors] = useState<{chassis?: PartColor; pitch?: PartColor; volume?: PartColor}>({});
@@ -324,6 +325,7 @@ export default function ThereminMenuPage() {
         spaceDefault: reply.spaceDefault ?? [], spaceUser: reply.spaceUser ?? [],
         instrumentUser: reply.instrumentUser ?? []});
       setTinkerer(!!reply.tinkerer);
+      setFirstInstrument(reply.firstInstrument ?? '');
       const part = (color?: string, standard?: string) => color && standard ? {color, standard} : undefined;
       setColors({chassis: part(reply.color, reply.standardColor), pitch: part(reply.pitchColor, reply.standardPitchColor),
         volume: part(reply.volumeColor, reply.standardVolumeColor)});
@@ -410,8 +412,9 @@ export default function ThereminMenuPage() {
     setCurrent({...readCurrent(), space: {kind: 'spaceDefault', name}});
   });
 
-  const loadInstrument = (name: string) => void run('', async () => {
-    const reply = await client.send({op: 'load', kind: INSTRUMENTS, name});
+  // first: the headset's first launch already plays it, and the knobs and range may have been turned since.
+  const loadInstrument = (name: string, first = false) => void run('', async () => {
+    const reply = await client.send({op: 'load', kind: INSTRUMENTS, name, keepRange: first});
     const stored = JSON.parse(reply.text || 'null') as Partial<InstrumentPreset> | null;
     if (!stored) throw new Error(`“${name}” is empty.`);
     // Its tuning and home note are set here, where the headset reads them; its range the headset has applied.
@@ -424,7 +427,7 @@ export default function ThereminMenuPage() {
     const next: Current = {...readCurrent(), instrument: {kind: INSTRUMENTS, name}};
     // A voice or space that is gone leaves what plays, and says so.
     const missing: string[] = [];
-    if (Array.isArray(stored.knobs)) rememberKnobs(stored.knobs);
+    if (Array.isArray(stored.knobs)) rememberKnobs(first ? firstKnown(readKnobs(), stored.knobs) : stored.knobs);
     const knobs = knobsNow();
     if (stored.voice) {
       try {
@@ -444,8 +447,19 @@ export default function ThereminMenuPage() {
     } else applySpace(localStorage.getItem(SETTINGS_KEY) ?? 'null', knobs);
     setCurrent(next);
     setTicked(null);
+    if (first) return;
     if (missing.length) notify(`Playing ${name}, but ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} gone: the current one stays.`, 'info');
     else notify(mock ? `Loaded ${name}.` : `Playing ${name}.`);
+  });
+
+  // The first time the page opens, it takes up what the headset's first launch played.
+  const tookUpFirst = useRef(false);
+  useEffect(() => {
+    if (!firstInstrument || tookUpFirst.current) return;
+    tookUpFirst.current = true;
+    const nothingYet = [VOICE_SETTINGS_KEY, SETTINGS_KEY].every(key => localStorage.getItem(key) === null)
+      && !Object.keys(readCurrent()).length;
+    if (nothingYet && lists.instrumentUser.some(preset => preset.name === firstInstrument)) loadInstrument(firstInstrument, true);
   });
 
   const loaded = current.instrument && lists.instrumentUser.find(preset => preset.name === current.instrument!.name);
