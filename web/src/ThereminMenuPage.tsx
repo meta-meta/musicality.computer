@@ -30,7 +30,7 @@ import {useDozenalLabels} from './thereminVoice/guide/useDozenalLabels.ts';
 import {StudentGuide} from './thereminVoice/guide/StudentGuide.tsx';
 import {loadSettings, SETTINGS_KEY, readSettings} from './acoustics/model.ts';
 import {SPACE_PARAM_SET, withMacros, withSpaceValues} from './acoustics/spaceParams.ts';
-import {ThereminColor} from './thereminMenu/ThereminColor.tsx';
+import {CASE_SWATCHES, LIGHT_SWATCHES, ThereminColor} from './thereminMenu/ThereminColor.tsx';
 import {MenuClient, listenToMenu, readCurrent, writeCurrent} from './thereminMenu/headset.ts';
 import type {AddOn, Current, InstrumentPreset, ListKind, MenuLists, MenuReply, PitchRange, PresetHolds, PresetInfo, ToggleId, Toggles} from './thereminMenu/headset.ts';
 import {addKeyboardNames, home, readKeyboard, saveKeyboard} from './thereminVoice/guide/keyboard.ts';
@@ -288,7 +288,8 @@ export default function ThereminMenuPage() {
   const [addons, setAddons] = useState<AddOn[]>([]);
   const [tinkerer, setTinkerer] = useState(false);
   const [toggles, setToggles] = useState<Toggles | null>(null);
-  const [chassis, setChassis] = useState<{color: string; standard: string} | null>(null);
+  type PartColor = {color: string; standard: string};
+  const [colors, setColors] = useState<{chassis?: PartColor; pitch?: PartColor; volume?: PartColor}>({});
   const [connected, setConnected] = useState(false);
   const [waited, setWaited] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -317,7 +318,9 @@ export default function ThereminMenuPage() {
         spaceDefault: reply.spaceDefault ?? [], spaceUser: reply.spaceUser ?? [],
         instrumentDefault: reply.instrumentDefault ?? [], instrumentUser: reply.instrumentUser ?? []});
       setTinkerer(!!reply.tinkerer);
-      if (reply.color && reply.standardColor) setChassis({color: reply.color, standard: reply.standardColor});
+      const part = (color?: string, standard?: string) => color && standard ? {color, standard} : undefined;
+      setColors({chassis: part(reply.color, reply.standardColor), pitch: part(reply.pitchColor, reply.standardPitchColor),
+        volume: part(reply.volumeColor, reply.standardVolumeColor)});
       // A switch with a request in flight shows what was chosen: an answer to an older request still
       // carries its old state.
       if (reply.toggles) setToggles({...reply.toggles, ...togglesSending.current});
@@ -647,10 +650,17 @@ export default function ThereminMenuPage() {
               </Section>
               <Section id="scene" title="Scene" icon={LuScanFace} {...section('purple', 4, 5)}>
                 {!toggles ? waiting : <>
-                  {chassis && <ThereminColor client={client} {...chassis}/>}
+                  {colors.chassis && <ThereminColor client={client} label="Theremin color" swatches={CASE_SWATCHES}
+                    detail="The color of the theremin's case. Lit in your room, it looks lighter than the swatch." {...colors.chassis}/>}
+                  {colors.pitch && <ThereminColor client={client} part="pitchAntenna" label="Pitch antenna color" swatches={LIGHT_SWATCHES}
+                    detail="The highlight on the upright antenna, and the marker at your right hand." {...colors.pitch}/>}
+                  {colors.volume && <ThereminColor client={client} part="volumeAntenna" label="Volume antenna color" swatches={LIGHT_SWATCHES}
+                    detail="The highlight on the loop, and the marker at your left hand." {...colors.volume}/>}
+                  <ToggleRow label="Chrome antennas" detail="Makes both antennas solid chrome instead of glass. Their highlights keep the colors above."
+                    checked={!!toggles.chromeAntennas} onChange={on => toggle('chromeAntennas', on)}/>
                   <ToggleRow label="Waveform" detail="A live picture of the sound wave you are making. Grab it to move it, or use two hands to resize it." checked={toggles.waveform} onChange={on => toggle('waveform', on)}/>
                   {toggles.mirrorAvailable && (
-                    <ToggleRow label="Mirror" detail="Shows the mixed reality visuals in a real mirror when you stand in front of one. You need to place it by hand over the actual mirror in your space. [Y] shows and hides it; point at it and press [Y] for its size handles."
+                    <ToggleRow label="Mirror" detail="Shows the mixed reality visuals in a real mirror when you stand in front of one. You need to place it by hand over the actual mirror in your space. Point at it and press [Y] or [B], whichever hand is pointing, to show or hide its size handles."
                       checked={toggles.mirror}
                       onChange={on => toggle('mirror', on)}/>
                   )}

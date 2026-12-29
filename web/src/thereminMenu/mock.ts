@@ -9,13 +9,15 @@ import {readKeyboard} from '../thereminVoice/guide/keyboard.ts';
 const key='theremin.mock.v1';
 const currentKey=key+'.current';
 const STANDARD_COLOR='#27092f'; // ThereminChassis.mat
+const STANDARD_PITCH='#c40c92'; // ThereminFreq.mat's rim
+const STANDARD_VOLUME='#12c4ca'; // ThereminAmp.mat's rim
 type Entry=PresetInfo & {text:string};
 function entry(name:string,value:unknown):Entry{
   return {name,text:JSON.stringify(value),modifiedUtc:new Date().toISOString()};
 }
 function defaults(){
   const voice=defaultValues();
-  const toggles:Toggles={ghostHands:true,ghostHandsOwned:true,mirrorAvailable:true,mirror:false,
+  const toggles:Toggles={ghostHands:true,ghostHandsOwned:true,mirrorAvailable:true,mirror:false,chromeAntennas:false,
     waveform:true,freqViz:true,freqLabels:false,ampViz:true,controllerModels:true,controllerTooltips:true,controllerPitch:false};
   const addons:AddOn[]=[
     {id:'ghostHands',name:'Ghost Hands',sku:'mock-ghost',known:true,owned:true,devOnly:false},
@@ -31,7 +33,7 @@ function defaults(){
     instrumentDefault:stockInstruments(),
     instrumentUser:[] as Entry[],
   };
-  return {toggles,addons,lists,range:{lowest:130.8128,octaves:3,distance:1},color:''};
+  return {toggles,addons,lists,range:{lowest:130.8128,octaves:3,distance:1},color:'',pitchColor:'',volumeColor:''};
 }
 // Stock instruments, as the editors' presets make them up.
 function stockInstruments(){
@@ -68,7 +70,8 @@ function createMock(){
     });
   }
   function reply():MenuReply{
-    return {color:data.color||STANDARD_COLOR,standardColor:STANDARD_COLOR,seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:owned('tinkerer'),
+    return {color:data.color||STANDARD_COLOR,standardColor:STANDARD_COLOR,
+      pitchColor:data.pitchColor||STANDARD_PITCH,standardPitchColor:STANDARD_PITCH,volumeColor:data.volumeColor||STANDARD_VOLUME,standardVolumeColor:STANDARD_VOLUME,seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:owned('tinkerer'),
       voiceDefault:list('voiceDefault'),voiceUser:list('voiceUser'),spaceDefault:list('spaceDefault'),spaceUser:list('spaceUser'),instrumentDefault:list('instrumentDefault'),instrumentUser:list('instrumentUser'),
       toggles:{...toggles,ghostHandsOwned:owned('ghostHands')},addons:addons.map(a=>({...a})),
       range:{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance}};
@@ -144,7 +147,7 @@ function createMock(){
         if(octaves!==undefined)data.range.octaves=octaves;
         publish();
       }else if(op==='setColor'){
-        data.color=color??'';
+        data[name==='pitchAntenna'?'pitchColor':name==='volumeAntenna'?'volumeColor':'color']=color??'';
         publish();
       }else if(op==='toggle' && name in toggles){
         toggles[name as keyof Toggles]=!!on;

@@ -19,7 +19,7 @@ const stem = (x: number, top = X_HEIGHT, bottom = BASE) => `M${x},${top}V${botto
 const GLYPHS: Record<string, Glyph> = {
   a: {width: 58, path: x => ring(x) + stem(x + 58)},
   c: {width: 50, path: x => `M${x + 49.5},49.5a29,29 0 1 0 0,41`},
-  d: {width: 58, path: x => ring(x) + stem(x + 58, ASCENDER), dot: [58, ASCENDER]},
+  d: {width: 58, path: x => ring(x) + stem(x + 58, ASCENDER)},
   e: {width: 58, path: x => `M${x},70H${x + 58}a29,29 0 1 0 -8.5,20.5`},
   i: {width: 0, path: x => stem(x), dot: [0, 18]},
   o: {width: 58, path: ring},

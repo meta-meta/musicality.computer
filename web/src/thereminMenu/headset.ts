@@ -41,7 +41,7 @@ export type PitchRange = {saved: boolean; lowestHz: number; octaves: number; dis
 export const highestHz = (lowestHz: number, octaves: number) => lowestHz * 2 ** (octaves * 1.1);
 
 /** The headset's scene switches (ThereminSceneToggles). */
-export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'freqLabels' | 'ampViz' | 'mirror' | 'controllerModels' | 'controllerTooltips' | 'controllerPitch';
+export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'freqLabels' | 'ampViz' | 'mirror' | 'chromeAntennas' | 'controllerModels' | 'controllerTooltips' | 'controllerPitch';
 export type Toggles = Record<ToggleId, boolean> & {ghostHandsOwned: boolean; mirrorAvailable: boolean};
 
 /** Which of the optional settings an instrument preset holds; none are sent for other presets. */
@@ -68,7 +68,8 @@ export type MenuRequest = {
   /** The lowest frequency and the octaves knob (op 'setRange'); either may be left out. */
   lowestHz?: number;
   octaves?: number;
-  /** The case's colour as #rrggbb (op 'setColor'); '' puts back the standard one. */
+  /** A colour as #rrggbb (op 'setColor'); '' puts back the standard one. name says whose: an antenna's
+   *  highlight ('pitchAntenna' or 'volumeAntenna'), or '' for the case. */
   color?: string;
   /** A space preset's settings, as JSON text. */
   settings?: string;
@@ -102,6 +103,11 @@ export type MenuReply = MenuLists & {
   /** The case's colour now, and the one it was made with, as #rrggbb; missing from older headset builds. */
   color?: string;
   standardColor?: string;
+  /** Each antenna's highlight, likewise. */
+  pitchColor?: string;
+  standardPitchColor?: string;
+  volumeColor?: string;
+  standardVolumeColor?: string;
 };
 
 type MenuWindow = Window & {__thereminMenuInbox?: MenuReply[]; __thereminPageId?: string};
