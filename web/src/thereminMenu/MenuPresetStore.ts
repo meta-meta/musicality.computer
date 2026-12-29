@@ -51,12 +51,18 @@ export class MenuPresetStore implements PresetStore<unknown> {
     const settings = await this.load(from);
     // Only a change of case writes over the old file.
     const sameFile = from.toLowerCase() === to.toLowerCase();
-    await this.save(to, settings, sameFile);
+    const saved = await this.save(to, settings, sameFile);
+    // The mark goes with the name, so a new name needs its own.
+    if (!sameFile && saved.find(preset => preset.name === from)?.production) await this.setProduction(to, true);
     return sameFile ? this.list() : this.remove(from);
   }
 
   async remove(name: string) {
     return (await this.send({op: 'delete', name}))[this.kind];
+  }
+
+  async setProduction(name: string, on: boolean) {
+    return (await this.send({op: 'production', name, on}))[this.kind];
   }
 
   async load(name: string) {

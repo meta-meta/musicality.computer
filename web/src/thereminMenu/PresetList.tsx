@@ -1,18 +1,21 @@
 import {useState} from 'react';
 import type {ReactNode} from 'react';
 import {Box, Button, Flex, Stack, Text} from '@chakra-ui/react';
+import {Switch} from '../components/chakra-ui/switch.tsx';
 
-type Listed = {name: string; modifiedUtc?: string};
+type Listed = {name: string; modifiedUtc?: string; production?: boolean};
 /** Something a preset holds: a small icon at the end of its button, and its name in the button's title. */
 export type PresetMark = {label: string; icon: ReactNode};
 
 /**
  * A titled list of presets, as the theremin menu and the voice editor show them: one button per
  * preset (the loaded one solid) and, where presets can be deleted, a × beside each that asks once.
+ * With onProduction (the editors), a switch on each marks it for the production build.
  * With confirmLoad (set while there are unsaved changes), a first press asks before discarding them.
  */
-export function PresetList<T extends Listed>({title, presets, current, busy, onLoad, onDelete, empty, confirmLoad = false, marks}: {
-  title: string;
+export function PresetList<T extends Listed>({title, presets, current, busy, onLoad, onDelete, empty, confirmLoad = false, marks, onProduction}: {
+  /** Left out where the section's own title says it. */
+  title?: string;
   presets: T[];
   current?: string;
   busy: boolean;
@@ -22,12 +25,18 @@ export function PresetList<T extends Listed>({title, presets, current, busy, onL
   confirmLoad?: boolean;
   /** What to mark each preset as holding. */
   marks?: (preset: T) => PresetMark[];
+  onProduction?: (name: string, on: boolean) => void;
 }) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   return (
     <Stack gap={1}>
-      <Text fontSize="xs" color="fg.muted" textTransform="uppercase" letterSpacing="wider">{title}</Text>
+      {(title || onProduction) && (
+        <Flex fontSize="xs" color="fg.muted" textTransform="uppercase" letterSpacing="wider">
+          <Text flex="1">{title}</Text>
+          {onProduction && presets.length > 0 && <Text me={onDelete ? '3.25rem' : 0}>Production</Text>}
+        </Flex>
+      )}
       {presets.length === 0 && <Text fontSize="sm" color="fg.muted">{empty}</Text>}
       {presets.map(preset => {
         const pending = loading === preset.name;
@@ -53,6 +62,11 @@ export function PresetList<T extends Listed>({title, presets, current, busy, onL
                 </Flex>
               )}
             </Button>
+            {onProduction && (
+              <Switch size="sm" px={2} checked={!!preset.production} disabled={busy} title="Include in the production build"
+                inputProps={{'aria-label': `Include ${preset.name} in the production build`}}
+                onCheckedChange={event => onProduction(preset.name, event.checked)}/>
+            )}
             {onDelete && (
               <Button size="sm" variant={confirming === preset.name ? 'solid' : 'ghost'} colorPalette="red" disabled={busy}
                 aria-label={`Delete ${preset.name}`}

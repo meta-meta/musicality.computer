@@ -17,7 +17,10 @@ import type {Plugin} from 'vite';
 //   GET    /api/headset-presets/<name>        the preset's JSON, as stored
 //   PUT    /api/headset-presets/<name>        body: the preset; ?overwrite=1 to replace   → list
 //   POST   /api/headset-presets/<name>/rename body: {to}                                 → list
+//   POST   /api/headset-presets/<name>/production body: {on}                             → list
 //   DELETE /api/headset-presets/<name>                                                   → list
+//
+// The names marked for the production build are in the folder's .production, one to a line, as the library keeps them.
 //
 // Errors are {error} with 4xx, or 503 when no headset answers.
 
@@ -26,6 +29,9 @@ const FOLDERS: Record<string, string> = {voice: 'ThereminPresets', space: 'Acous
 const directory = (folder: string) => `/sdcard/Android/data/${PACKAGE}/files/${FOLDERS[folder]}`;
 const PREFIX = '/api/headset-presets';
 const MAX_NAME_LENGTH = 48;
+const PRODUCTION = '.production';
+// Between the files and the production list in one shell answer; not a line either can hold.
+const MARKED = '|production|';
 
 class HttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -70,18 +76,33 @@ function adb(args: string[], input?: string): Promise<string> {
 
 const shell = (command: string) => adb(['shell', command]);
 
-type PresetInfo = {name: string; modifiedUtc: string};
+type PresetInfo = {name: string; modifiedUtc: string; production: boolean};
 
 async function list(dir: string): Promise<PresetInfo[]> {
   // A missing folder (the theremin has saved nothing yet) is an empty list.
-  const out = await shell(`cd '${dir}' 2>/dev/null || exit 0; for f in *.json; do [ -f "$f" ] && stat -c '%Y|%n' "$f"; done; true`);
-  return out.split(/\r?\n/).flatMap(line => {
+  const out = await shell(`cd '${dir}' 2>/dev/null || exit 0; for f in *.json; do [ -f "$f" ] && stat -c '%Y|%n' "$f"; done; echo '${MARKED}'; cat ${PRODUCTION} 2>/dev/null; true`);
+  const lines = out.split(/\r?\n/);
+  const end = lines.indexOf(MARKED);
+  const marked = new Set((end < 0 ? [] : lines.slice(end + 1)).map(name => name.toLowerCase()));
+  return (end < 0 ? lines : lines.slice(0, end)).flatMap(line => {
     const bar = line.indexOf('|');
     if (bar < 0) return [];
     const name = line.slice(bar + 1).replace(/\.json$/, '');
     if (checkName(name)) return []; // Not one of the library's, as in ThereminPresetLibrary.List.
-    return [{name, modifiedUtc: new Date(Number(line.slice(0, bar)) * 1000).toISOString()}];
+    return [{name, modifiedUtc: new Date(Number(line.slice(0, bar)) * 1000).toISOString(), production: marked.has(name.toLowerCase())}];
   }).sort((a, b) => a.name.localeCompare(b.name, undefined, {sensitivity: 'base'}));
+}
+
+async function writeProduction(dir: string, names: string[]) {
+  names.forEach(requireName); // So quoting them is enough.
+  await shell(`printf '%s\\n' ${names.length ? names.map(name => `'${name}'`).join(' ') : "''"} > '${dir}/${PRODUCTION}'`);
+}
+
+async function setProduction(dir: string, name: string, on: boolean) {
+  requireName(name);
+  const presets = await list(dir);
+  if (!presets.some(preset => preset.name === name)) throw new HttpError(404, `There is no preset "${name}".`);
+  await writeProduction(dir, presets.filter(preset => preset.name === name ? on : preset.production).map(preset => preset.name));
 }
 
 async function findIgnoringCase(dir: string, name: string) {
@@ -126,12 +147,17 @@ async function rename(dir: string, from: string, to: string) {
   const existing = presets.find(preset => preset.name.toLowerCase() === to.toLowerCase())?.name;
   if (existing && existing.toLowerCase() !== from.toLowerCase()) throw new HttpError(409, `A preset named "${existing}" already exists.`);
   await shell(`mv ${remote(dir, from)} '${dir}/${from}.json.renaming' && mv '${dir}/${from}.json.renaming' ${remote(dir, to)}`);
+  if (presets.some(preset => preset.name === from && preset.production))
+    await writeProduction(dir, presets.filter(preset => preset.production).map(preset => preset.name === from ? to : preset.name));
 }
 
 async function remove(dir: string, name: string) {
   requireName(name);
-  if (!(await list(dir)).some(preset => preset.name === name)) throw new HttpError(404, `There is no preset "${name}".`);
+  const presets = await list(dir);
+  const found = presets.find(preset => preset.name === name);
+  if (!found) throw new HttpError(404, `There is no preset "${name}".`);
   await shell(`rm ${remote(dir, name)}`);
+  if (found.production) await writeProduction(dir, presets.filter(preset => preset.production && preset !== found).map(preset => preset.name));
 }
 
 function body(req: IncomingMessage): Promise<string> {
@@ -188,6 +214,10 @@ export function headsetPresets(): Plugin {
             const {to} = JSON.parse(await body(req) || '{}') as {to?: unknown};
             if (typeof to !== 'string') throw new HttpError(400, 'A rename needs {to}.');
             await serially(() => rename(dir, name, to));
+          } else if (name && action === 'production' && req.method === 'POST') {
+            const {on} = JSON.parse(await body(req) || '{}') as {on?: unknown};
+            if (typeof on !== 'boolean') throw new HttpError(400, 'A mark needs {on}.');
+            await serially(() => setProduction(dir, name, on));
           } else if (name && !action && req.method === 'DELETE') {
             await serially(() => remove(dir, name));
           } else {

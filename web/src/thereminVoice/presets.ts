@@ -25,8 +25,9 @@ export const PRESET_REQUEST_KEY = 'thereminVoice.presetRequest.v1';
 const BROWSER_PRESETS_KEY = 'thereminVoice.presets.v1';
 export const MAX_NAME_LENGTH = 48;
 
-export type PresetInfo = {name: string; modifiedUtc: string};
-export type PresetOp = 'list' | 'save' | 'rename' | 'delete' | 'load';
+/** production: marked to be in the production build. */
+export type PresetInfo = {name: string; modifiedUtc: string; production?: boolean};
+export type PresetOp = 'list' | 'save' | 'rename' | 'delete' | 'load' | 'production';
 export type PresetRequest = {
   page: string;
   seq: number;
@@ -34,6 +35,8 @@ export type PresetRequest = {
   name?: string;
   newName?: string;
   overwrite?: boolean;
+  /** Whether to mark the preset (op 'production'). */
+  on?: boolean;
   settings?: PresetSettings;
 };
 /** DevelopmentTheremin.PresetReply. seq 0 is the list sent when Unity first sees this page load. */
@@ -76,6 +79,8 @@ export interface PresetStore<T = PresetSettings> {
   save(name: string, settings: T, overwrite: boolean): Promise<PresetInfo[]>;
   rename(from: string, to: string): Promise<PresetInfo[]>;
   remove(name: string): Promise<PresetInfo[]>;
+  /** Marks a preset, or not, to be in the production build. */
+  setProduction(name: string, on: boolean): Promise<PresetInfo[]>;
   /** The preset's stored settings, unchecked: read them with fromSettings. */
   load(name: string): Promise<unknown>;
 }
@@ -140,6 +145,12 @@ export class DesktopPresetStore implements PresetStore<unknown> {
 
   async remove(name: string) {
     return this.presets(await this.call(`/${encodeURIComponent(name)}`, {method: 'DELETE'}));
+  }
+
+  async setProduction(name: string, on: boolean) {
+    return this.presets(await this.call(`/${encodeURIComponent(name)}/production`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({on}),
+    }));
   }
 
   async load(name: string) {
@@ -234,6 +245,10 @@ export class HeadsetPresetStore implements PresetStore {
 
   async remove(name: string) {
     return (await this.send({op: 'delete', name})).presets ?? [];
+  }
+
+  async setProduction(name: string, on: boolean) {
+    return (await this.send({op: 'production', name, on})).presets ?? [];
   }
 
   async load(name: string) {

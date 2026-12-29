@@ -17,26 +17,25 @@ function entry(name:string,value:unknown):Entry{
 }
 function defaults(){
   const voice=defaultValues();
-  const toggles:Toggles={ghostHands:true,ghostHandsOwned:true,mirrorAvailable:true,mirror:false,chromeAntennas:false,
+  const toggles:Toggles={ghostHands:true,soundLab:true,ghostHandsOwned:true,mirrorAvailable:true,mirror:false,chromeAntennas:false,
     waveform:true,freqViz:true,freqLabels:false,ampViz:true,controllerModels:true,controllerTooltips:true,controllerPitch:false};
   const addons:AddOn[]=[
     {id:'ghostHands',name:'Ghost Hands',sku:'mock-ghost',known:true,owned:true,devOnly:false},
     {id:'tinkerer',name:'Sound Lab',sku:'',known:true,owned:true,devOnly:true},
   ];
   const lists:Record<ListKind,Entry[]>={
-    voiceDefault:[entry('Classic',toSettings(voice)),
+    voiceDefault:[{...entry('Classic',toSettings(voice)),production:true},
       entry('Warm reed',toSettings({...voice,[ID.cutoff]:3400,[ID.tilt]:-.35}))],
     voiceUser:[entry('My lead',{...toSettings({...voice,[ID.duty]:.42}),basedOn:'Classic'})],
-    spaceDefault:[entry('Studio',{...DEFAULTS,model:'shoebox',room:{...DEFAULTS.room,width:6,height:3,depth:7}}),
+    spaceDefault:[{...entry('Studio',{...DEFAULTS,model:'shoebox',room:{...DEFAULTS.room,width:6,height:3,depth:7}}),production:true},
       entry('Concert hall',{...DEFAULTS,model:'shoebox',reverbSendDb:-12,room:{...DEFAULTS.room,width:19,height:12,depth:32}})],
     spaceUser:[entry('My room',DEFAULTS)],
-    instrumentDefault:stockInstruments(),
-    instrumentUser:[] as Entry[],
+    instrumentUser:sampleInstruments(),
   };
   return {toggles,addons,lists,range:{lowest:130.8128,octaves:3,distance:1},color:'',pitchColor:'',volumeColor:''};
 }
-// Stock instruments, as the editors' presets make them up.
-function stockInstruments(){
+// Instruments made up of the editors' presets.
+function sampleInstruments(){
   const instrument=(voice:string,space:string,knobs:number[]):InstrumentPreset=>({voice,space,knobs});
   return [entry('Classic in the studio',instrument('Classic','Studio',[0.5,0.3,0.5])),
     entry('Reed in the hall',instrument('Warm reed','Concert hall',[0.4,0.6,0.5]))];
@@ -45,13 +44,18 @@ function createMock(){
   const data:ReturnType<typeof defaults>=JSON.parse(localStorage.getItem(key)??'null')??defaults();
   // Instruments replaced the menu's own voice and space presets on 2026-12-20: as the headset does,
   // each user voice becomes an instrument, with no space.
-  if(!data.lists.instrumentDefault)data.lists.instrumentDefault=stockInstruments();
   if(!data.lists.instrumentUser){
     data.lists.instrumentUser=data.lists.voiceUser.map(item=>{
       const saved=JSON.parse(item.text) as {basedOn?:string;macros?:{value:number}[];tuning?:InstrumentPreset['tuning']};
       return entry(item.name,{voice:saved.basedOn??'',space:'',knobs:[0,1,2].map(i=>saved.macros?.[i]?.value??-1),tuning:saved.tuning});
     });
   }
+  // Stock and own instruments became one list on 2026-12-28.
+  const old=data.lists as Record<string,Entry[]>;
+  for(const item of old.instrumentDefault??[]){
+    if(!data.lists.instrumentUser.some(other=>other.name.toLowerCase()===item.name.toLowerCase()))data.lists.instrumentUser.push(item);
+  }
+  delete old.instrumentDefault;
   // Student was dropped on 2026-12-19: the melody guide is open to everyone.
   data.addons=data.addons.filter(a=>a.id!=='student');
   // Names follow the headset's, as renamed (Tinkerer became Sound Lab on 2026-12-19).
@@ -62,18 +66,20 @@ function createMock(){
   const {toggles,addons,lists}=data;
   const listeners=new Set<(r:MenuReply)=>void>();
   const owned=(id:string)=>addons.some(a=>a.id===id && a.owned);
+  // Unowned here stands for a production build, which has no Sound Lab at all.
+  const soundLab=()=>owned('tinkerer') && toggles.soundLab;
   function list(kind:ListKind){
-    return lists[kind].map(({name,modifiedUtc,text})=>{
-      if(!kind.startsWith('instrument'))return {name,modifiedUtc};
+    return lists[kind].map(({name,modifiedUtc,text,production})=>{
+      if(!kind.startsWith('instrument'))return {name,modifiedUtc,production:!!production};
       const held=JSON.parse(text) as Partial<InstrumentPreset>;
       return {name,modifiedUtc,range:!!held.pitchRange?.saved,tuning:!!held.tuning?.saved,homeNote:!!held.homeNote?.saved};
     });
   }
   function reply():MenuReply{
     return {color:data.color||STANDARD_COLOR,standardColor:STANDARD_COLOR,
-      pitchColor:data.pitchColor||STANDARD_PITCH,standardPitchColor:STANDARD_PITCH,volumeColor:data.volumeColor||STANDARD_VOLUME,standardVolumeColor:STANDARD_VOLUME,seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:owned('tinkerer'),
-      voiceDefault:list('voiceDefault'),voiceUser:list('voiceUser'),spaceDefault:list('spaceDefault'),spaceUser:list('spaceUser'),instrumentDefault:list('instrumentDefault'),instrumentUser:list('instrumentUser'),
-      toggles:{...toggles,ghostHandsOwned:owned('ghostHands')},addons:addons.map(a=>({...a})),
+      pitchColor:data.pitchColor||STANDARD_PITCH,standardPitchColor:STANDARD_PITCH,volumeColor:data.volumeColor||STANDARD_VOLUME,standardVolumeColor:STANDARD_VOLUME,seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:soundLab(),
+      voiceDefault:list('voiceDefault'),voiceUser:list('voiceUser'),spaceDefault:list('spaceDefault'),spaceUser:list('spaceUser'),instrumentUser:list('instrumentUser'),
+      toggles:{...toggles,ghostHandsOwned:owned('ghostHands')},addons:addons.filter(a=>a.owned||!a.devOnly).map(a=>({...a})),
       range:{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance}};
   }
   function publish(){
@@ -102,6 +108,11 @@ function createMock(){
     publish();
     return list(kind);
   }
+  function mark(kind:ListKind,name:string,on:boolean){
+    get(kind,name).production=on;
+    publish();
+    return list(kind);
+  }
   // The editors' own lists: the default voices and spaces.
   const store=(kind:ListKind):PresetStore<unknown>=>({
     where:'headset',
@@ -109,6 +120,7 @@ function createMock(){
     async save(name,settings,overwrite){return save(kind,name,settings,overwrite);},
     async load(name){return JSON.parse(get(kind,name).text);},
     async remove(name){return remove(kind,name);},
+    async setProduction(name,on){return mark(kind,name,on);},
     async rename(from,to){
       const item=get(kind,from),other=find(kind,to);
       if(other && other!==item)throw Error('That preset already exists.');
@@ -122,6 +134,8 @@ function createMock(){
   const guide=createGuide();
   return {
     voice,space,currentKey,
+    /** Every add-on, with the ones this pretend build leaves out. */
+    addons:()=>addons.map(a=>({...a})),
     listen(receive:(r:MenuReply)=>void){
       listeners.add(receive);
       receive(reply());
@@ -160,7 +174,7 @@ function createMock(){
       }else if(op==='guide'){
         guide.command(name,JSON.parse(settings||'{}'));
       }else if(kind){
-        if(op!=='load' && kind.endsWith('Default') && !owned('tinkerer'))throw Error('Own Sound Lab in the mock settings.');
+        if(op!=='load' && kind.endsWith('Default') && !soundLab())throw Error('Switch Sound Lab on.');
         if(op==='load'){
           text=get(kind,name).text;
           const saved=JSON.parse(text);
@@ -182,11 +196,12 @@ function createMock(){
           save(kind,name,instrument,!!overwrite);
         }
         else if(op==='delete')remove(kind,name);
+        else if(op==='production')mark(kind,name,!!on);
       }
       const r=reply();
       const answer:MenuReply=op==='guide'
         // Unity skips the lists for the guide, but JsonUtility still writes them, empty; the pages ignore them.
-        ?{...r,op,kind:kind??'',name,text,voiceDefault:[],voiceUser:[],spaceDefault:[],spaceUser:[],instrumentDefault:[],instrumentUser:[]}
+        ?{...r,op,kind:kind??'',name,text,voiceDefault:[],voiceUser:[],spaceDefault:[],spaceUser:[],instrumentUser:[]}
         :{...r,op,kind:kind??'',name,text};
       // As in the headset, every listener on the page gets every answer, not only the one that asked.
       listeners.forEach(receive=>receive(answer));

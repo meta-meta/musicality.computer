@@ -3,7 +3,7 @@ import {mock,previewPath} from './mock.ts';
 // The theremin main menu's messages to the headset (MusicalityVR's ThereminMenuService, through
 // DevelopmentTheremin). As with the voice page's presets, a request is a localStorage entry the
 // headset reads a few times a second; the answer is pushed onto window.__thereminMenuInbox and
-// announced with a 'thereminMenu' event. Every answer carries the four preset lists and the add-ons.
+// announced with a 'thereminMenu' event. Every answer carries the preset lists and the add-ons.
 
 /** The menu's path on the headset's local site; the editors' Menu buttons come back to it. */
 export const MENU_PATH = previewPath('/theremin/menu');
@@ -12,11 +12,11 @@ export const MENU_REQUEST_KEY = 'theremin.menu.request.v1';
 export const MENU_CURRENT_KEY = mock?.currentKey ?? 'theremin.menu.current.v1';
 
 /**
- * The headset's preset lists (ThereminMenuService). The menu shows the instruments; the voice and space
- * defaults are the editors' presets, which instruments name. voiceUser and spaceUser are the menu's
+ * The headset's preset lists (ThereminMenuService). The menu shows the instruments (instrumentUser); the voice
+ * and space defaults are the editors' presets, which instruments name. voiceUser and spaceUser are the menu's
  * own voice and space presets from before instruments (2026-12-20), no longer shown.
  */
-export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser' | 'instrumentDefault' | 'instrumentUser';
+export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser' | 'instrumentUser';
 
 /** A preset's home note: the guide's piece's (follows), or note (0 = C to 11 = B). */
 export type SavedHomeNote = {saved: boolean; follows: boolean; note: number};
@@ -30,7 +30,7 @@ export type InstrumentPreset = {
   voice: string; space: string; knobs: number[];
   pitchRange?: PitchRange; tuning?: {saved: boolean; a4: number}; homeNote?: SavedHomeNote;
 };
-export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'delete' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor';
+export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'delete' | 'production' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor';
 
 /**
  * The theremin's pitch range (Theremin.PitchRange): the lowest frequency, at the far end of the antenna, and
@@ -41,12 +41,13 @@ export type PitchRange = {saved: boolean; lowestHz: number; octaves: number; dis
 export const highestHz = (lowestHz: number, octaves: number) => lowestHz * 2 ** (octaves * 1.1);
 
 /** The headset's scene switches (ThereminSceneToggles). */
-export type ToggleId = 'ghostHands' | 'waveform' | 'freqViz' | 'freqLabels' | 'ampViz' | 'mirror' | 'chromeAntennas' | 'controllerModels' | 'controllerTooltips' | 'controllerPitch';
+export type ToggleId = 'ghostHands' | 'soundLab' | 'waveform' | 'freqViz' | 'freqLabels' | 'ampViz' | 'mirror' | 'chromeAntennas' | 'controllerModels' | 'controllerTooltips' | 'controllerPitch';
 export type Toggles = Record<ToggleId, boolean> & {ghostHandsOwned: boolean; mirrorAvailable: boolean};
 
 /** Which of the optional settings an instrument preset holds; none are sent for other presets. */
 export type PresetHolds = {range?: boolean; tuning?: boolean; homeNote?: boolean};
-export type PresetInfo = PresetHolds & {name: string; modifiedUtc: string};
+/** production: a voice or space marked, in its editor, to be in the production build. */
+export type PresetInfo = PresetHolds & {name: string; modifiedUtc: string; production?: boolean};
 export type AddOn = {id: string; name: string; sku: string; known: boolean; owned: boolean; devOnly: boolean};
 
 export type MenuRequest = {
@@ -79,7 +80,7 @@ export type MenuRequest = {
   /** The default a user voice preset was saved from. */
   basedOn?: string;
   sku?: string;
-  /** A switch's new state (op 'toggle'; name is the switch). */
+  /** A switch's new state (op 'toggle'; name is the switch), or a preset's mark (op 'production'). */
   on?: boolean;
 };
 
@@ -94,6 +95,7 @@ export type MenuReply = MenuLists & {
   kind: string;
   name: string;
   text: string;
+  /** Sound Lab is in this build (development builds only) and switched on. */
   tinkerer: boolean;
   addons: AddOn[];
   /** Missing until the scene's switches are ready. */

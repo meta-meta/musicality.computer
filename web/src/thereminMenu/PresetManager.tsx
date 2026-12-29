@@ -153,6 +153,10 @@ export function PresetManager({store, list, currentKey, content, contentKey, app
     if (current?.name === name) remember(null);
   }, `Deleted “${name}”`);
 
+  const markProduction = (name: string, on: boolean) => void run(async active => {
+    setPresets(await active.setProduction(name, on));
+  }, on ? `“${name}” will be in the production build` : `“${name}” is for development only`);
+
   const reset = () => {
     if (changed && !confirmReset) return askReset(true);
     askReset(false);
@@ -171,7 +175,7 @@ export function PresetManager({store, list, currentKey, content, contentKey, app
       )}
 
       <PresetList title={source} presets={presets} current={current?.name} busy={busy} confirmLoad={changed}
-        onLoad={load} onDelete={remove}
+        onLoad={load} onDelete={remove} onProduction={markProduction}
         empty={unreachable ? 'None to show.' : 'No presets yet. Save as… keeps the current settings under a name.'}/>
 
       <Flex alignItems="baseline" gap={2} wrap="wrap" borderTopWidth="1px" pt={3} mt={1}>
