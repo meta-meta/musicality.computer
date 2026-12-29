@@ -5,8 +5,7 @@ import type {PresetInfo, PresetStore} from '../thereminVoice/presets.ts';
 
 // A list of the menu's space presets (ThereminMenuService) as a PresetStore, for the space editor in the
 // headset's panel: the same requests the menu sends, through DevelopmentTheremin, which reads them from
-// whichever page the panel shows. The menu has no rename: it is a save under the new name, then a
-// delete of the old one.
+// whichever page the panel shows.
 
 export class MenuPresetStore implements PresetStore<unknown> {
   readonly where = 'headset' as const;
@@ -48,13 +47,7 @@ export class MenuPresetStore implements PresetStore<unknown> {
   async rename(from: string, to: string) {
     const problem = checkName(to);
     if (problem) throw new PresetError(problem);
-    const settings = await this.load(from);
-    // Only a change of case writes over the old file.
-    const sameFile = from.toLowerCase() === to.toLowerCase();
-    const saved = await this.save(to, settings, sameFile);
-    // The mark goes with the name, so a new name needs its own.
-    if (!sameFile && saved.find(preset => preset.name === from)?.production) await this.setProduction(to, true);
-    return sameFile ? this.list() : this.remove(from);
+    return (await this.send({op: 'rename', name: from, newName: to}))[this.kind];
   }
 
   async remove(name: string) {

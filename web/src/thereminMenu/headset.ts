@@ -30,7 +30,7 @@ export type InstrumentPreset = {
   voice: string; space: string; knobs: number[];
   pitchRange?: PitchRange; tuning?: {saved: boolean; a4: number}; homeNote?: SavedHomeNote;
 };
-export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'delete' | 'production' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor';
+export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'rename' | 'delete' | 'production' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor';
 
 /**
  * The theremin's pitch range (Theremin.PitchRange): the lowest frequency, at the far end of the antenna, and
@@ -56,6 +56,8 @@ export type MenuRequest = {
   op: MenuOp;
   kind?: ListKind;
   name?: string;
+  /** The preset's new name (op 'rename'). */
+  newName?: string;
   overwrite?: boolean;
   saveRange?: boolean;
   /** Save A4 (a4) with a user voice preset. */

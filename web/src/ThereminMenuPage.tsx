@@ -13,7 +13,7 @@ import type {ReactNode} from 'react';
 import type {IconType} from 'react-icons';
 import {
   LuGhost, LuPalette, LuMic, LuPuzzle,
-  LuScanFace, LuSettings, LuTag, LuWrench, LuBox, LuGamepad2, LuActivity, LuPiano,
+  LuScanFace, LuSettings, LuTag, LuWrench, LuBox, LuGamepad2, LuActivity, LuPencil, LuPiano,
   LuGauge, LuHouse, LuMoveHorizontal,
 } from 'react-icons/lu';
 import {Badge, Box, Button, Flex, Heading, IconButton, Input, SimpleGrid, Stack, Tabs, Text} from '@chakra-ui/react';
@@ -127,22 +127,28 @@ function Section({folded, onFold, ...props}: Omit<Parameters<typeof MenuSection>
 
 // ---- Presets ----
 
-// Save overwrites the loaded preset; Save as makes a new one, asking before it replaces one of the same name.
-function SaveControls({presets, current, suggested, busy, onSave}: {
+// Save overwrites the loaded preset; Save as makes a new one, asking before it replaces one of the same name;
+// Rename changes the loaded one's name and nothing else.
+function SaveControls({presets, current, suggested, busy, onSave, onRename}: {
   presets: PresetInfo[];
   /** The preset that is loaded, if one is. */
   current?: string;
   suggested: string;
   busy: boolean;
   onSave: (name: string, overwrite: boolean) => void;
+  onRename: (from: string, to: string) => void;
 }) {
-  const [naming, setNaming] = useState(false);
+  const [naming, setNaming] = useState<'saveAs' | 'rename' | null>(null);
   const [name, setName] = useState('');
   const [replacing, setReplacing] = useState(false);
+  // The preset being renamed: null once it is no longer the loaded one.
+  const renaming = naming === 'rename' ? current : undefined;
   const chosen = name || suggested;
-  const problem = name ? checkName(name) : null;
+  // Another preset has the name; a change of capitals alone is allowed.
+  const taken = renaming && !sameName(name, renaming) ? presets.find(preset => sameName(preset.name, name)) : undefined;
+  const problem = renaming ? checkName(name) ?? (taken ? `“${taken.name}” already exists.` : null) : name ? checkName(name) : null;
   const finish = () => {
-    setNaming(false);
+    setNaming(null);
     setName('');
     setReplacing(false);
   };
@@ -153,28 +159,42 @@ function SaveControls({presets, current, suggested, busy, onSave}: {
     onSave(existing?.name ?? chosen, !!existing);
     finish();
   };
-  if (!naming) {
+  const rename = () => {
+    if (renaming && name !== renaming) onRename(renaming, name);
+    finish();
+  };
+  const confirm = renaming ? rename : saveAs;
+  if (!naming || (naming === 'rename' && !renaming)) {
     return (
       <Flex gap={2} wrap="wrap">
         {current && <Button size="sm" disabled={busy} onClick={() => onSave(current, true)}>Save “{current}”</Button>}
-        <Button size="sm" variant={current ? 'outline' : 'solid'} disabled={busy} onClick={() => setNaming(true)}>Save as…</Button>
+        <Button size="sm" variant={current ? 'outline' : 'solid'} disabled={busy} onClick={() => {
+          finish();
+          setNaming('saveAs');
+        }}>Save as…</Button>
+        {current && (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
+            setName(current);
+            setNaming('rename');
+          }}><LuPencil/> Rename…</Button>
+        )}
       </Flex>
     );
   }
   return (
     <Stack gap={2}>
       <Flex gap={2}>
-        <Input size="sm" flex="1" value={name} placeholder={suggested} maxLength={48} autoFocus aria-label="Preset name"
+        <Input size="sm" flex="1" value={name} placeholder={renaming ?? suggested} maxLength={48} autoFocus aria-label="Preset name"
           onChange={event => {
             setName(event.currentTarget.value);
             setReplacing(false);
           }}
           onKeyDown={event => {
-            if (event.key === 'Enter' && !problem) saveAs();
+            if (event.key === 'Enter' && !problem && !busy) confirm();
             if (event.key === 'Escape') finish();
           }}/>
         <Button size="sm" disabled={busy || !!problem} colorPalette={replacing ? 'red' : undefined}
-          onClick={saveAs}>{replacing ? 'Replace?' : 'Save'}</Button>
+          onClick={confirm}>{renaming ? 'Rename' : replacing ? 'Replace?' : 'Save'}</Button>
         <Button size="sm" variant="ghost" onClick={finish}>Cancel</Button>
       </Flex>
       {problem && <Text fontSize="xs" color="fg.error">{problem}</Text>}
@@ -444,6 +464,12 @@ export default function ThereminMenuPage() {
     setTicked(null);
   });
 
+  const rename = (from: string, to: string) => void run(`Renamed to ${to}.`, async () => {
+    await client.send({op: 'rename', kind: INSTRUMENTS, name: from, newName: to});
+    const now = readCurrent();
+    if (now.instrument?.name === from) setCurrent({...now, instrument: {kind: INSTRUMENTS, name: to}});
+  });
+
   const remove = (name: string) => void run(`Deleted ${name}.`, async () => {
     await client.send({op: 'delete', kind: INSTRUMENTS, name});
     const now = readCurrent();
@@ -587,7 +613,7 @@ export default function ThereminMenuPage() {
                   ))}
                 </Stack>
                 <SaveControls presets={lists.instrumentUser} current={loaded?.name}
-                  suggested={userInstrumentName} busy={busy || !connected} onSave={saveInstrument}/>
+                  suggested={userInstrumentName} busy={busy || !connected} onSave={saveInstrument} onRename={rename}/>
               </Section>
 
               {/* The editors are Sound Lab's; without it, or with it switched off, the section is not there. */}

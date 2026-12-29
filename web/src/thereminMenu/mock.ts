@@ -113,6 +113,13 @@ function createMock(){
     publish();
     return list(kind);
   }
+  function rename(kind:ListKind,from:string,to:string){
+    const item=get(kind,from),other=find(kind,to);
+    if(other && other!==item)throw Error('That preset already exists.');
+    item.name=to;
+    publish();
+    return list(kind);
+  }
   // The editors' own lists: the default voices and spaces.
   const store=(kind:ListKind):PresetStore<unknown>=>({
     where:'headset',
@@ -121,13 +128,7 @@ function createMock(){
     async load(name){return JSON.parse(get(kind,name).text);},
     async remove(name){return remove(kind,name);},
     async setProduction(name,on){return mark(kind,name,on);},
-    async rename(from,to){
-      const item=get(kind,from),other=find(kind,to);
-      if(other && other!==item)throw Error('That preset already exists.');
-      item.name=to;
-      publish();
-      return list(kind);
-    },
+    async rename(from,to){return rename(kind,from,to);},
   });
   const voice=store('voiceDefault');
   const space=store('spaceDefault');
@@ -152,7 +153,7 @@ function createMock(){
       localStorage.removeItem(currentKey+'.voice');
       location.reload();
     },
-    send({op,color,kind,name='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,saveHome,homeFollows,homeNote,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
+    send({op,color,kind,name='',newName='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,saveHome,homeFollows,homeNote,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
       let text='';
       if(op==='setRange'){
         if(lowestHz!==undefined && !(lowestHz>=0.125 && lowestHz<=20000))throw Error('Invalid local pitch range.');
@@ -196,6 +197,7 @@ function createMock(){
           save(kind,name,instrument,!!overwrite);
         }
         else if(op==='delete')remove(kind,name);
+        else if(op==='rename')rename(kind,name,newName);
         else if(op==='production')mark(kind,name,!!on);
       }
       const r=reply();
