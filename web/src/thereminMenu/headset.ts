@@ -30,7 +30,7 @@ export type InstrumentPreset = {
   voice: string; space: string; knobs: number[];
   pitchRange?: PitchRange; tuning?: {saved: boolean; a4: number}; homeNote?: SavedHomeNote;
 };
-export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'rename' | 'delete' | 'production' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor' | 'saveMidi';
+export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'rename' | 'delete' | 'production' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor' | 'saveMidi' | 'review' | 'loadAccompaniments' | 'saveAccompaniments';
 
 /**
  * The theremin's pitch range (Theremin.PitchRange): the lowest frequency, at the far end of the antenna, and
@@ -76,7 +76,8 @@ export type MenuRequest = {
   /** A colour as #rrggbb (op 'setColor'); '' puts back the standard one. name says whose: an antenna's
    *  highlight ('pitchAntenna' or 'volumeAntenna'), or '' for the case. */
   color?: string;
-  /** A space preset's settings, as JSON text, or a MIDI file in base64 (op 'saveMidi'; the answer's text is its file name). */
+  /** A space preset's settings, as JSON text, or a MIDI file in base64 (op 'saveMidi'; the answer's text is its file name),
+   *  or the accompaniments file (op 'saveAccompaniments'). */
   settings?: string;
   /** An instrument's voice and space presets (op 'saveInstrument'). */
   voice?: string;

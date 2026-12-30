@@ -26,8 +26,12 @@ import './guide.css';
 
 import {describeKey,readKeyboard,saveKeyboard,type Keyboard} from './keyboard.ts';
 
-/** speed: the headset's, which the metronome's knob can change. held: waiting for the metronome's beat to start. */
-type Clock={speed?:number;held?:boolean;stick?:number;time:number;playing:boolean;lowest:number;hz:number;stamp:number;gain:number;band:[number,number];start:number;trace:number[];levels?:number[]};
+/**
+ * speed: the headset's, which the metronome's knob can change. held: waiting for the metronome's beat to start, or
+ * being moved with a thumbstick. piece, shift, loop: what the headset has loaded; piece is '' with nothing loaded.
+ * stick: a thumbstick held left or right, only while nothing is loaded. The headset moves a loaded piece itself.
+ */
+type Clock={speed?:number;held?:boolean;stick?:number;piece?:string;shift?:number;loop?:[number,number];time:number;playing:boolean;lowest:number;hz:number;stamp:number;gain:number;band:[number,number];start:number;trace:number[];levels?:number[]};
 const clock=()=>(window as Window & {__studentClock?:Clock}).__studentClock;
 type Song=keyof typeof songs;
 
@@ -259,6 +263,8 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
     const notes=score.map(n=>({...n,pitch:n.pitch+shift}));
     return {notes,low:notes.reduce((p,n)=>Math.min(p,n.pitch),127),high:notes.reduce((p,n)=>Math.max(p,n.pitch),0)};
   },[showRoll,score,shift]);
+  // The headset keeps its piece when this page is left for an editor or loaded again: take it up as it stands.
+  const joined=useRef(false);
   const seekTimer=useRef<number|undefined>(undefined);
   useEffect(()=>()=>clearTimeout(seekTimer.current),[]);
   const seek=useMemo(()=>(position:number,finished:boolean)=>{
@@ -279,7 +285,21 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
       const now=performance.now();
       const dt=Math.min(.05,(now-previous)/1000);
       previous=now;
-      const axis=c && now-c.stamp<200 ? c.stick??0 : 0;
+      if (c && !joined.current) {
+        joined.current=true;
+        if (!loaded && c.piece===name) {
+          key.current.sent=c.shift??0;
+          if (c.loop && c.loop[1]>0) {
+            setA(c.loop[0]);
+            setB(c.loop[1]<run.song.duration-.01?c.loop[1]:undefined);
+            setLoop(true);
+          }
+          setPlaying(c.playing);
+          setLoaded(true);
+        }
+      }
+      // Before the piece is started there is only this page's position to move.
+      const axis=c && !loaded && now-c.stamp<200 ? c.stick??0 : 0;
       if(Math.abs(axis)>.18 && (scrolling || !dragging.current)){
         scrolling=true;
         const speed=12*Math.sign(axis)*((Math.abs(axis)-.18)/.82)**2;
@@ -291,7 +311,7 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
       if (c?.speed && c.stamp>tempo.current.since && Math.abs(c.speed-speed)>1e-5) setSpeed(c.speed);
       if (c && loaded && !dragging.current && c.stamp>lastCommand.current) {
         run.time=Math.min(run.song.duration,c.time+(c.playing && !c.held?(performance.now()-c.stamp)*speed/1000:0));
-        if(run.loop && run.time>=run.loop.end && c.playing)
+        if(run.loop && run.time>=run.loop.end && c.playing && !c.held)
           run.time=run.loop.start+(run.time-run.loop.start)%(run.loop.end-run.loop.start);
         if(c.playing!==(run.state==='Playing')) setPlaying(c.playing);
         run.state=c.playing?'Playing':'Paused';
@@ -334,7 +354,7 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
     }
     render();
     return ()=>cancelAnimationFrame(frame);
-  },[run,loaded,speed,dozenal,shift,seek,recording,roll]);
+  },[run,name,loaded,speed,dozenal,shift,seek,recording,roll]);
 
   async function command(action:string) {
     setBusy(true);report('');setStatus('');
@@ -344,7 +364,7 @@ function GuidePlayer({name,prefs,onChoose,folding}:{name:Song;prefs:Keyboard;onC
       if (start && run.time>=run.song.duration) run.time=0;
       if (start) {recording.trace.fill(-1);recording.levels.fill(0);}
       if(start && loop && (run.time<a || run.time>=end))run.time=a;
-      await send(action,start?{...chart,shift,loopStart:loop?a:0,loopEnd:loop?end:0,position:run.time,notes:backing?.notes,ups:backing?.ups,patch:backing?.patch}:chart);
+      await send(action,start?{...chart,piece:name,ornaments:ornaments && hasOrnaments(name),roll:showRoll,shift,loopStart:loop?a:0,loopEnd:loop?end:0,position:run.time,notes:backing?.notes,ups:backing?.ups,patch:backing?.patch}:chart && {...chart,piece:name});
       lastCommand.current=performance.now();
       if (fit) setStatus(`Range fitted to ${name}.`);
       if (start) {key.current.sent=shift;setLoaded(true);previousNotes.current=JSON.stringify(backing?.notes);}

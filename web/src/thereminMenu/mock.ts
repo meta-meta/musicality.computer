@@ -152,6 +152,7 @@ function createMock(){
       localStorage.removeItem(key);
       localStorage.removeItem(currentKey);
       localStorage.removeItem(currentKey+'.voice');
+      localStorage.removeItem(key+'.accompaniments');
       location.reload();
     },
     send({op,keepRange,color,kind,name='',newName='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,saveHome,homeFollows,homeNote,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
@@ -168,6 +169,13 @@ function createMock(){
       }else if(op==='toggle' && name in toggles){
         toggles[name as keyof Toggles]=!!on;
         publish();
+      }else if(op==='loadAccompaniments'){
+        text=localStorage.getItem(key+'.accompaniments')??'';
+      }else if(op==='saveAccompaniments'){
+        localStorage.setItem(key+'.accompaniments',settings!);
+      }else if(op==='review'){
+        // The headset opens this page in its own store.
+        window.open('https://www.meta.com/experiences/theremin/29752287957695971/','_blank','noopener');
       }else if(op==='buy'){
         const item=addons.find(a=>a.sku===sku && !a.devOnly);
         if(!item)throw Error('Unknown mock add-on.');
@@ -217,17 +225,20 @@ function createMock(){
   // Advance the guide in browser time. No hand input or spatial audio: while playing, a pretend player
   // follows the guide's notes a little sharp and flat, so the page's played line can be seen.
   function createGuide(){
-    const host=window as Window & {__studentClock?:unknown; __mockMetronome?:(bpm:number)=>void};
-    let bpm=0,time=0,playing=false,last=performance.now(),speed=1,end=0,a=0,b=0,shift=0,cents:number[]=[];
+    const host=window as Window & {__studentClock?:unknown; __mockMetronome?:(bpm:number)=>void; __mockStick?:(across:number)=>void};
+    let stick=0,piece='',bpm=0,time=0,playing=false,last=performance.now(),speed=1,end=0,a=0,b=0,shift=0,cents:number[]=[];
     function tick(){
       const stamp=performance.now();
-      if(playing)time+=(stamp-last)*speed/1000;
+      // As GuideScrub.cs: a loaded piece is held and moved here, and the page only shows it.
+      const push=Math.abs(stick)>.18?Math.sign(stick)*((Math.abs(stick)-.18)/.82)**2:0, held=!!piece && push!==0;
+      if(held)time=Math.max(0,Math.min(end,time+12*push*(stamp-last)/1000));
+      else if(playing)time+=(stamp-last)*speed/1000;
       last=stamp;
-      if(b>a && time>=b)time=a+(time-a)%(b-a);
-      if(time>=end){playing=false;time=end;}
+      if(!held && b>a && time>=b)time=a+(time-a)%(b-a);
+      if(!held && time>=end){playing=false;time=end;}
       const now=Math.floor(time*100), start=playing?Math.max(0,now-20):0;
       const trace=playing?cents.slice(start,now+1).map((c,i)=>c<0?-1:Math.round(c+35*Math.sin((start+i)/23))):[];
-      host.__studentClock={stamp,time,playing,speed,lowest:data.range.lowest,hz:0,gain:0,band:[0,1],start,trace,levels:trace.map(()=>60)};
+      host.__studentClock={stamp,time,playing,held,piece,shift,loop:[a,b],stick:piece?0:stick,speed,lowest:data.range.lowest,hz:0,gain:0,band:[0,1],start,trace,levels:trace.map(()=>60)};
     }
     return {
       start(){
@@ -235,9 +246,11 @@ function createMock(){
         const timer=setInterval(tick,40);
         // From the console: what turning the headset's metronome knob does to the guide.
         host.__mockMetronome=value=>{tick();if(bpm)speed=Math.max(1/16,Math.min(4,value/bpm));};
+        // And a thumbstick held left or right, from -1 to 1. Let go, the piece goes into its loop, if it has one.
+        host.__mockStick=across=>{tick();stick=across;if(!across && b>a && (time<a||time>=b))time=a;};
         return ()=>{clearInterval(timer);delete host.__studentClock;};
       },
-      command(action:string,s:{shift:number;bpm:number;position:number;speed:number;cents:number[];loopStart:number;loopEnd:number}){
+      command(action:string,s:{piece:string;shift:number;bpm:number;position:number;speed:number;cents:number[];loopStart:number;loopEnd:number}){
         tick();
         if(action==='Fit'){
           const notes=s.cents.filter(c=>c>=0);
@@ -247,7 +260,7 @@ function createMock(){
           data.range.octaves=(Math.ceil(Math.max(...notes)/100)+12-low)/13.2;
           publish();
         }
-        if(action==='Start'){end=s.cents.length/100;playing=true;cents=s.cents;shift=s.shift;}
+        if(action==='Start'){piece=s.piece;end=s.cents.length/100;playing=true;cents=s.cents;shift=s.shift;}
         if(action==='Transpose'){
           cents=cents.map(c=>c<0?c:c+100*(s.shift-shift));
           shift=s.shift;
@@ -259,7 +272,7 @@ function createMock(){
         if(b>a && (time<a||time>=b))time=a;
         if(action==='Resume')playing=true;
         if(action==='Pause')playing=false;
-        if(action==='Stop'){playing=false;time=end=a=b=0;}
+        if(action==='Stop'){playing=false;piece='';time=end=a=b=0;}
         tick();
       }
     };

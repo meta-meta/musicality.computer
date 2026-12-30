@@ -10,6 +10,7 @@ import {LuCheck,LuDownload,LuRotateCcw} from 'react-icons/lu';
 import {Box,Button,Flex,Grid,Stack,Text} from '@chakra-ui/react';
 import {SettingRow,ToggleRow} from '../../thereminMenu/SettingRow.tsx';
 import {Range} from './Range.tsx';
+import {PIECES_KEY,SHARED_KEY,keepAccompaniments,onAccompanimentsRead,startAccompaniments} from './accompaniments.ts';
 import {readBacking,type PianoNote} from './midi.ts';
 import {Piano} from './piano.ts';
 import type {Performance} from './performance.ts';
@@ -40,7 +41,6 @@ type VoiceName=keyof typeof voices;
 const isVoice=(name:unknown):name is VoiceName=>typeof name==='string' && Object.prototype.hasOwnProperty.call(voices,name);
 type Settings={enabled:boolean; voice:VoiceName; level:number; models:typeof defaults};
 
-const storageKey='theremin.piano.v1';
 // The physical model was revised on 2026-12-26 with new defaults. In settings saved before that (without
 // this revision), a control still at its old default moves to the new one; anything the player set stays.
 // Revision 3 has the owner's defaults: an instrument still wholly at the DSP's values moves to them, while one
@@ -50,7 +50,7 @@ const OLD_PHYSICAL:Record<string,number>={'/Guide_Piano/Detune':2.77,'/Guide_Pia
 function readPiano(){
   const settings:Settings={enabled:false,voice:'studio',level:.34,models:structuredClone(defaults)};
   try {
-    const data=JSON.parse(localStorage.getItem(storageKey)??'null');
+    const data=JSON.parse(localStorage.getItem(SHARED_KEY)??'null');
     if(!data)return settings;
     settings.enabled=data.enabled===true;
     if(isVoice(data.voice))settings.voice=data.voice;
@@ -72,7 +72,6 @@ function readPiano(){
 const LEVEL_MAX=.6;
 
 // A piece's own accompaniment, saved for it and used whenever it is chosen. Pieces without one share readPiano's settings.
-const PIECES_KEY='theremin.piano.pieces.v1';
 type Saved={enabled:boolean; voice:VoiceName; level:number; parameters:Record<string,number>};
 function readPieces():Record<string,Saved> {
   const result:Record<string,Saved>={};
@@ -125,7 +124,7 @@ export function Backing({context,run,song,onNative,onSaveMidi,children}:Props) {
   off.current=()=>enable(false);
   const storePieces=(next:typeof pieces)=>{
     setPieces(next);
-    try {localStorage.setItem(PIECES_KEY,JSON.stringify(next));} catch { /* Session only. */ }
+    keepAccompaniments(PIECES_KEY,next);
   };
   // Trying sounds out for this piece leaves the others as they were once it has its own.
   const keep=()=>{storePieces({...pieces,[song]:saving(settings)});if (!own) setShared(before);};
@@ -139,10 +138,24 @@ export function Backing({context,run,song,onNative,onSaveMidi,children}:Props) {
   const kept=!!own && JSON.stringify(own)===JSON.stringify(saving(settings));
   const [error,report]=useState('');
   const [status,setStatus]=useState('');
+  // Kept once changed: what was read is kept already, or is only the built-in defaults.
+  const read=useRef(shared);
   useEffect(()=>{
-    try {localStorage.setItem(storageKey,JSON.stringify({revision:REVISION,...shared}));}
-    catch { /* Session only. */ }
+    if (shared===read.current) return;
+    read.current=shared;
+    keepAccompaniments(SHARED_KEY,{revision:REVISION,...shared});
   },[shared]);
+  useEffect(()=>{
+    startAccompaniments();
+    return onAccompanimentsRead(()=>{
+      const common=readPiano(), saved=readPieces();
+      read.current=common;
+      setShared(common);
+      setBefore(common);
+      setPieces(saved);
+      setSettings(settingsFor(saved[song],common));
+    });
+  },[song]);
   const controls=panels[voice], model=models[voice];
   const setModel=(values:typeof model)=>apply({models:{...models,[voice]:values}});
   const prefs=useRef({level,model});

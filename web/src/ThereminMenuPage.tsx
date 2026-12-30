@@ -14,7 +14,7 @@ import type {IconType} from 'react-icons';
 import {
   LuGhost, LuPalette, LuMic, LuPuzzle,
   LuScanFace, LuSettings, LuTag, LuWrench, LuBox, LuGamepad2, LuActivity, LuPencil, LuPiano,
-  LuGauge, LuHouse, LuMoveHorizontal,
+  LuGauge, LuHouse, LuMoveHorizontal, LuStar,
 } from 'react-icons/lu';
 import {Badge, Box, Button, Flex, Heading, IconButton, Input, SimpleGrid, Stack, Tabs, Text} from '@chakra-ui/react';
 import {useTitle} from './useTitle.tsx';
@@ -501,6 +501,11 @@ export default function ThereminMenuPage() {
     });
   };
 
+  // The store has no link to the reviews themselves, only to the app's page.
+  const review = () => void run('Opening the store. Choose Reviews there to write yours.', async () => {
+    await client.send({op: 'review'});
+  });
+
   // The range dials. Shown at once. The headset reads a request a few times a second, so a turn
   // keeps only its latest value: one request is in flight at a time, and the next carries whatever
   // the dials say once it is answered.
@@ -573,6 +578,9 @@ export default function ThereminMenuPage() {
           {busy && <Text fontSize="xs" color="fg.muted">Working…</Text>}
           {mock && <Badge colorPalette="cyan" size="sm">mock</Badge>}
           <DevelopmentMenu/>
+          <Button size="sm" colorPalette="yellow" flexShrink={0} disabled={!connected} title="Opens Theremin's page in the store" onClick={review}>
+            <LuStar fill="currentColor"/> Leave a review
+          </Button>
         </Flex>
         {!connected && (
           <Text fontSize="sm" color="fg.muted">
