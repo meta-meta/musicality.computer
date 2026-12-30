@@ -102,6 +102,7 @@ const PLAY_KEY = 'thereminVoice.play.v1';
 const PALETTE = 'cyan';
 // The wordmark in the colour of the menu's Voice presets.
 const VOICE_ACCENT = sectionColors(VOICE_SHADE.palette, VOICE_SHADE.index, VOICE_SHADE.count).accent;
+const VOICE_WORDMARK = {title: 'Voice Editor', accent: VOICE_ACCENT} as const;
 const SECTION_ORDER = ['presets', 'macros', 'bank', 'rectify', 'shape', 'tone', 'output'];
 
 function readJson<T extends object>(key: string, fallback: T): T {
@@ -192,7 +193,7 @@ const sectionLook = (id: string, title: string, icon: IconType) =>
 
 const Header = memo(function Header() {
   return (
-    <EditorHeader title="Voice Editor" icon={LuAudioLines} palette={PALETTE} wordmark={VOICE_ACCENT}
+    <EditorHeader title="Voice Editor" icon={LuAudioLines} palette={PALETTE} wordmark={VOICE_WORDMARK}
       onMenu={CONTROLS_ONLY ? () => window.location.assign(MENU_PATH) : undefined}
       detail={<>
         The development theremin's Faust voice (thereminSquareOctFifth), stage by stage in signal order. Pictures show {CONTROLS_ONLY

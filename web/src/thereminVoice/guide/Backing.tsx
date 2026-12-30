@@ -5,6 +5,7 @@ import harp from './harp.json';
 import physical from './physical.json';
 import electric from './electric.json';
 import studio from './studio.json';
+import soundDefaults from './soundDefaults.json';
 import {LuCheck,LuDownload,LuRotateCcw} from 'react-icons/lu';
 import {Box,Button,Flex,Grid,Stack,Text} from '@chakra-ui/react';
 import {SettingRow,ToggleRow} from '../../thereminMenu/SettingRow.tsx';
@@ -17,7 +18,10 @@ const panels={studio,electric,physical,harp};
 function initial(controls:typeof studio):Record<string,number> {
   return Object.fromEntries(controls.map(c=>[c.address,c.init]));
 }
-const defaults={studio:initial(studio),electric:initial(electric),physical:initial(physical),harp:initial(harp)};
+// The DSP's own values, then the owner's settings from the headset (2026-12-29) where there are any. Those are
+// kept apart from the panels, which a DSP build rewrites, and as the piano and harp share one soundboard slider.
+const plain={studio:initial(studio),electric:initial(electric),physical:initial(physical),harp:initial(harp)};
+const defaults={...plain,...soundDefaults as Pick<typeof plain,'electric'|'physical'|'harp'>};
 export type NativeBacking={
   patch:{voice:number;level:number;parameters:number[]};
   notes:number[];
@@ -39,7 +43,9 @@ type Settings={enabled:boolean; voice:VoiceName; level:number; models:typeof def
 const storageKey='theremin.piano.v1';
 // The physical model was revised on 2026-12-26 with new defaults. In settings saved before that (without
 // this revision), a control still at its old default moves to the new one; anything the player set stays.
-const REVISION=2;
+// Revision 3 has the owner's defaults: an instrument still wholly at the DSP's values moves to them, while one
+// the player has changed at all is left alone, as a mix of the two would be neither sound.
+const REVISION=3;
 const OLD_PHYSICAL:Record<string,number>={'/Guide_Piano/Detune':2.77,'/Guide_Piano/Second_string':48,'/Guide_Piano/Strike_position':13.5};
 function readPiano(){
   const settings:Settings={enabled:false,voice:'studio',level:.34,models:structuredClone(defaults)};
@@ -50,11 +56,14 @@ function readPiano(){
     if(isVoice(data.voice))settings.voice=data.voice;
     if(Number.isFinite(data.level) && data.level>=0 && data.level<=.6)settings.level=data.level;
     for(const voice of Object.keys(voices) as VoiceName[]){
+      const stored:Record<string,number>={};
       for(const {address,min,max} of panels[voice]){
         const value=data.models?.[voice]?.[address];
-        if(voice==='physical' && data.revision!==REVISION && value===OLD_PHYSICAL[address])continue;
-        if(Number.isFinite(value) && value>=min && value<=max)settings.models[voice][address]=value;
+        if(Number.isFinite(value) && value>=min && value<=max)stored[address]=value;
+        if(voice==='physical' && !(data.revision>=2) && value===OLD_PHYSICAL[address])stored[address]=plain.physical[address];
       }
+      const untouched=!(data.revision>=REVISION) && panels[voice].every(({address})=>(stored[address]??plain[voice][address])===plain[voice][address]);
+      if(!untouched)settings.models[voice]={...data.revision>=REVISION?defaults[voice]:plain[voice],...stored};
     }
   } catch { /* Invalid or unavailable settings use the built-in piano. */ }
   return settings;

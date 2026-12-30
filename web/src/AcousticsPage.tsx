@@ -42,6 +42,7 @@ const fixed = (digits: number, unit = '') => (value: number) => value.toFixed(di
 const PALETTE = 'cyan';
 // The wordmark in the colour of the menu's Space presets.
 const SPACE_ACCENT = sectionColors(SPACE_SHADE.palette, SPACE_SHADE.index, SPACE_SHADE.count).accent;
+const SPACE_WORDMARK = {title: 'Space Editor', accent: SPACE_ACCENT} as const;
 const SECTIONS = ['presets', 'macros', 'model', 'room', 'geometry'];
 
 export default function AcousticsPage() {
@@ -140,7 +141,7 @@ export default function AcousticsPage() {
     <Box minH="100vh" textAlign="left" className="rate-picker-scope theremin-voice" p={3}>
       <Toaster/>
       <Stack gap={3} maxW="720px" mx="auto">
-        <EditorHeader title="Space Editor" icon={LuBuilding2} palette={PALETTE} wordmark={SPACE_ACCENT}
+        <EditorHeader title="Space Editor" icon={LuBuilding2} palette={PALETTE} wordmark={SPACE_WORDMARK}
           detail="Where the theremin sounds: in a room (Meta XR Acoustics on the headset), or dry. Map the reverb send to the second macro knob to play it on the theremin's reverb knob."
           onMenu={CONTROLS_ONLY ? () => window.location.assign(MENU_PATH) : undefined}>
           {!CONTROLS_ONLY && <ColorModeButton/>}

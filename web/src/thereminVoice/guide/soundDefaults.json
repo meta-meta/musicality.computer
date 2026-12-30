@@ -1,0 +1,31 @@
+{
+  "electric": {
+    "/Guide_Piano/Body_decay": 204,
+    "/Guide_Piano/Chorus_level": 37,
+    "/Guide_Piano/Detune": 0.78,
+    "/Guide_Piano/FM_decay": 134,
+    "/Guide_Piano/FM_depth": 50,
+    "/Guide_Piano/Tine_decay": 215,
+    "/Guide_Piano/Tine_level": 44
+  },
+  "physical": {
+    "/Guide_Piano/Detune": 1.04,
+    "/Guide_Piano/Felt_noise": 33,
+    "/Guide_Piano/Hammer_hardness": 48,
+    "/Guide_Piano/Second_string": 98,
+    "/Guide_Piano/Stiffness": 232,
+    "/Guide_Piano/Strike_position": 34,
+    "/Guide_Piano/String_decay": 186,
+    "/Piano_Soundboard/Soundboard": 140
+  },
+  "harp": {
+    "/Guide_Piano/Body": 166,
+    "/Guide_Piano/Finger_hardness": 84,
+    "/Guide_Piano/Finger_noise": 75,
+    "/Guide_Piano/Let_ring": 135,
+    "/Guide_Piano/Pluck_position": 49,
+    "/Guide_Piano/Stiffness": 20,
+    "/Guide_Piano/String_decay": 123,
+    "/Piano_Soundboard/Soundboard": 144
+  }
+}

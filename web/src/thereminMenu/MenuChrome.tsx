@@ -5,6 +5,7 @@ import {LuArrowLeft, LuChevronDown} from 'react-icons/lu';
 import {Box, Button, Collapsible, Flex, Heading, Stack, Text} from '@chakra-ui/react';
 import {ThereminLogo} from './ThereminLogo.tsx';
 import {EditorWordmark} from './EditorWordmark.tsx';
+import type {EditorTitle} from './editorLettering.ts';
 import {sectionColors} from './menuStyle.ts';
 
 // The theremin menu's look, shared with the editors it opens (the voice and space editors), so the
@@ -59,8 +60,8 @@ export function MenuSection({id, title, icon: Icon, palette, index = 0, count = 
  */
 export function EditorHeader({title, icon: Icon, palette, wordmark, detail, onMenu, children}: {
   title: string; icon: IconType; palette: string;
-  /** Draw the title itself as the wordmark, in this accent, in place of the Theremin one. */
-  wordmark?: string;
+  /** Draw the title itself as a wordmark, in this accent, in place of the Theremin one. */
+  wordmark?: {title: EditorTitle; accent: string};
   detail?: ReactNode; onMenu?: () => void; children?: ReactNode;
 }) {
   const {accent} = sectionColors(palette, 0, 1);
@@ -68,7 +69,7 @@ export function EditorHeader({title, icon: Icon, palette, wordmark, detail, onMe
     <Stack gap={1}>
       <Flex alignItems="center" gap={2}>
         <Heading as="h1" flex="1" lineHeight={0} py={1}>
-          {wordmark ? <EditorWordmark text={title} accent={wordmark}/> : <ThereminLogo/>}
+          {wordmark ? <EditorWordmark {...wordmark}/> : <ThereminLogo/>}
         </Heading>
         {children}
         {onMenu && <Button size="xs" variant="outline" onClick={onMenu}><LuArrowLeft/> Menu</Button>}
