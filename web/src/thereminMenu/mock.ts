@@ -13,7 +13,8 @@ const STANDARD_PITCH='#c40c92'; // ThereminFreq.mat's rim
 const STANDARD_VOLUME='#12c4ca'; // ThereminAmp.mat's rim
 type Entry=PresetInfo & {text:string};
 function entry(name:string,value:unknown):Entry{
-  return {name,text:JSON.stringify(value),modifiedUtc:new Date().toISOString()};
+  const now=new Date().toISOString();
+  return {name,text:JSON.stringify(value),modifiedUtc:now,createdUtc:now};
 }
 function defaults(){
   const voice=defaultValues();
@@ -31,7 +32,8 @@ function defaults(){
       entry('Concert hall',{...DEFAULTS,model:'shoebox',reverbSendDb:-12,room:{...DEFAULTS.room,width:19,height:12,depth:32}})],
     spaceUser:[entry('My room',DEFAULTS)],
     instrumentUser:sampleInstruments(),
-    ghostScene:[entry('Slow duet',{ghosts:2}),entry('Bass line',{ghosts:1})],
+    ghostScene:[entry('Slow duet',{ghosts:2}),entry('Bass line',{ghosts:1}),
+      {...entry('2026-05-11--00.33.25',{ghosts:3}),createdUtc:new Date(2026,4,11,0,33,25).toISOString()}],
   };
   return {toggles,addons,lists,range:{lowest:130.8128,octaves:3,distance:1},color:'',pitchColor:'',volumeColor:'',ghosts:0,ghostsUnsaved:false,scene:''};
 }
@@ -72,7 +74,8 @@ function createMock(){
   // Unowned here stands for a production build, which has no Sound Lab at all.
   const soundLab=()=>owned('tinkerer') && toggles.soundLab;
   function list(kind:ListKind){
-    return lists[kind].map(({name,modifiedUtc,text,production})=>{
+    return lists[kind].map(({name,modifiedUtc,createdUtc,text,production})=>{
+      if(kind==='ghostScene')return {name,modifiedUtc,createdUtc};
       if(!kind.startsWith('instrument'))return {name,modifiedUtc,production:!!production};
       const held=JSON.parse(text) as Partial<InstrumentPreset>;
       return {name,modifiedUtc,range:!!held.pitchRange?.saved,tuning:!!held.tuning?.saved,homeNote:!!held.homeNote?.saved};
@@ -101,7 +104,7 @@ function createMock(){
   function save(kind:ListKind,name:string,settings:unknown,overwrite:boolean){
     const existing=find(kind,name);
     if(existing && !overwrite)throw Error('That preset already exists.');
-    if(existing)Object.assign(existing,entry(name,settings));
+    if(existing)Object.assign(existing,entry(name,settings),{createdUtc:existing.createdUtc});
     else lists[kind].push(entry(name,settings));
     publish();
     return list(kind);

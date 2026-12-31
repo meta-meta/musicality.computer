@@ -48,7 +48,9 @@ export type Toggles = Record<ToggleId, boolean> & {ghostHandsOwned: boolean; mir
 /** Which of the optional settings an instrument preset holds; none are sent for other presets. */
 export type PresetHolds = {range?: boolean; tuning?: boolean; homeNote?: boolean};
 /** production: a voice or space marked, in its editor, to be in the production build. */
-export type PresetInfo = PresetHolds & {name: string; modifiedUtc: string; production?: boolean};
+export type PresetInfo = PresetHolds & {name: string; modifiedUtc: string; production?: boolean;
+  /** When a ghost scene was first saved; empty or missing for the rest. */
+  createdUtc?: string};
 export type AddOn = {id: string; name: string; sku: string; known: boolean; owned: boolean; devOnly: boolean};
 
 export type MenuRequest = {

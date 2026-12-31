@@ -4,9 +4,17 @@ import {LuPlus} from 'react-icons/lu';
 import {Box, Button, Flex, Stack, Text} from '@chakra-ui/react';
 import {Switch} from '../components/chakra-ui/switch.tsx';
 
-type Listed = {name: string; modifiedUtc?: string; production?: boolean};
+type Listed = {name: string; modifiedUtc?: string; createdUtc?: string; production?: boolean};
 /** Something a preset holds: a small icon at the end of its button, and its name in the button's title. */
 export type PresetMark = {label: string; icon: ReactNode};
+
+// As Musicality names its scene saves, in local time: 2026-05-11--00.33.25.
+const stamp = (utc: string) => {
+  const d = new Date(utc);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return Number.isNaN(d.getTime()) ? '' :
+    `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}--${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}`;
+};
 
 /**
  * A titled list of presets, as the theremin menu and the voice editor show them: one button per
@@ -46,11 +54,12 @@ export function PresetList<T extends Listed>({title, presets, current, busy, onL
       {presets.map(preset => {
         const pending = confirmLoad && loading === preset.name;
         const held = marks?.(preset) ?? [];
+        const created = preset.createdUtc ? stamp(preset.createdUtc) : '';
         const title = [preset.modifiedUtc ? `Saved ${new Date(preset.modifiedUtc).toLocaleString()}` : '',
           held.length ? `Holds ${held.map(mark => mark.label.toLowerCase()).join(', ')}` : ''].filter(Boolean).join(' · ');
         return (
           <Flex key={preset.name} gap={2} alignItems="center">
-            <Button flex="1" justifyContent="flex-start" size="sm" disabled={busy}
+            <Button flex="1" minW={0} justifyContent="flex-start" size="sm" disabled={busy}
               variant={pending || preset.name === current ? 'solid' : 'outline'} aria-pressed={preset.name === current}
               colorPalette={pending ? 'orange' : undefined}
               title={title || undefined}
@@ -60,7 +69,9 @@ export function PresetList<T extends Listed>({title, presets, current, busy, onL
                 setLoading(null);
                 onLoad(preset.name);
               }}>
-              {pending ? `Discard ${discards} and load ${preset.name}?` : preset.name}
+              {pending ? `Discard ${discards} and load ${preset.name}?` : created ? <Text as="span" truncate>{preset.name}</Text> : preset.name}
+              {/* Musicality's own saves are named by it already. */}
+              {!pending && created && created !== preset.name && <Text as="span" ms="auto" ps={3} fontSize="xs" opacity={0.7} flexShrink={0}>{created}</Text>}
               {!pending && held.length > 0 && (
                 <Flex as="span" ms="auto" gap={2} opacity={0.6} css={{'& svg': {width: '14px', height: '14px'}}}>
                   {held.map(mark => <Box as="span" key={mark.label} role="img" aria-label={mark.label}>{mark.icon}</Box>)}
