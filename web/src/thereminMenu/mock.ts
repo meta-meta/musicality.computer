@@ -31,8 +31,9 @@ function defaults(){
       entry('Concert hall',{...DEFAULTS,model:'shoebox',reverbSendDb:-12,room:{...DEFAULTS.room,width:19,height:12,depth:32}})],
     spaceUser:[entry('My room',DEFAULTS)],
     instrumentUser:sampleInstruments(),
+    ghostScene:[entry('Slow duet',{ghosts:2}),entry('Bass line',{ghosts:1})],
   };
-  return {toggles,addons,lists,range:{lowest:130.8128,octaves:3,distance:1},color:'',pitchColor:'',volumeColor:''};
+  return {toggles,addons,lists,range:{lowest:130.8128,octaves:3,distance:1},color:'',pitchColor:'',volumeColor:'',ghosts:0,ghostsUnsaved:false,scene:''};
 }
 // Instruments made up of the editors' presets.
 function sampleInstruments(){
@@ -63,6 +64,8 @@ function createMock(){
   for(const a of data.addons)a.name=names[a.id]??a.name;
   // A switch added since the mock was stored starts as the headset's does.
   data.toggles={...defaults().toggles,...data.toggles};
+  data.lists.ghostScene??=defaults().lists.ghostScene;
+  data.ghosts??=0;
   const {toggles,addons,lists}=data;
   const listeners=new Set<(r:MenuReply)=>void>();
   const owned=(id:string)=>addons.some(a=>a.id===id && a.owned);
@@ -78,7 +81,7 @@ function createMock(){
   function reply():MenuReply{
     return {color:data.color||STANDARD_COLOR,standardColor:STANDARD_COLOR,
       pitchColor:data.pitchColor||STANDARD_PITCH,standardPitchColor:STANDARD_PITCH,volumeColor:data.volumeColor||STANDARD_VOLUME,standardVolumeColor:STANDARD_VOLUME,seq:0,op:'list',kind:'',name:'',ok:true,text:'',error:'',tinkerer:soundLab(),
-      voiceDefault:list('voiceDefault'),voiceUser:list('voiceUser'),spaceDefault:list('spaceDefault'),spaceUser:list('spaceUser'),instrumentUser:list('instrumentUser'),
+      voiceDefault:list('voiceDefault'),voiceUser:list('voiceUser'),spaceDefault:list('spaceDefault'),spaceUser:list('spaceUser'),instrumentUser:list('instrumentUser'),ghostScene:list('ghostScene'),ghosts:data.ghosts,ghostsUnsaved:!!data.ghostsUnsaved,scene:data.scene??'',
       toggles:{...toggles,ghostHandsOwned:owned('ghostHands')},addons:addons.filter(a=>a.owned||!a.devOnly).map(a=>({...a})),
       range:{saved:true,lowestHz:data.range.lowest,octaves:data.range.octaves,distance:data.range.distance},
       firstInstrument:'Reed in the hall'};
@@ -106,6 +109,7 @@ function createMock(){
   function remove(kind:ListKind,name:string){
     const item=get(kind,name);
     lists[kind]=lists[kind].filter(p=>p!==item);
+    if(kind==='ghostScene' && data.scene===name)data.scene='';
     publish();
     return list(kind);
   }
@@ -118,6 +122,7 @@ function createMock(){
     const item=get(kind,from),other=find(kind,to);
     if(other && other!==item)throw Error('That preset already exists.');
     item.name=to;
+    if(kind==='ghostScene' && data.scene===from)data.scene=to;
     publish();
     return list(kind);
   }
@@ -134,6 +139,8 @@ function createMock(){
   const voice=store('voiceDefault');
   const space=store('spaceDefault');
   const guide=createGuide();
+  // From the console: a ghost recorded on the headset.
+  (window as Window & {__mockGhost?:()=>void}).__mockGhost=()=>{data.ghosts++;data.ghostsUnsaved=true;publish();};
   return {
     voice,space,currentKey,
     /** Every add-on, with the ones this pretend build leaves out. */
@@ -155,7 +162,7 @@ function createMock(){
       localStorage.removeItem(key+'.accompaniments');
       location.reload();
     },
-    send({op,keepRange,color,kind,name='',newName='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,saveHome,homeFollows,homeNote,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
+    send({op,add,keepRange,color,kind,name='',newName='',settings,on,sku,basedOn,overwrite,saveRange,saveTuning,a4,saveHome,homeFollows,homeNote,lowestHz,octaves,voice,space}:Omit<MenuRequest,'seq'|'page'>){
       let text='';
       if(op==='setRange'){
         if(lowestHz!==undefined && !(lowestHz>=0.125 && lowestHz<=20000))throw Error('Invalid local pitch range.');
@@ -173,6 +180,20 @@ function createMock(){
         text=localStorage.getItem(key+'.accompaniments')??'';
       }else if(op==='saveAccompaniments'){
         localStorage.setItem(key+'.accompaniments',settings!);
+      }else if(op==='saveScene'||op==='loadScene'){
+        if(!owned('ghostHands')||!toggles.ghostHands)throw Error('Switch Ghost Hands on first.');
+        if(op==='saveScene'){
+          if(!data.ghosts)throw Error('There are no ghosts to save.');
+          data.ghostsUnsaved=false;
+          data.scene=name;
+          save('ghostScene',name,{ghosts:data.ghosts},!!overwrite);
+        }else{
+          const {ghosts}=JSON.parse(get('ghostScene',name).text) as {ghosts:number};
+          data.ghostsUnsaved=!!add && data.ghostsUnsaved;
+          data.scene=add && data.ghosts?'':name;
+          data.ghosts=(add?data.ghosts:0)+ghosts;
+          publish();
+        }
       }else if(op==='review'){
         // The headset opens this page in its own store.
         window.open('https://www.meta.com/experiences/theremin/29752287957695971/','_blank','noopener');
@@ -214,7 +235,7 @@ function createMock(){
       const r=reply();
       const answer:MenuReply=op==='guide'
         // Unity skips the lists for the guide, but JsonUtility still writes them, empty; the pages ignore them.
-        ?{...r,op,kind:kind??'',name,text,voiceDefault:[],voiceUser:[],spaceDefault:[],spaceUser:[],instrumentUser:[]}
+        ?{...r,op,kind:kind??'',name,text,voiceDefault:[],voiceUser:[],spaceDefault:[],spaceUser:[],instrumentUser:[],ghostScene:[],ghosts:0,ghostsUnsaved:false}
         :{...r,op,kind:kind??'',name,text};
       // As in the headset, every listener on the page gets every answer, not only the one that asked.
       listeners.forEach(receive=>receive(answer));

@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import type {ReactNode} from 'react';
+import {LuPlus} from 'react-icons/lu';
 import {Box, Button, Flex, Stack, Text} from '@chakra-ui/react';
 import {Switch} from '../components/chakra-ui/switch.tsx';
 
@@ -13,7 +14,7 @@ export type PresetMark = {label: string; icon: ReactNode};
  * With onProduction (the editors), a switch on each marks it for the production build.
  * With confirmLoad (set while there are unsaved changes), a first press asks before discarding them.
  */
-export function PresetList<T extends Listed>({title, presets, current, busy, onLoad, onDelete, empty, confirmLoad = false, marks, onProduction}: {
+export function PresetList<T extends Listed>({title, presets, current, busy, onLoad, onDelete, onAdd, empty, confirmLoad = false, discards = 'changes', marks, onProduction}: {
   /** Left out where the section's own title says it. */
   title?: string;
   presets: T[];
@@ -21,8 +22,12 @@ export function PresetList<T extends Listed>({title, presets, current, busy, onL
   busy: boolean;
   onLoad: (name: string) => void;
   onDelete?: (name: string) => void;
+  /** Loads one on top of what is there: a + beside each. */
+  onAdd?: (name: string) => void;
   empty: string;
   confirmLoad?: boolean;
+  /** What a load would discard, for that question. */
+  discards?: string;
   /** What to mark each preset as holding. */
   marks?: (preset: T) => PresetMark[];
   onProduction?: (name: string, on: boolean) => void;
@@ -39,7 +44,7 @@ export function PresetList<T extends Listed>({title, presets, current, busy, onL
       )}
       {presets.length === 0 && <Text fontSize="sm" color="fg.muted">{empty}</Text>}
       {presets.map(preset => {
-        const pending = loading === preset.name;
+        const pending = confirmLoad && loading === preset.name;
         const held = marks?.(preset) ?? [];
         const title = [preset.modifiedUtc ? `Saved ${new Date(preset.modifiedUtc).toLocaleString()}` : '',
           held.length ? `Holds ${held.map(mark => mark.label.toLowerCase()).join(', ')}` : ''].filter(Boolean).join(' · ');
@@ -55,7 +60,7 @@ export function PresetList<T extends Listed>({title, presets, current, busy, onL
                 setLoading(null);
                 onLoad(preset.name);
               }}>
-              {pending ? `Discard changes and load ${preset.name}?` : preset.name}
+              {pending ? `Discard ${discards} and load ${preset.name}?` : preset.name}
               {!pending && held.length > 0 && (
                 <Flex as="span" ms="auto" gap={2} opacity={0.6} css={{'& svg': {width: '14px', height: '14px'}}}>
                   {held.map(mark => <Box as="span" key={mark.label} role="img" aria-label={mark.label}>{mark.icon}</Box>)}
@@ -66,6 +71,10 @@ export function PresetList<T extends Listed>({title, presets, current, busy, onL
               <Switch size="sm" px={2} checked={!!preset.production} disabled={busy} title="Include in the production build"
                 inputProps={{'aria-label': `Include ${preset.name} in the production build`}}
                 onCheckedChange={event => onProduction(preset.name, event.checked)}/>
+            )}
+            {onAdd && (
+              <Button size="sm" variant="ghost" disabled={busy} aria-label={`Add ${preset.name}`} title="Add to what is playing"
+                onClick={() => onAdd(preset.name)}><LuPlus/> Add</Button>
             )}
             {onDelete && (
               <Button size="sm" variant={confirming === preset.name ? 'solid' : 'ghost'} colorPalette="red" disabled={busy}

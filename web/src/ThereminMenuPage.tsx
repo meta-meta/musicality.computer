@@ -47,8 +47,9 @@ import './thereminVoice/thereminVoice.css';
 // The open tab and each section's state are kept in this browser. Results show as toasts. In a
 // development build a gear menu opens the Unity mock's settings; nothing else differs from the headset.
 
-const EMPTY: MenuLists = {voiceDefault: [], voiceUser: [], spaceDefault: [], spaceUser: [], instrumentUser: []};
+const EMPTY: MenuLists = {voiceDefault: [], voiceUser: [], spaceDefault: [], spaceUser: [], instrumentUser: [], ghostScene: []};
 const INSTRUMENTS: ListKind = 'instrumentUser';
+const SCENES: ListKind = 'ghostScene';
 const VOICE_EDITOR = '/theremin/voice?panel=controls';
 const SPACE_EDITOR = '/acoustics?panel=controls';
 const TAB_KEY = 'theremin.menu.tab.v1';
@@ -129,12 +130,14 @@ function Section({folded, onFold, ...props}: Omit<Parameters<typeof MenuSection>
 
 // Save overwrites the loaded preset; Save as makes a new one, asking before it replaces one of the same name;
 // Rename changes the loaded one's name and nothing else.
-function SaveControls({presets, current, suggested, busy, onSave, onRename}: {
+function SaveControls({presets, current, suggested, busy, nothing = false, onSave, onRename}: {
   presets: PresetInfo[];
   /** The preset that is loaded, if one is. */
   current?: string;
   suggested: string;
   busy: boolean;
+  /** There is nothing to save now. */
+  nothing?: boolean;
   onSave: (name: string, overwrite: boolean) => void;
   onRename: (from: string, to: string) => void;
 }) {
@@ -167,8 +170,8 @@ function SaveControls({presets, current, suggested, busy, onSave, onRename}: {
   if (!naming || (naming === 'rename' && !renaming)) {
     return (
       <Flex gap={2} wrap="wrap">
-        {current && <Button size="sm" disabled={busy} onClick={() => onSave(current, true)}>Save “{current}”</Button>}
-        <Button size="sm" variant={current ? 'outline' : 'solid'} disabled={busy} onClick={() => {
+        {current && <Button size="sm" disabled={busy || nothing} onClick={() => onSave(current, true)}>Save “{current}”</Button>}
+        <Button size="sm" variant={current ? 'outline' : 'solid'} disabled={busy || nothing} onClick={() => {
           finish();
           setNaming('saveAs');
         }}>Save as…</Button>
@@ -296,6 +299,7 @@ export default function ThereminMenuPage() {
   const [tinkerer, setTinkerer] = useState(false);
   const [firstInstrument, setFirstInstrument] = useState('');
   const [toggles, setToggles] = useState<Toggles | null>(null);
+  const [ghosts, setGhosts] = useState({count: 0, unsaved: false, scene: ''});
   type PartColor = {color: string; standard: string};
   const [colors, setColors] = useState<{chassis?: PartColor; pitch?: PartColor; volume?: PartColor}>({});
   const [connected, setConnected] = useState(false);
@@ -323,7 +327,8 @@ export default function ThereminMenuPage() {
     if (reply.op !== 'guide') {
       setLists({voiceDefault: reply.voiceDefault ?? [], voiceUser: reply.voiceUser ?? [],
         spaceDefault: reply.spaceDefault ?? [], spaceUser: reply.spaceUser ?? [],
-        instrumentUser: reply.instrumentUser ?? []});
+        instrumentUser: reply.instrumentUser ?? [], ghostScene: reply.ghostScene ?? []});
+      setGhosts({count: reply.ghosts ?? 0, unsaved: !!reply.ghostsUnsaved, scene: reply.scene ?? ''});
       setTinkerer(!!reply.tinkerer);
       setFirstInstrument(reply.firstInstrument ?? '');
       const part = (color?: string, standard?: string) => color && standard ? {color, standard} : undefined;
@@ -489,6 +494,29 @@ export default function ThereminMenuPage() {
     const now = readCurrent();
     if (now.instrument?.name === name) delete now.instrument;
     setCurrent(now);
+  });
+
+  // ---- Ghost scenes ----
+  // Every ghost theremin with its recording, place, sound and turned knobs, saved and loaded by the headset.
+  // The headset says which scene is playing: none once its ghosts are gone or another was put on top.
+
+  const loadScene = (name: string, add: boolean) => void run('', async () => {
+    const onTop = add && ghosts.count > 0;
+    const {text} = await client.send({op: 'loadScene', name, add});
+    if (text === 'metronome') notify(`Loaded ${name}. Turn the metronome on to start its ghosts.`, 'info');
+    else notify(onTop ? `Added ${name}.` : `Loaded ${name}.`);
+  });
+
+  const saveScene = (name: string, overwrite: boolean) => void run(`Saved ${name}.`, async () => {
+    await client.send({op: 'saveScene', name, overwrite});
+  });
+
+  const renameScene = (from: string, to: string) => void run(`Renamed to ${to}.`, async () => {
+    await client.send({op: 'rename', kind: SCENES, name: from, newName: to});
+  });
+
+  const removeScene = (name: string) => void run(`Deleted ${name}.`, async () => {
+    await client.send({op: 'delete', kind: SCENES, name});
   });
 
   // ---- Add-ons and switches ----
@@ -709,7 +737,22 @@ export default function ThereminMenuPage() {
           </Tabs.Content>
 
           <Tabs.Content value="addons">
-            <Section id="addons" title="Add-ons" icon={LuPuzzle} {...section('orange', 0, 1)}>
+            <Stack gap={3}>
+            {toggles?.ghostHandsOwned && toggles.ghostHands && (
+              <Section id="scenes" title="Ghost Scenes" icon={LuGhost} {...section('orange', 0, 2)}
+                detail="Save the ghosts around you as a scene, with their recordings, places and sounds. Loading one replaces the ghosts you have; Add puts it on top of them.">
+                <PresetList presets={lists.ghostScene} current={ghosts.scene || undefined} busy={busy}
+                  confirmLoad={ghosts.unsaved} discards="your unsaved ghosts"
+                  onLoad={name => loadScene(name, false)} onAdd={name => loadScene(name, true)} onDelete={removeScene}
+                  empty="None yet. Record some ghosts, then save them as your first."/>
+                <Text fontSize="xs" color="fg.muted" borderTopWidth="1px" pt={3}>
+                  {ghosts.count === 0 ? 'No ghosts to save.' : `${ghosts.count} ${ghosts.count === 1 ? 'ghost' : 'ghosts'} now${ghosts.unsaved ? ', not all saved' : ''}.`}
+                </Text>
+                <SaveControls presets={lists.ghostScene} current={ghosts.scene || undefined} suggested={nextName(lists.ghostScene, 'My scene')}
+                  busy={busy || !connected} nothing={ghosts.count === 0} onSave={saveScene} onRename={renameScene}/>
+              </Section>
+            )}
+            <Section id="addons" title="Add-ons" icon={LuPuzzle} {...section('orange', 1, 2)}>
               {addons.length === 0 && waiting}
               {addons.map(item => (
                 <AddOnRow key={item.id} addon={item} busy={busy} onGet={() => get(item)}
@@ -721,6 +764,7 @@ export default function ThereminMenuPage() {
                     : item.owned ? 'Switched off, the ghosts and the metronome are hidden.' : undefined}/>
               ))}
             </Section>
+            </Stack>
           </Tabs.Content>
         </Tabs.Root>
       </Stack>

@@ -14,9 +14,10 @@ export const MENU_CURRENT_KEY = mock?.currentKey ?? 'theremin.menu.current.v1';
 /**
  * The headset's preset lists (ThereminMenuService). The menu shows the instruments (instrumentUser); the voice
  * and space defaults are the editors' presets, which instruments name. voiceUser and spaceUser are the menu's
- * own voice and space presets from before instruments (2026-12-20), no longer shown.
+ * own voice and space presets from before instruments (2026-12-20), no longer shown. ghostScene holds the saved
+ * ghost scenes (ThereminGhostScenes), which are never sent here: 'loadScene' plays one on the headset.
  */
-export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser' | 'instrumentUser';
+export type ListKind = 'voiceDefault' | 'voiceUser' | 'spaceDefault' | 'spaceUser' | 'instrumentUser' | 'ghostScene';
 
 /** A preset's home note: the guide's piece's (follows), or note (0 = C to 11 = B). */
 export type SavedHomeNote = {saved: boolean; follows: boolean; note: number};
@@ -30,7 +31,7 @@ export type InstrumentPreset = {
   voice: string; space: string; knobs: number[];
   pitchRange?: PitchRange; tuning?: {saved: boolean; a4: number}; homeNote?: SavedHomeNote;
 };
-export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'rename' | 'delete' | 'production' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor' | 'saveMidi' | 'review' | 'loadAccompaniments' | 'saveAccompaniments';
+export type MenuOp = 'list' | 'saveVoice' | 'saveSpace' | 'saveInstrument' | 'load' | 'rename' | 'delete' | 'production' | 'buy' | 'toggle' | 'guide' | 'setRange' | 'setColor' | 'saveMidi' | 'review' | 'loadAccompaniments' | 'saveAccompaniments' | 'saveScene' | 'loadScene';
 
 /**
  * The theremin's pitch range (Theremin.PitchRange): the lowest frequency, at the far end of the antenna, and
@@ -85,6 +86,8 @@ export type MenuRequest = {
   /** The default a user voice preset was saved from. */
   basedOn?: string;
   sku?: string;
+  /** Add a scene's ghosts to those there are (op 'loadScene'), rather than replace them. */
+  add?: boolean;
   /** A switch's new state (op 'toggle'; name is the switch), or a preset's mark (op 'production'). */
   on?: boolean;
 };
@@ -107,6 +110,12 @@ export type MenuReply = MenuLists & {
   toggles?: Toggles;
   /** The theremin's pitch range now; missing (or not saved) before the theremin is ready. */
   range?: PitchRange;
+  /** The ghost theremins there are, and whether one was made, moved or changed since it was saved or loaded;
+   *  missing from older headset builds. */
+  ghosts?: number;
+  ghostsUnsaved?: boolean;
+  /** The ghost scene playing: '' once its ghosts are gone or another was put on top. */
+  scene?: string;
   /** What the headset's first launch played; '' or missing if it chose nothing. */
   firstInstrument?: string;
   /** The case's colour now, and the one it was made with, as #rrggbb; missing from older headset builds. */
@@ -150,6 +159,8 @@ export function listenToMenu(onReply: (reply: MenuReply) => void) {
 }
 
 const REPLY_TIMEOUT_MS = 5000;
+// Megabytes of recordings to write or read.
+const SCENE_TIMEOUT_MS = 60000;
 // The store's checkout stays open until the player closes it.
 const PURCHASE_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -189,7 +200,7 @@ export class MenuClient {
       const timer = window.setTimeout(() => {
         this.waiting.delete(seq);
         reject(new MenuError('The headset has not answered.'));
-      }, request.op === 'buy' ? PURCHASE_TIMEOUT_MS : REPLY_TIMEOUT_MS);
+      }, request.op === 'buy' ? PURCHASE_TIMEOUT_MS : request.op.endsWith('Scene') ? SCENE_TIMEOUT_MS : REPLY_TIMEOUT_MS);
       this.waiting.set(seq, {resolve, reject, timer});
     });
     const message=JSON.stringify({...request,page,seq} satisfies MenuRequest);
