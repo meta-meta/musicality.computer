@@ -8,6 +8,7 @@ import {VoiceEngine} from './thereminVoice/engine.ts';
 import {loadValues,OVERSAMPLING_KEY,runtimeValues} from './thereminVoice/params.ts';
 import {PlayPad} from './thereminVoice/views.tsx';
 import {Guide} from './thereminVoice/guide/Guide.tsx';
+import 'spiral-slider-dials/styles.css';
 import './thereminVoice/thereminVoice.css';
 
 export default function ThereminPerformancePage() {

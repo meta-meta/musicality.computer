@@ -9,6 +9,7 @@ import {useTitle} from './useTitle.tsx';
 import {useDozenalLabels} from './thereminVoice/guide/useDozenalLabels.ts';
 import {SpiralDial} from 'spiral-slider-dials';
 import {HertzDial} from 'spiral-slider-dials';
+import 'spiral-slider-dials/styles.css';
 import './thereminVoice/thereminVoice.css';
 import {
   clampValue,

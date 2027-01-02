@@ -5,7 +5,7 @@ import {Dropdown} from 'spiral-slider-dials';
 import {Density, Intervals, Keys, Length, Rate, ScaleDial, SitarInterval, StringModel, Tension, Voice} from './DialDemos';
 import 'spiral-slider-dials/styles.css';
 import './thereminVoice/thereminVoice.css';
-import './sitarString/sitarString.css';
+import 'sitar-string/styles.css';
 import './DialGallery.css';
 
 const groups = ['Home remakes', 'Rate & pitch', 'Voice & macros', 'Room & geometry', 'String model'];
