@@ -1,5 +1,5 @@
 import {ScrubCanvas} from './ScrubCanvas.tsx';
-import {Dropdown} from '../../components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {Backing} from './Backing.tsx';
 import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {Box, Button, Flex, Stack} from '@chakra-ui/react';

@@ -1,8 +1,8 @@
 import {useEffect, useState} from 'react';
-import RatePicker from '../components/ratePicker/RatePicker.tsx';
-import {defaultPickerSettings, validatePickerSettings} from '../components/ratePicker/landmarks.ts';
-import type {PickerSettings} from '../components/ratePicker/landmarks.ts';
-import '../components/ratePicker/ratePicker.css';
+import {RatePicker} from 'spiral-slider-dials';
+import {defaultPickerSettings, validatePickerSettings} from 'spiral-slider-dials';
+import type {PickerSettings} from 'spiral-slider-dials';
+import 'spiral-slider-dials/styles.css';
 import {MAX_REFERENCE_HZ, MIN_REFERENCE_HZ} from './settings.ts';
 
 const PICKER_KEY = 'spiralSpectrogram.referencePicker.v1';

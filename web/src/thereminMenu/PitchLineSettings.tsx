@@ -1,17 +1,17 @@
 import {useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import {Box,Button,Flex,Stack,Text} from '@chakra-ui/react';
-import {HertzDial} from '../thereminVoice/HertzDial.tsx';
-import {SpiralDial} from '../thereminVoice/SpiralDial.tsx';
+import {HertzDial} from 'spiral-slider-dials';
+import {SpiralDial} from 'spiral-slider-dials';
 import {highestHz, type PitchRange} from './headset.ts';
-import {Dropdown} from '../components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {describeKey,hasPiece,home,keyboardKey,pitchNames,readKeyboard,saveKeyboard,spelling,type Keyboard} from '../thereminVoice/guide/keyboard.ts';
 import {useDozenalLabels} from '../thereminVoice/guide/useDozenalLabels.ts';
 import {pitchLabel} from '../lumatone/leadSheet/labels.ts';
 import {PERFORMANCE,sectionColors} from './menuStyle.ts';
 import {PitchLinePreview} from './PitchLinePreview.tsx';
 import {TUNING_COLOR,homeColor} from './pitchLineColors.ts';
-import {ChoiceDial} from '../ChoiceDial.tsx';
+import {ChoiceDial} from 'spiral-slider-dials';
 import {Switch} from '../components/chakra-ui/switch.tsx';
 
 // The pitch line's settings (the menu's "Pitch line and tuning"): its home note, which it colours red

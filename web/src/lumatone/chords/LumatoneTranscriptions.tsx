@@ -1,4 +1,4 @@
-import {Dropdown} from '../../components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {Box, chakra, Code, Flex, Heading, Stack, Text} from '@chakra-ui/react';
 import {useMemo, useState} from 'react';
 import sWonderful from '../chordCharts/sWonderful.ts';

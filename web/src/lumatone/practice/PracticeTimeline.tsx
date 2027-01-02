@@ -1,4 +1,4 @@
-import {Dropdown} from '../../components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {Box, Button, chakra, Flex, Stack, Text} from '@chakra-ui/react';
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {PracticeTempoInput} from './PracticeTempoInput.tsx';

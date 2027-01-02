@@ -6,7 +6,7 @@ import {WithButtons} from './thereminMenu/ControllerButton.tsx';
 import {MenuSection} from './thereminMenu/MenuChrome.tsx';
 import {PresetList} from './thereminMenu/PresetList.tsx';
 import {ToggleRow} from './thereminMenu/SettingRow.tsx';
-import {Dropdown} from './components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {useFolded} from './thereminMenu/useFolded.ts';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
@@ -34,7 +34,7 @@ import {CASE_SWATCHES, LIGHT_SWATCHES, ThereminColor} from './thereminMenu/There
 import {MenuClient, listenToMenu, readCurrent, writeCurrent} from './thereminMenu/headset.ts';
 import type {AddOn, Current, InstrumentPreset, ListKind, MenuLists, MenuReply, PitchRange, PresetHolds, PresetInfo, ToggleId, Toggles} from './thereminMenu/headset.ts';
 import {addKeyboardNames, home, readKeyboard, saveKeyboard} from './thereminVoice/guide/keyboard.ts';
-import './components/ratePicker/ratePicker.css';
+import 'spiral-slider-dials/styles.css';
 import './thereminVoice/thereminVoice.css';
 
 // The theremin's main menu, opened on the headset with the left controller's menu button

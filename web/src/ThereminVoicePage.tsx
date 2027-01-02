@@ -7,8 +7,8 @@ import {LuAudioLines, LuAudioWaveform, LuLibrary, LuFilter, LuFlame, LuFlipVerti
 import {Switch} from './components/chakra-ui/switch.tsx';
 import {useTitle} from './useTitle.tsx';
 import {useDozenalLabels} from './thereminVoice/guide/useDozenalLabels.ts';
-import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
-import {HertzDial} from './thereminVoice/HertzDial.tsx';
+import {SpiralDial} from 'spiral-slider-dials';
+import {HertzDial} from 'spiral-slider-dials';
 import './thereminVoice/thereminVoice.css';
 import {
   clampValue,

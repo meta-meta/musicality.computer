@@ -6,7 +6,7 @@ import {MenuSection} from '../../thereminMenu/MenuChrome.tsx';
 import {PERFORMANCE} from '../../thereminMenu/menuStyle.ts';
 import {useFolded} from '../../thereminMenu/useFolded.ts';
 import {Switch} from '../../components/chakra-ui/switch.tsx';
-import {Dropdown} from '../../components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {mock} from '../../thereminMenu/mock.ts';
 import {MENU_PATH,MenuClient,listenToMenu} from '../../thereminMenu/headset.ts';
 import {Backing,type NativeBacking} from './Backing.tsx';

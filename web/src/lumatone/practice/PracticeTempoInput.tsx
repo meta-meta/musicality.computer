@@ -2,11 +2,11 @@
 import {useEffect, useState} from 'react';
 import type {CSSProperties} from 'react';
 import {PopoverBody, PopoverContent, PopoverRoot, PopoverTrigger} from '../../components/chakra-ui/popover.tsx';
-import RatePicker from '../../components/ratePicker/RatePicker.tsx';
-import {defaultPickerSettings, validatePickerSettings} from '../../components/ratePicker/landmarks.ts';
-import type {PickerSettings} from '../../components/ratePicker/landmarks.ts';
-import type {RateUnit} from '../../components/ratePicker/frequency.ts';
-import '../../components/ratePicker/ratePicker.css';
+import {RatePicker} from 'spiral-slider-dials';
+import {defaultPickerSettings, validatePickerSettings} from 'spiral-slider-dials';
+import type {PickerSettings} from 'spiral-slider-dials';
+import type {RateUnit} from 'spiral-slider-dials';
+import 'spiral-slider-dials/styles.css';
 
 export const TEMPO_PICKER_KEY = 'musicality.tempo-picker.v1';
 const MIN_BPM = 10, MAX_BPM = 420;

@@ -1,4 +1,4 @@
-import {Dropdown} from '../Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 // The browser's output as a scrolling spectrogram and a waveform, each with a row of controls kept
 // in this browser. First written for the sitar string page; shared with the theremin voice page.
 import {useEffect, useRef, useState} from 'react';

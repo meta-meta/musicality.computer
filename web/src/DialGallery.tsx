@@ -1,9 +1,9 @@
 import {useState, type ReactNode} from 'react';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
 import {ColorModeButton} from './components/chakra-ui/color-mode';
-import {Dropdown} from './components/Dropdown';
+import {Dropdown} from 'spiral-slider-dials';
 import {Density, Intervals, Keys, Length, Rate, ScaleDial, SitarInterval, StringModel, Tension, Voice} from './DialDemos';
-import './components/ratePicker/ratePicker.css';
+import 'spiral-slider-dials/styles.css';
 import './thereminVoice/thereminVoice.css';
 import './sitarString/sitarString.css';
 import './DialGallery.css';

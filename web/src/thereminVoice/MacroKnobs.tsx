@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import type {ReactNode} from 'react';
 import {Box, Button, Flex, Input, Stack, Text} from '@chakra-ui/react';
-import {SpiralDial} from './SpiralDial.tsx';
+import {SpiralDial} from 'spiral-slider-dials';
 import {macroName, newMacro} from './macros.ts';
 import type {Macro} from './macros.ts';
 

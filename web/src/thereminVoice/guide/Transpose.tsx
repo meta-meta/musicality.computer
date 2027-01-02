@@ -1,7 +1,7 @@
 import {Flex} from '@chakra-ui/react';
 import {PopoverBody,PopoverContent,PopoverRoot,PopoverTrigger} from '../../components/chakra-ui/popover.tsx';
 import {dialButtonStyle} from '../../lumatone/practice/PracticeTempoInput.tsx';
-import {SpiralDial} from '../SpiralDial.tsx';
+import {SpiralDial} from 'spiral-slider-dials';
 import {TRANSPOSE_MAX} from './performance.ts';
 
 // A plain hyphen for minus: the dial's number field starts from this text and must read it back.

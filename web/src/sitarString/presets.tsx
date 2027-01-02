@@ -1,4 +1,4 @@
-import {Dropdown} from '../components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {useEffect, useRef, useState} from 'react';
 
 /**

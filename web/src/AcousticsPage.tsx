@@ -1,4 +1,4 @@
-import {Dropdown} from './components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {useEffect, useRef, useState} from 'react';
 import {Box, Button, Flex, SimpleGrid, Stack, Text} from '@chakra-ui/react';
 import {LuBox, LuBuilding2, LuCuboid, LuGauge, LuLibrary, LuSlidersHorizontal} from 'react-icons/lu';
@@ -10,7 +10,7 @@ import {SPACE_SHADE, sectionColors} from './thereminMenu/menuStyle.ts';
 import {Switch} from './components/chakra-ui/switch.tsx';
 import {ColorModeButton} from './colorMode.tsx';
 import {useTitle} from './useTitle.tsx';
-import {SpiralDial} from './thereminVoice/SpiralDial.tsx';
+import {SpiralDial} from 'spiral-slider-dials';
 import {MacroKnobs} from './thereminVoice/MacroKnobs.tsx';
 import {MacroContext, MappingCell} from './thereminVoice/MacroMapping.tsx';
 import type {MacroEditing} from './thereminVoice/MacroMapping.tsx';
@@ -27,7 +27,7 @@ import {
   listenToHeadset, loadSettings, pageId,
 } from './acoustics/model.ts';
 import type {AcousticsSettings, GeometryFile, HeadsetReply, MaterialName, Wall} from './acoustics/model.ts';
-import './components/ratePicker/ratePicker.css';
+import 'spiral-slider-dials/styles.css';
 import './thereminVoice/thereminVoice.css';
 
 // Controls for how the theremin's voice reaches the ears on the headset: a shoebox room or ray-traced

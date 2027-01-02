@@ -1,4 +1,4 @@
-import {Dropdown} from '../../components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {Box, Flex, Text} from '@chakra-ui/react';
 import {memo, useMemo, useState} from 'react';
 import {useColorMode} from '../../components/chakra-ui/color-mode.tsx';

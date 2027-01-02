@@ -205,15 +205,6 @@
 .student-readout span { overflow: hidden; text-overflow: ellipsis; text-align:center; }
 .student-readout span:last-child { color:#9aebfc; }
 /* Macro mappings: the 0 and 1 handles and the band between them, drawn over a parameter's dial. */
-.theremin-voice .macro-range{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;touch-action:none;overflow:visible}
-.theremin-voice .macro-range-band{fill:none;stroke:var(--chakra-colors-purple-400);stroke-width:7;stroke-linecap:round;opacity:.35}
-.theremin-voice .macro-handle{pointer-events:all;cursor:grab;outline:none}
-.theremin-voice .macro-handle circle{fill:var(--rp-surface);stroke:var(--chakra-colors-purple-400);stroke-width:2.5}
-.theremin-voice .macro-handle text{fill:var(--chakra-colors-purple-400);font-size:13px;font-weight:700;pointer-events:none;user-select:none}
-.theremin-voice .macro-handle-1 circle{fill:var(--chakra-colors-purple-400)}
-.theremin-voice .macro-handle-1 text{fill:var(--rp-surface)}
-.theremin-voice .macro-handle.active,.theremin-voice .macro-handle:focus-visible{cursor:grabbing}
-.theremin-voice .macro-handle:focus-visible circle{stroke-width:4}
 .theremin-voice .macro-bar{margin-top:2px}
 .theremin-voice input:is(.chakra-input,[type="text"],[type="number"],:not([type])) {
   background: color-mix(in srgb, currentColor 8%, transparent);

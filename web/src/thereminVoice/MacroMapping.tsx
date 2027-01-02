@@ -1,12 +1,12 @@
 import {createContext, useContext, useRef} from 'react';
 import type {ReactNode} from 'react';
 import {Box, Button, Flex, Text} from '@chakra-ui/react';
-import {ratePhase} from '../components/ratePicker/landmarks.ts';
+import {ratePhase} from 'spiral-slider-dials';
 import {midiToHz, valuePerTurn} from './params.ts';
 import type {VoiceParam} from './params.ts';
-import {spiralGeometry} from './spiralGeometry.ts';
-import {RangeHandles} from './RangeHandles.tsx';
-import {usePickerSettings} from './pickerSettings.ts';
+import {spiralGeometry} from 'spiral-slider-dials';
+import {RangeHandles} from 'spiral-slider-dials';
+import {usePickerSettings} from 'spiral-slider-dials';
 import type {Macro, MacroMapping} from './macros.ts';
 import {macroName} from './macros.ts';
 

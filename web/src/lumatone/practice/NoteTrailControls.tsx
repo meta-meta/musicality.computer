@@ -1,4 +1,4 @@
-import {Dropdown} from '../../components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {Box, Flex, Text} from '@chakra-ui/react';
 import {trailCurves} from './noteTrail.ts';
 import type {useNoteTrailSettings} from './useNoteTrailSettings.ts';

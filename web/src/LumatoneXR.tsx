@@ -1,4 +1,4 @@
-import {Dropdown} from './components/Dropdown.tsx';
+import {Dropdown} from 'spiral-slider-dials';
 import {Box, Button, Flex, Heading, Link, Stack, Text} from '@chakra-ui/react';
 import {Component, useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
